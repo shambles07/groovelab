@@ -1,0 +1,268 @@
+'use strict';
+/* The step sequencer. The top row switches steps on and off. Below it are lanes: each lane
+   shows one property of all 16 steps, and dragging in a cell changes it. A few lanes fit at
+   a time; the rest scroll, and dragging a lane's name puts the lanes in another order. */
+
+const VELOCITY = { name: 'Velocity', lo: 1, hi: 100, step: 1, unit: '%', start: .8 };
+const GATE = { name: 'Note length', lo: 5, hi: 100, step: 1, unit: '%', start: .8 };
+const REPEATS = { name: 'Repeat', options: range(8).map(i => `${i + 1}`), lo: 0, hi: 7, step: 1, unit: '', start: 0 };
+const CHANCE = { name: 'Chance', lo: 0, hi: 100, step: 1, unit: '%', start: 1, quick: [25, 50, 75, 100] };
+const NOTE = { name: 'Lowest note, as a MIDI number', lo: 24, hi: 108, step: 1, unit: '', start: 36 / 84 };
+const PAD = { name: 'Drum', options: DRUMS, lo: 0, hi: DRUMS.length - 1, step: 1, unit: '', start: 0 };
+const PLAYS = { name: 'Plays', options: CONDITIONS, lo: 0, hi: CONDITIONS.length - 1, step: 1, unit: '', start: 0 };
+
+const onDrums = () => track().source === 'drum';
+const lowest = step => Math.min(...step.notes.map(n => n.note));
+const wholeNumber = unit => Math.round(unit * 100) + '';
+
+/* Each lane: the parameter it edits ("param"), its value in a step in the parameter's own
+   unit ("read" and "write"), what is printed ("text") and what is drawn ("draw").
+   "always" lanes also work on steps that are switched off. */
+const STEP_LANES = {
+    velocity: {
+        name: 'Velocity', about: 'How hard each step is played', param: () => VELOCITY,
+        read: step => step.notes[0].velocity * 100, write: (step, v) => { step.notes.forEach(n => { n.velocity = v / 100; }); },
+        text: step => wholeNumber(step.notes[0].velocity),
+        draw: (step, text) => level(step.notes[0].velocity, text),
+    },
+    repeat: {
+        name: 'Repeat', about: 'Plays the step several times, evenly split', param: () => REPEATS,
+        read: step => step.ratchet - 1, write: (step, v) => { step.ratchet = v + 1; },
+        text: step => `${step.ratchet}`,
+        draw: (step, text) => filled(text, slices(step.ratchet)),
+    },
+    chance: {
+        name: 'Chance', about: 'How often the step plays. At 50% it plays about every other time round', param: () => CHANCE,
+        read: step => step.chance, write: (step, v) => { step.chance = v; },
+        text: step => `${step.chance}`,
+        draw: (step, text) => { const edge = r1(50 * (1 - Math.sqrt(step.chance / 100))); return layers(`${edge}% ${edge}% ${edge}% ${edge}%`, text, step.chance < 100 ? `<b class="chip">${text}</b>` : ''); },
+    },
+    length: {
+        name: 'Length', about: 'How much of the step the note is held', param: () => GATE,
+        read: step => step.notes[0].length * 100, write: (step, v) => { step.notes.forEach(n => { n.length = v / 100; }); },
+        text: step => wholeNumber(step.notes[0].length),
+        draw: (step, text) => layers(`0 ${r1(100 - step.notes[0].length * 100)}% 0 0`, text, `<s class="end" style="left:${r1(step.notes[0].length * 100)}%"></s>`),
+    },
+    note: {
+        name: 'Note', about: 'Which note or drum. A chord moves as a whole', param: () => onDrums() ? PAD : NOTE, travel: () => onDrums() ? 200 : 420,
+        read: step => lowest(step) - (onDrums() ? DRUM_BASE : 0),
+        write: (step, v) => { const by = v + (onDrums() ? DRUM_BASE : 0) - lowest(step), top = Math.max(...step.notes.map(n => n.note)) + by; if (top <= (onDrums() ? DRUM_BASE + DRUMS.length - 1 : 127)) step.notes.forEach(n => { n.note += by; }); },
+        text: step => stepName(step),
+        /* One bar for each note, as high as the note is within this page */
+        draw(step, text) {
+            const { low, span } = pageRange();
+            return `<b>${text}</b>${step.notes.map(n => `<s class="at" style="bottom:${r1(48 + (n.note - low) / span * 38)}%"></s>`).join('')}`;
+        },
+    },
+    plays: {
+        name: 'Plays', about: '2:4 means the second time out of every four', param: () => PLAYS, travel: () => 200,
+        read: step => CONDITIONS.indexOf(step.condition), write: (step, v) => { step.condition = CONDITIONS[v]; },
+        text: step => step.condition,
+        /* As many parts as there are times round; the ones that play are lit */
+        draw(step, text) {
+            if (step.condition === 'Always') return filled(text);
+            const [on, of] = /:/.test(step.condition) ? step.condition.split(':').map(Number) : [1, 4], but = step.condition === 'Not first';
+            return `<b>${text}</b><span class="times">${range(of).map(i => `<s class="${(i + 1 === on) !== but ? 'on' : ''}"></s>`).join('')}</span>`;
+        },
+    },
+    /* The knob you last touched, as a value for every step: the same locks you get by holding a step */
+    lock: {
+        always: true, about: 'The knob you touched last, set for one step at a time', param: () => variant().params[state.knob],
+        get name() { return variant().params[state.knob]?.name || 'Knob'; },
+        get problem() { return slot(state.knob).lock && variant().params[state.knob] ? '' : 'This knob is the same for every step'; },
+        read: step => toReal(variant().params[state.knob], lockOf(step, state.knob)?.v ?? values()[state.knob]), write: (step, v) => setLock(state.knob, toUnit(variant().params[state.knob], v), step),
+        clear: step => { const [id, at] = slot(state.knob).lock; if (step.locks[id]) step.locks[id][at] = null; },
+        text(step) { const lock = lockOf(step, state.knob); return lock ? raised(print(variant().params[state.knob], lock.v)).replace(/%$/, '') : ''; },
+        draw(step, text) { const lock = lockOf(step, state.knob); return lock ? level(lock.v, text) : `<s class="top" style="bottom:${r1(values()[state.knob] * 100)}%"></s>`; },
+    },
+};
+
+/* Two copies of the same number: a dark one on the bright part of the cell, and a light one
+   on the rest. "clip" cuts away the bright part from top, right, bottom and left */
+const layers = (clip, text, extra = '') => `<b>${text}</b><i style="clip-path:inset(${clip})"><b>${text}</b></i>${extra}`;
+const filled = (text, extra) => layers('0', text, extra);
+const level = (unit, text) => layers(`${r1(100 - unit * 100)}% 0 0 0`, text, `<s class="top" style="bottom:${r1(unit * 100)}%"></s>`);
+/* Thin lines that cut a cell into equal parts. One part shows where the first cut would be */
+const slices = n => n === 1 ? '<s class="cut faint" style="left:50%"></s>' : range(n - 1).map(i => `<s class="cut" style="left:${r1((i + 1) * 100 / n)}%"></s>`).join('');
+
+function pageRange() {
+    const notes = track().steps.slice(state.sheet * STEPS, (state.sheet + 1) * STEPS).flatMap(step => step.notes.map(n => n.note)), low = Math.min(...notes);
+    return { low, span: Math.max(12, Math.max(...notes) - low) };
+}
+
+/* ---------- Which lanes you see ---------- */
+
+const lanesShown = () => body.classList.contains('narrow') ? (state.mini ? 2 : 1) : state.mini ? 5 : 3;
+const lanesInView = () => state.lanes.slice(laneTop(), laneTop() + lanesShown());
+const laneTop = () => clamp(state.laneTop, 0, state.lanes.length - lanesShown());
+/* A saved order may come from an older or newer version */
+const cleanLanes = saved => { const known = Object.keys(STEP_LANES), kept = Array.isArray(saved) ? saved.filter((id, i) => known.includes(id) && saved.indexOf(id) === i) : []; return [...kept, ...known.filter(id => !kept.includes(id))]; };
+
+const stepCommands = {
+    laneScroll(by) { state.laneTop = clamp(laneTop() + by, 0, state.lanes.length - lanesShown()); },
+    /* Drag a name: the lane moves there and the others make room */
+    laneMove(from, to) { const [id] = state.lanes.splice(from, 1); state.lanes.splice(to, 0, id); },
+    /* Pick a lane from the list: it swaps places with the one that was here */
+    lanePick(place, id) { const at = state.lanes.indexOf(id); state.lanes[at] = state.lanes[place]; state.lanes[place] = id; },
+    laneSet(n, id, value) { STEP_LANES[id].write(track().steps[n], value); },
+    laneClear(n, id) { remember(); STEP_LANES[id].clear(track().steps[n]); },
+};
+
+/* ---------- Building and painting ---------- */
+
+let builtLanes = '';
+/* The cells stay the same elements while a finger drags on them; only what is inside changes */
+function layoutLanes() {
+    const count = lanesShown(), narrow = body.classList.contains('narrow'), key = `${count} ${narrow}`;
+    if (key === builtLanes) return;
+    builtLanes = key;
+    const place = (col, row) => `style="--col:${col};--row:${row}"`;
+    $('.steps').innerHTML = range(STEPS).map(i => `<div class="step" data-step="${i}" role="button" ${place(i, 0)}></div>`).join('')
+        + range(count).flatMap(row => range(STEPS).map(i => `<div class="cell" data-place="${row}" data-col="${i}" role="slider" ${place(i, row + 1)}></div>`)).join('');
+    const names = range(count).map(row => `<button class="lanename" data-place="${row}"></button>`).join('');
+    /* A phone shows steps 1 to 8 above 9 to 16, so the names come twice */
+    $('.lanenames').innerHTML = `<div class="lanescroll"><button data-do="laneScroll:-1" ${tipFor('Lanes above', 'You can also scroll over the steps', 'PageUp')}>${ICONS.up}</button><button data-do="laneScroll:1" ${tipFor('Lanes below', 'You can also scroll over the steps', 'PageDown')}>${ICONS.down}</button></div>${names}${narrow ? `<span class="half"></span>${names}` : ''}`;
+    $('.seq').style.setProperty('--lanes', count);
+}
+
+const sheetCount = () => Math.ceil(track().steps.length / STEPS);
+/* One word for what a step plays: a drum, a note, or the name of a chord */
+function stepName({ notes }) {
+    if (onDrums()) return DRUMS_SHORT[modulo(notes[0].note - DRUM_BASE, DRUMS_SHORT.length)] + (notes.length > 1 ? ` +${notes.length - 1}` : '');
+    const single = midiName(notes[0].note), chord = notes.length > 1 ? detectChord(notes.map(n => n.note).sort((a, b) => a - b)).name : single;
+    return raised(chord.length > 6 ? `${single} +${notes.length - 1}` : chord);
+}
+/* A second line of words for screen readers: everything the lanes would show */
+const describeStep = (n, step) => [`Step ${n + 1}`, step.notes.length ? step.notes.map(note => midiName(note.note)).join(' ') : 'off', step.ratchet > 1 && `${step.ratchet} repeats`, step.chance < 100 && `${step.chance}% chance`, step.condition !== 'Always' && step.condition, allLocks(step).length && `${allLocks(step).length} locked`].filter(Boolean).join(', ');
+
+function buildSteps() {
+    layoutLanes(); paintStepTools(); paintLaneNames();
+    const steps = track().steps, first = state.sheet * STEPS, shown = lanesInView();
+    $$('.step').forEach((el, i) => {
+        const n = first + i, step = steps[n], on = !!step?.notes.length;
+        el.classList.toggle('lit', on); el.classList.toggle('cur', i === state.cursor); el.classList.toggle('edit', state.edit === n); el.classList.toggle('past', !step);
+        el.classList.toggle('maybe', on && (step.chance < 100 || step.condition !== 'Always'));
+        el.setAttribute('aria-pressed', on); el.setAttribute('aria-label', step ? describeStep(n, step) : `Step ${n + 1}, past the end`);
+        const locks = step ? allLocks(step) : [], repeats = step?.ratchet || 1;
+        el.innerHTML = `<span class="parts">${'<i></i>'.repeat(repeats)}</span><em>${n + 1}</em><span class="locks">${locks.some(l => !l.glide) ? '<i></i>' : ''}${locks.some(l => l.glide) ? '<i class="glide"></i>' : ''}</span><b class="name">${on ? stepName(step) : ''}</b><b class="letter">${keyLabel(PADS[i])}</b>`;
+    });
+    $$('.cell').forEach(el => {
+        const lane = STEP_LANES[shown[el.dataset.place]], n = first + +el.dataset.col, step = steps[n], on = !!step && (step.notes.length > 0 || (lane.always && !lane.problem));
+        const text = on ? lane.text(step) : '';
+        el.className = `cell ${on ? '' : 'off'} ${on && lane.always && !lockOf(step, state.knob) ? 'unlocked' : ''} ${step ? '' : 'past'}`;
+        el.dataset.lane = shown[el.dataset.place];
+        el.style.setProperty('--hue', lane.always ? C(state.knob) : ''); if (!lane.always) el.style.removeProperty('--hue');
+        el.innerHTML = on ? lane.draw(step, text) : '';
+        el.setAttribute('aria-label', `${lane.name}, step ${n + 1}`); el.setAttribute('aria-valuetext', text.replace(/<[^>]*>/g, '') || 'off');
+    });
+    paintSteps();
+}
+function paintLaneNames() {
+    const shown = lanesInView(), top = laneTop();
+    $$('.lanename').forEach(el => {
+        const lane = STEP_LANES[shown[el.dataset.place]];
+        el.innerHTML = `<span>${lane.name}</span>`; el.style.setProperty('--hue', lane.always ? C(state.knob) : 'var(--ink)'); el.classList.toggle('tinted', !!lane.always);
+        el.setAttribute('aria-label', `${lane.name} lane. Click to show another`); el.dataset.title = lane.name; el.dataset.about = `${lane.about}. Click to show another lane here, drag to reorder`;
+    });
+    const [up, down] = $$('.lanescroll button'); up.disabled = top === 0; down.disabled = top + shown.length >= state.lanes.length;
+    if ($('.half')) $('.half').textContent = `${state.sheet * STEPS + 9} to ${state.sheet * STEPS + 16}`;
+}
+/* Right of the steps: length and pages, or the tools for the step you are holding open */
+function paintStepTools() {
+    const steps = track().steps, edit = editing(), pages = sheetCount(), lock = edit && lockOf(edit, state.knob), glide = lock ? lock.glide : state.glide;
+    const choice = (value, title, about, mark) => `<button role="radio" class="${glide === value ? 'on' : ''}" aria-checked="${glide === value}" data-glide="${+value}" data-title="${title}" data-about="${about}">${ICONS[mark]}</button>`;
+    $('#seqtools').className = `seqtools ${edit ? 'editing' : ''}`;
+    $('#seqtools').innerHTML = edit
+        ? `<div class="title"><b>Step ${state.edit + 1}</b><span class="count">${allLocks(edit).length} locked</span></div>
+            <div class="toggle" role="radiogroup" aria-label="How locks move">${choice(false, 'Jump', 'The locked setting changes at once', 'jump')}${choice(true, 'Glide', 'Slides there from the step before, or from the sound&#39;s own setting', 'glide')}</div>
+            <button class="plain" data-do="clearLocks" ${tipFor('Clear locks', 'Takes every locked knob off this step', '')}><span>Clear</span></button><button class="plain" data-do="editStep:none"><span>Done</span></button>`
+        : `<button class="turn" data-do="nextSheet" ${tipFor('Page', 'Next page of 16 steps', 'BracketRight')}><small>Page</small><b>${state.sheet + 1}:${pages}</b></button>
+            <div class="lamps ${pages > 4 ? 'two' : ''}">${range(pages).map(i => `<button class="sheet" data-sheet="${i}" aria-current="${i === state.sheet}" aria-label="Page ${i + 1} of ${pages}" data-title="Page ${i + 1} of ${pages}" data-about="Steps ${i * STEPS + 1} to ${Math.min(steps.length, (i + 1) * STEPS)}">${led()}</button>`).join('')}</div>
+            <div class="lengths"><button class="field" data-entry="length" ${tipFor('Length', 'How many steps this track has, up to 128', '')}><small>Length</small><b>${steps.length}</b></button>${live.onTape ? `<button class="plain on" data-do="mode:tape" data-title="The tape plays this track" data-about="Its steps rest meanwhile. Erase the tape to hear them again">${ICONS.tape}</button>` : ''}</div>`;
+}
+/* The column that is playing now */
+function paintSteps() {
+    const now = live.position < 0 ? -1 : live.position % track().steps.length - state.sheet * STEPS;
+    $$('.step').forEach((el, i) => el.classList.toggle('now', now === i));
+    $$('.cell').forEach(el => el.classList.toggle('now', now === +el.dataset.col));
+}
+
+/* ---------- Pressing a step ---------- */
+
+/* A quick press switches a step. Holding it opens it for locks; if you turned a knob
+   while holding, letting go closes it again. Letter keys behave the same way. */
+function pressStep(i) {
+    const n = state.sheet * STEPS + i; if (!track().steps[n]) return;
+    if (state.edit !== null) { live.press = { done: true, used: false }; run('editStep', state.edit === n ? null : n); return; }
+    const press = live.press = { n, used: false, done: false };
+    press.timer = setTimeout(() => { press.done = true; run('editStep', n); }, 260);
+}
+function releaseStep() {
+    const press = live.press; live.press = null; if (!press) return;
+    clearTimeout(press.timer);
+    if (!press.done) run('step', press.n); else if (press.used) run('editStep', null);
+}
+
+/* ---------- Dragging in a cell: up and down changes it, sideways copies it along ---------- */
+
+const NUDGE = 4;          /* pixels before a press counts as a drag */
+const cellStep = el => state.sheet * STEPS + +el.dataset.col;
+function whyNot(lane, step) {
+    if (!step) return 'This step is past the end of the pattern';
+    return lane.problem || (step.notes.length || lane.always ? '' : 'This step is off. Press it in the top row first');
+}
+function pressCell(el, event) {
+    const id = el.dataset.lane, lane = STEP_LANES[id], n = cellStep(el), step = track().steps[n], problem = whyNot(lane, step);
+    if (problem) { toast(problem); return null; }
+    state.cursor = +el.dataset.col;
+    const p = lane.param();
+    return { kind: 'cell', id, n, el, p, from: toUnit(p, lane.read(step)), x: event.clientX, y: event.clientY, moved: false, last: n };
+}
+function dragCell(held, event) {
+    const lane = STEP_LANES[held.id], dy = held.y - event.clientY;
+    if (!held.moved && Math.max(Math.abs(dy), Math.abs(event.clientX - held.x)) < NUDGE) return;
+    if (!held.moved) { remember(); held.moved = true; }
+    const value = toReal(held.p, clamp(held.from + dy / (lane.travel?.() || 150)));
+    /* A quick sweep can jump over steps, so every step on the way gets the value too */
+    const to = stepUnder(held, event), way = Math.sign(to - held.last);
+    for (let n = held.last; ; n += way) {
+        const step = track().steps[n];
+        if (!whyNot(lane, step) && lane.read(step) !== value) run('laneSet', n, held.id, value);
+        if (n === to) break;
+    }
+    held.last = to;
+}
+/* Only sideways counts: the finger may be anywhere above or below its lane */
+function stepUnder(held, event) {
+    const row = [...held.el.parentElement.querySelectorAll(`.cell[data-lane="${held.id}"]`)].map(el => ({ el, box: el.getBoundingClientRect() })).filter(c => event.clientX >= c.box.left && event.clientX <= c.box.right);
+    if (!row.length) return held.last;
+    const away = c => Math.abs((c.box.top + c.box.bottom) / 2 - event.clientY);
+    return cellStep(row.reduce((best, c) => away(c) < away(best) ? c : best).el);
+}
+/* A press without a drag: pick from a list, or type */
+function typeCell({ id, n, el }) {
+    const lane = STEP_LANES[id], p = lane.param(), step = () => track().steps[n], set = real => { remember(); run('laneSet', n, id, real); };
+    if (p.options) openMenu(el, p.options, p.options[Math.round(lane.read(step()))], (word, i) => set(i));
+    else openPad({ p, get: () => toUnit(p, lane.read(step())), set: v => set(toReal(p, v)), clear: lane.clear && lockOf(step(), state.knob) && (() => run('laneClear', n, id)) }, el);
+}
+
+/* ---------- Lane names ---------- */
+
+function pressLane(el, event) { return { kind: 'lane', at: laneTop() + +el.dataset.place, el, y: event.clientY, moved: false }; }
+function dragLane(held, event) {
+    if (!held.moved && Math.abs(event.clientY - held.y) < NUDGE) return;
+    held.moved = true;
+    const over = document.elementFromPoint(event.clientX, event.clientY)?.closest('.lanename'); if (!over) return;
+    const to = laneTop() + +over.dataset.place; if (to !== held.at) { run('laneMove', held.at, to); held.at = to; }
+}
+function pickLane(el) {
+    const place = laneTop() + +el.dataset.place, names = state.lanes.map(id => STEP_LANES[id].name);
+    openMenu(el, names, names[place], (name, i) => run('lanePick', place, state.lanes[i]));
+}
+/* The wheel moves one lane for every short turn */
+let wheeled = 0;
+function wheelLanes(event) {
+    wheeled = Math.sign(wheeled) === -Math.sign(event.deltaY) ? event.deltaY : wheeled + event.deltaY;
+    if (Math.abs(wheeled) < 60) return;
+    run('laneScroll', Math.sign(wheeled)); wheeled = 0;
+}

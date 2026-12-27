@@ -93,3 +93,9 @@ Mutable Instruments' Plaits is open source. All 111 files of its sound code carr
   hear. For a loop it keeps the second round, whose start already holds the echoes of its end.
 
 Recordings are lost when the page closes; the page asks first. Projects (later) will save them.
+
+## Drums
+
+- **Kicks and toms** share one machine with different settings: a tone that falls in pitch, plus a short stick sound. The whole drum fades first and is squashed afterwards, so it starts thick and ends clean. Kicks start almost four times above their pitch and drop within 40 ms, which is the punch. Toms start 1.6 times above it, glide a little slower, and have a second skin tone and more stick noise.
+- **The cowbell** is two square waves at 540 and 800 Hz through a band-pass filter, the well-known recipe of the classic drum machine cowbell. Its brightness and fade were set by estimate. "Clang" is the first version, kept as a second sound on the same pad.
+- **Hats choke each other**: a new hit on either hat fades out whatever the pair was playing in 8 ms.

@@ -14,6 +14,14 @@ Then open http://localhost:4860 (`make dev PORT=5000` picks another port). Brows
 
 Sound needs a secure page. `localhost` counts as one; to open humdrum on another device it has to be served over HTTPS, which comes with the Docker setup.
 
+## Steps
+
+Tap a step to switch it on or off, or hold it and turn a knob to change that knob for one step. The lanes below each hold one setting:
+
+- **Velocity**, **Repeat** (1 to 8 hits in one step), **Chance** (how often the step plays), **Length**, **Note**, **Plays** (only on some rounds of the loop, 1:2 is every other one), and the knob you touched last.
+- Drag up or down in a lane to change a step, and on sideways to copy the value along. Tap to pick from a list or type a number.
+- The arrows or the mouse wheel scroll the lanes. Drag a lane's name to move it, or tap the name to swap it for another. Page up and Page down do the same as the arrows.
+
 ## Record and save
 
 Choose one or more tracks and press the red button of the tape (Shift Enter). Each round of the loop adds a layer; Undo takes the last one away. On the Tape page, the bin erases the chosen tracks and the arrow saves WAV files. Recordings are not kept when you close the page yet, so save what you like.

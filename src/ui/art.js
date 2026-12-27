@@ -153,7 +153,8 @@ const ART = {
 
 /* ---------- Icons, 24 x 24 ---------- */
 const icon = (body, box = '0 0 24 24') => `<svg viewBox="${box}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-const effectIcon = n => icon(`<path d="M3 18V6h7M3 12h6M13 6l8 12M21 6l-8 12"/><path d="${n === 1 ? 'M26 8.500l2-1.500v7' : 'M25.500 8.700c.4-2.200 4.300-2.200 4.300.2 0 1.700-2.800 2.800-4.400 5.100h4.600'}" stroke-width="1.300"/>`, '0 4 32 16').replace('1.6', '1.2');
+/* "FX" with a small raised number, with room to spare on all sides */
+const effectIcon = n => icon(`<path d="M4 18V8h6M4 13h5M12.500 8l7 10M19.500 8l-7 10"/><path d="${n === 1 ? 'M24 8.200l2-1.400v7' : 'M23.300 8.500c.4-2.200 4.300-2.200 4.300.2 0 1.700-2.800 2.700-4.400 5h4.600'}" stroke-width="1.300"/>`, '0 4 32 17').replace('1.6', '1.3');
 const curveIcon = (kind, rising) => icon(`<path d="${line(14, k => [3 + k * 18, rising ? 20 - 16 * bend(k, kind) : 4 + 16 * fall(k, kind)])}"/>`);
 const ICONS = {
     synth: icon('<path d="M2 12c2.500-9 5-9 7.500 0s5 9 7.500 0 3-5 5-5"/>'),
@@ -162,7 +163,6 @@ const ICONS = {
     tape: icon('<g transform="rotate(-9 12 12)"><rect x="1.500" y="4.500" width="21" height="15" rx="1.500"/><path d="M5 8h14v6.500H5zM6.500 19.500l1.300-3h8.400l1.300 3"/><circle cx="8.700" cy="11.200" r="1.500"/><circle cx="15.300" cy="11.200" r="1.500"/><path d="M10.200 11.200h3.600"/></g>'),
     mixer: icon('<path d="M5 3v18M12 3v18M19 3v18"/><path d="M3 8h4M10 15h4M17 10h4" stroke-width="3.500" stroke-linecap="butt"/>'),
     day: icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'), night: icon('<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>'),
-    choose: icon('<path d="M11 6h10M11 12h10M11 18h10"/><circle cx="5" cy="6" r="2" fill="currentColor"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="18" r="2" fill="currentColor"/>'),
     drive: icon('<path d="M2 12h2l2.500-6h4l3 12h4l2.500-6h2"/>'), shift: icon('<path d="M12 3.500l8.500 8.500H16v8H8v-8H3.500z"/>'),
     settings: icon('<path d="M3 5h18M3 12h18M3 19h18"/><path d="M8 3v4M15 10v4M10 17v4" stroke-width="3.500" stroke-linecap="butt"/>'),
     filter: icon('<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>'), envelope: icon('<path d="M2 20L8 4l4 8h5l5 8"/>'), motion: icon('<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>'),
@@ -170,7 +170,7 @@ const ICONS = {
     shrink: icon('<path d="M4 12h16M8 4l4 4 4-4M8 20l4-4 4 4"/>'), grow: icon('<path d="M4 12h16M8 8l4-4 4 4M8 16l4 4 4-4"/>'),
     jump: icon('<path d="M4 17h8V7h8"/>'), glide: icon('<path d="M4 17c8 0 8-10 16-10"/>'),
     erase: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'), download: icon('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
-    undo: icon('<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8"/>'), close: icon('<path d="M6 6l12 12M18 6L6 18"/>'), down: icon('<path d="M6 9l6 6 6-6"/>'),
+    undo: icon('<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8"/>'), close: icon('<path d="M6 6l12 12M18 6L6 18"/>'), down: icon('<path d="M6 9l6 6 6-6"/>'), up: icon('<path d="M6 15l6-6 6 6"/>'),
     steps: icon('<path d="M3 14h3v5H3zM8.500 8h3v11h-3zM14 11h3v8h-3zM19.500 5h2v14h-2z"/>'),
     link: icon('<path d="M9.500 14.500l5-5M8 11l-2.500 2.500a3.500 3.500 0 0 0 5 5L13 16M16 13l2.500-2.500a3.500 3.500 0 0 0-5-5L11 8"/>'),
     list: icon('<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>'), grid: icon('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>'),
