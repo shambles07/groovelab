@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DRIVE_NAMES, EFFECT, FILTER, FIRST_PAD_NOTE, PADS, SOURCE, SYNTH, TRACKS } from '../src/engine/parameters.ts';
-import { change, decibels, lift, loudest, loudness, makeEngine, press, RATE, render, setPads, sharpestBend, strengthAt, type Settings } from './helpers.ts';
+import { DRIVE_NAMES, EFFECT, FILTER, FIRST_PAD_NOTE, FIRST_PAD_SETTING, P, PADS, SETTINGS, SOURCE, SYNTH, TRACKS } from '../src/engine/parameters.ts';
+import { change, decibels, lift, loudest, loudness, makeEngine, PLAIN, press, RATE, render, setPads, sharpestBend, strengthAt, type Settings } from './helpers.ts';
+import { Voice } from '../src/engine/voice.ts';
 
 const SYNTHS: [string, Settings][] = [
     ['analog', { synth: SYNTH.analog, macro1: .5, macro2: 0 }],
@@ -122,14 +123,58 @@ test('all 16 drums sound, differ, and end', () => {
     assert.equal(new Set(levels.map(l => l.toFixed(4))).size, PADS);
 });
 
-test('the closed hat stops the open hat', () => {
-    const engine = makeEngine({ source: SOURCE.drum, ampRelease: 6000 });
+test('the two hats choke each other, however many are ringing, without a click', () => {
+    const CLOSED = FIRST_PAD_NOTE + 3, OPEN = FIRST_PAD_NOTE + 4;
+    for (const [first, second] of [[OPEN, CLOSED], [CLOSED, OPEN], [OPEN, OPEN]]) {
+        const make = () => {
+            const engine = makeEngine({ source: SOURCE.drum, ampSustain: 1, ampRelease: 6000 });
+            setPads(engine, 0, 0, 3000, .5, .5);
+            press(engine, first);
+            render(engine, .1);
+            return engine;
+        };
+        const engine = make();
+        press(engine, second);
+        render(engine, .02);
+        assert.equal(engine.tracks[0].soundingVoices, 1, 'only the new hat rings');
+    }
+    /* Drums outside the pair ring on */
+    const engine = makeEngine({ source: SOURCE.drum, ampSustain: 1, ampRelease: 6000 });
     setPads(engine, 0, 0, 3000, .5, .5);
-    press(engine, FIRST_PAD_NOTE + 4);
+    for (const pad of [0, 7, 4]) press(engine, FIRST_PAD_NOTE + pad);
     render(engine, .1);
-    press(engine, FIRST_PAD_NOTE + 3);
-    render(engine, .1);
-    assert.equal(engine.tracks[0].soundingVoices, 1);
+    press(engine, CLOSED);
+    render(engine, .02);
+    assert.equal(engine.tracks[0].soundingVoices, 3);
+});
+
+test('choking fades out in a few milliseconds instead of cutting', () => {
+    const voice = new Voice(RATE, 1), settings = new Float64Array(SETTINGS), knobs = new Float64Array(4), n = 16;
+    Object.entries({ ...PLAIN, source: SOURCE.drum }).forEach(([name, value]) => { settings[P[name as keyof typeof P]] = value; });
+    /* A deep, long drum: on a smooth wave a cut would stand out most */
+    settings.set([0, 4000, 0, 0, 0], FIRST_PAD_SETTING);
+    const amp = { attack: .001, decay: 1, sustain: 1, release: 1, attackCurve: 0, decayCurve: 0, releaseCurve: 0 };
+    voice.start(1, FIRST_PAD_NOTE, 1, true, settings, knobs);
+    const out = new Float32Array(RATE / 4 / n * n), right = new Float32Array(n);
+    for (let at = 0; at < out.length; at += n) {
+        if (at === 9600) voice.choke();
+        if (voice.active) voice.render(out.subarray(at, at + n), right, n, settings, knobs, amp, amp);
+    }
+    assert.ok(loudest(out.subarray(9000, 9600)) > .1, 'it was sounding');
+    assert.equal(loudest(out.subarray(9600 + RATE * .009)), 0, 'it is gone');
+    assert.ok(sharpestBend(out, 9500, 10200) < .004, `${sharpestBend(out, 9500, 10200)}`);
+});
+
+test('the cowbell rings at 540 and 800 Hz, and its second drum is another sound', () => {
+    const bell = (second: number) => {
+        const engine = makeEngine({ source: SOURCE.drum, ampSustain: 1, ampRelease: 6000 });
+        setPads(engine, 0, 0, 650, .5, .5, second);
+        press(engine, FIRST_PAD_NOTE + 14);
+        return render(engine, .4).left;
+    };
+    const cowbell = bell(0), clang = bell(1);
+    for (const hz of [540, 800]) assert.ok(strengthAt(cowbell, hz) > 4 * strengthAt(cowbell, hz * 1.12), `${hz} Hz stands out`);
+    assert.ok(loudness(cowbell.map((v, i) => v - clang[i])) > loudness(clang) * .5);
 });
 
 test('delay repeats on time; reverb fades in the time shown; both are stereo', () => {

@@ -15,6 +15,8 @@ const MIDDLE_C = 60;
 const VOICE_LEVEL = .3;
 /** When a note is cut off by a new one, what is left of it fades out over this many seconds */
 const TAIL = .004;
+/** A choked drum is gone after this many seconds: at once to the ear, but without a click */
+const CHOKE = .008;
 
 export class Voice {
     /** Raised at every start. A note-off must name the start it belongs to */
@@ -39,6 +41,9 @@ export class Voice {
     private pad = 0;
     private readonly playing: Playing = { hz: 440.5, energy: .5 };
     private velocity = 0;
+    /** 1 while the note may sound. Being choked takes it to 0 */
+    private open = 1;
+    private choked = false;
     private tailLeft = 0;
     private tailRight = 0;
     private lastLeft = 0;
@@ -88,13 +93,20 @@ export class Voice {
         this.movement.reset();
         this.loudness.start();
         this.movement.start();
-        if (this.isDrum) this.drums.start(this.pad);
+        this.open = 1;
+        this.choked = false;
+        if (this.isDrum) this.drums.start(this.pad, settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + 4] === 1);
         else this.generators[this.synth].start(this.playing, knobs);
     }
 
     release(): void {
         this.loudness.release();
         this.movement.release();
+    }
+
+    /** Stops a drum almost at once, whatever its envelope says */
+    choke(): void {
+        this.choked = true;
     }
 
     /** Adds n samples of this note to the track */
@@ -118,9 +130,10 @@ export class Voice {
         this.filter.process(left, right, n, settings[P.filterType], settings[P.filterSlope]);
 
         /* The loudness slides from where it was to where it is now, with no steps */
-        const strength = VOICE_LEVEL * this.velocity ** 1.5, before = loudness.level * strength;
+        const strength = VOICE_LEVEL * this.velocity ** 1.5, before = loudness.level * strength * this.open;
         loudness.advance(n, amp);
-        const slope = (loudness.level * strength - before) / n, fade = this.tailFade;
+        if (this.choked) this.open = Math.max(0, this.open - n / (this.sampleRate * CHOKE));
+        const slope = (loudness.level * strength * this.open - before) / n, fade = this.tailFade;
         let { tailLeft, tailRight } = this, l = 0, r = 0;
         for (let i = 0; i < n; i++) {
             const gain = before + slope * (i + 1);
@@ -131,6 +144,7 @@ export class Voice {
             tailLeft *= fade;
             tailRight *= fade;
         }
+        if (!this.open) loudness.reset();
         this.lastLeft = l;
         this.lastRight = r;
         this.tailLeft = loudness.active ? tailLeft : 0;

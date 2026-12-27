@@ -1,7 +1,7 @@
 /* Shared by the engine tests: a ready-to-play engine and ways to measure sound. */
 
 import { Engine } from '../src/engine/engine.ts';
-import { P, SYNTH, SOURCE, FIRST_PAD_SETTING, PADS, type ParameterName } from '../src/engine/parameters.ts';
+import { P, SYNTH, SOURCE, FIRST_PAD_SETTING, PADS, PAD_SETTINGS, type ParameterName } from '../src/engine/parameters.ts';
 import type { Step, TapeSettings } from '../src/engine/messages.ts';
 import { PAGE_SIZE } from '../src/engine/tape.ts';
 
@@ -26,9 +26,9 @@ export function change(engine: Engine, settings: Settings, track = 0): void {
     engine.handle({ type: 'settings', track, changes });
 }
 
-/** Every pad gets the same pitch, decay in ms, tone and punch */
-export function setPads(engine: Engine, track: number, ...values: [number, number, number, number]): void {
-    const changes = Array.from({ length: PADS * 4 }, (_, i) => [FIRST_PAD_SETTING + i, values[i % 4]] as [number, number]);
+/** Every pad gets the same pitch, decay in ms, tone and punch, and its first or second drum */
+export function setPads(engine: Engine, track: number, ...values: [pitch: number, decay: number, tone: number, punch: number, second?: number]): void {
+    const changes = Array.from({ length: PADS }, (_, pad) => values.map((value, i) => [FIRST_PAD_SETTING + pad * PAD_SETTINGS + i, value] as [number, number])).flat();
     engine.handle({ type: 'settings', track, changes });
 }
 

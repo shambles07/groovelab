@@ -96,6 +96,7 @@ function settingsOf(track: UiTrack, index: number): Float64Array {
     const all = new Float64Array(SETTINGS), { synth, filter, drive } = track.variant, put = (name: ParameterName, value: number) => { all[P[name]] = value; };
     const variants = [synth, filter, drive, 'env-amp', 'env-filter', 'track', ...Array.from({ length: PADS }, (_, pad) => `drum-${pad}`)];
     for (const id of variants) for (let knob = 0; knob < 4; knob++) all[settingFor(track, id, knob)] = valueOf(id, knob, track.values[id][knob]);
+    for (let pad = 0; pad < PADS; pad++) all[FIRST_PAD_SETTING + pad * PAD_SETTINGS + 4] = track.alts[`drum-${pad}`][0];
     put('source', SOURCE[track.source]);
     put('synth', SYNTH[synth as keyof typeof SYNTH] ?? SYNTH.analog);
     put('filterType', FILTERS.indexOf(filter));

@@ -97,10 +97,12 @@ const SPEEDS = [[1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2
 const DRUM_BASE = 36;          /* MIDI note of the first pad */
 const DRUMS = ['Kick', 'Snare', 'Clap', 'Closed hat', 'Open hat', 'Low tom', 'High tom', 'Cymbal', 'Deep kick', 'Rim', 'Snap', 'Shaker', 'Ride', 'Conga', 'Cowbell', 'Block'];
 /* How long each one rings, in milliseconds */
-const DRUM_DECAYS = [350, 220, 260, 60, 380, 400, 320, 1600, 700, 60, 180, 70, 1200, 260, 300, 80];
+const DRUM_DECAYS = [460, 220, 260, 60, 380, 500, 455, 1600, 900, 60, 180, 70, 1200, 260, 650, 80];
 /* How each drum is drawn: corners, and what is on it */
 const DRUM_LOOKS = [[6, 'skin'], [8, 'wires'], [5, 'wires'], [16, 'metal'], [10, 'metal'], [5, 'skin'], [3, 'skin'], [20, 'metal'], [8, 'skin'], [6, 'block'], [3, 'wires'], [4, 'wires'], [12, 'metal'], [4, 'skin'], [5, 'metal'], [4, 'block']];
-DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', Math.log(DRUM_DECAYS[i] / 20) / Math.log(200)), percent('Tone', .5), percent('Punch', .5)] }; });
+/* Pads with a second drum: the button under Pitch swaps them */
+const SECOND_DRUMS = { 14: ['Cowbell', 'Clang'] };
+DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [SECOND_DRUMS[i] ? withAlt(signed('Pitch', 'st', 24, .5), 'Which drum', ...SECOND_DRUMS[i]) : signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', Math.log(DRUM_DECAYS[i] / 20) / Math.log(200)), percent('Tone', .5), percent('Punch', .5)] }; });
 const TRACKS = 6;
 PAGES.mixer.variants.track = { name: 'Track', kind: 'mixer', perTrack: true, params: [withAlt({ ...percent('Level', .7) }, 'Silence this track', 'Mute', 'Muted'), withAlt(signed('Pan', '%', 100), 'Hear only this track', 'Solo', 'Soloed'), percent('Send to FX 1', 0), percent('Send to FX 2', 0)] };
 PAGES.mixer.variants.master = { later: true, name: 'Master', kind: 'master', params: [signed('Tone', 'dB', 12), percent('Drive', .2), percent('Squeeze', .35), signed('Ceiling', 'dB', 12, .48)] };

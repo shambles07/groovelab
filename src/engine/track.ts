@@ -6,7 +6,7 @@ import type { EnvelopeSettings } from './envelope.ts';
 import type { Step } from './messages.ts';
 import { Drive } from './drive.ts';
 import { Voice } from './voice.ts';
-import { choked } from './drums.ts';
+import { chokes } from './drums.ts';
 
 const VOICES = 8;
 const MOST_LOCKS = 64;
@@ -100,13 +100,10 @@ export class Track {
     /** Returns a number that names this note, for noteOff() */
     noteOn(note: number, velocity: number, live: boolean): number {
         this.snapJumps();
-        const stops = this.now[P.source] ? choked(note - FIRST_PAD_NOTE) : -1;
+        const pad = this.now[P.source] ? note - FIRST_PAD_NOTE : -1;
         let chosen = this.voices[0];
         for (const voice of this.voices) {
-            if (stops >= 0 && voice.drumPad === stops) {
-                chosen = voice;
-                break;
-            }
+            if (chokes(pad, voice.drumPad)) voice.choke();
             if (this.isBetter(voice, chosen)) chosen = voice;
         }
         chosen.start(++this.serial, note, velocity, live, this.now, this.knobs);

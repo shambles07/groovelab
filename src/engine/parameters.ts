@@ -22,9 +22,9 @@ export type ParameterName = (typeof NAMES)[number];
 export const P = Object.freeze(Object.fromEntries(NAMES.map((name, index) => [name, index]))) as Readonly<Record<ParameterName, number>>;
 export const FIRST_SMOOTH = P.macro1;
 
-/** After the named settings come four for each drum pad: pitch, decay, tone and punch */
+/** After the named settings come five for each drum pad: pitch, decay, tone, punch, and 1 for its second drum */
 export const FIRST_PAD_SETTING = NAMES.length;
-export const PAD_SETTINGS = 4;
+export const PAD_SETTINGS = 5;
 export const SETTINGS = NAMES.length + PADS * PAD_SETTINGS;
 
 export const SOURCE = { synth: 0, drum: 1 } as const;
