@@ -33,7 +33,7 @@ const state = {
     selected: new Set([0]), lead: 0, sheet: 0, cursor: 0, edit: null, glide: false, lastNotes: [60],
     pattern: { playing: false, recording: false }, tape: { playing: false, recording: false }, link: true,
     clips: [[{ a: .02, b: .3 }, { a: .36, b: .62 }], [{ a: .02, b: .7 }], [{ a: .14, b: .4 }], [{ a: .3, b: .7 }], [], []],
-    bpm: 104, tapeBpm: 104, lastOf: { synth: 0, drum: 1 }, signature: [4, 4], swing: .16, click: false, mixerView: 'track',
+    bpm: 104, tapeBpm: 104, lastOf: { synth: 0, drum: 1 }, signature: [4, 4], swing: .5, click: false, mixerView: 'track',
     /* Used by all tracks: the tape, the master and the two send effects */
     shared: { variant: { fx1: 'fx1-delay', fx2: 'fx2-reverb' }, values: {}, alts: {} },
     /* How it looks, remembered between visits */
@@ -55,7 +55,9 @@ state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.
 const PREFS = ['tapeStep', 'light', 'palette', 'details', 'colours', 'browse', 'buttons', 'stepHeight', 'zoom', 'mini'];
 try { const saved = JSON.parse(localStorage.getItem('humdrum-look')) || {}; PREFS.forEach(key => { if (key in saved) state[key] = saved[key]; }); } catch { /* private window: start from the defaults */ }
 
-const TEMPO = { name: 'Tempo', lo: 20, hi: 300, unit: 'BPM', start: (120 - 20) / 280 };
+/* Common tempos. They fill in the number pad; Set makes the change */
+const TEMPO_STYLES = [['Ambient', 70], ['Lo-fi', 80], ['Hip-hop', 90], ['Reggaeton', 95], ['Synthpop', 110], ['Disco', 118], ['House', 124], ['Techno', 132], ['Trance', 138], ['Dubstep', 140], ['Footwork', 160], ['DnB', 174]];
+const TEMPO = { name: 'Tempo', lo: 20, hi: 300, unit: 'BPM', start: (120 - 20) / 280, quick: TEMPO_STYLES.map(([, bpm]) => bpm), names: TEMPO_STYLES.map(([name]) => name) };
 const LENGTH = { name: 'Length', lo: 1, hi: STEPS * MAX_PAGES, step: 1, unit: 'steps', start: 15 / 127, quick: [16, 32, 64, 128] };
 const COUNT = { name: 'Beats in a bar', lo: 1, hi: 16, step: 1, unit: '', start: 3 / 15 };
 const UNIT = { name: 'Beat length', lo: 1, hi: 16, step: 1, unit: '', start: 3 / 15 };
@@ -63,7 +65,9 @@ const VELOCITY = { name: 'Velocity', lo: 1, hi: 100, step: 1, unit: '%', start: 
 const GATE = { name: 'Note length', lo: 5, hi: 100, step: 1, unit: '%', start: .8 };
 const RATCHET = { name: 'Repeats', lo: 1, hi: 8, step: 1, unit: 'x', start: 0 };
 const CHANCE = { name: 'Chance', lo: 0, hi: 100, step: 1, unit: '%', start: 1 };
-const SWING = { name: 'Swing', lo: 50, hi: 75, unit: '%', start: 0 };
+/* Where the second step of each pair falls: 50% is straight, less is early, more is late */
+const SWING = { name: 'Swing', lo: 20, hi: 80, unit: '%', start: .5 };
+const swingFeel = percent => percent === 50 ? 'straight' : percent < 50 ? 'early' : percent === 67 ? 'triplet' : 'late';
 
 const track = () => state.tracks[state.lead];
 const pageId = () => state.mode === 'tape' || state.mode === 'mixer' ? state.mode : state.page === 'sound' ? state.mode : state.page;
@@ -348,7 +352,8 @@ function build() {
     const knob = i => `<div class="enc" data-enc="${i}" style="--c:${C(i)}"><div class="knob" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 120 120" fill="none" stroke-linecap="round"><path class="ticks" d="${ticks}"/><path class="track" d="${sweep(46, 135, 405)}"/><path class="fill"/><g class="turn"><circle class="disc" cx="60" cy="60" r="36"/><circle class="grip" cx="60" cy="60" r="32.4"/><path class="mark" d="M60 28V46"/></g></svg></div><span class="name"></span><button class="val"></button><button class="alt"></button>${hint(KNOB_KEYS[i])}</div>`;
     const toggle = (name, options) => `<div class="toggle" role="radiogroup" aria-label="${name}">${options.map(([id, label]) => `<button role="radio" data-set="${name}:${id}"><span>${label}</span></button>`).join('')}</div>`;
 
-    const deck = (id, name, play, rec, about) => `<section class="box deck" id="${id}deck" aria-label="${name}"><h2>${name}</h2>${tile(`play:${id}`, 'Play', 'play', about[0], play, 'play')}${tile(`stop:${id}`, 'Stop', 'stop', about[1], '', 'stop')}${tile(`record:${id}`, 'Rec', 'rec', about[2], rec, 'rec')}${tile('link', 'Link', 'link', 'Linked: either Play starts tape and pattern together', '', 'link')}</section>`;
+    const deck = (id, name, play, rec, about) => `<div class="deck" id="${id}deck" role="group" aria-label="${name}">${tile(`play:${id}`, `Play ${id}`, 'play', about[0], play, 'play')}${tile(`stop:${id}`, `Stop ${id}`, 'stop', about[1], '', 'stop')}${tile(`record:${id}`, `Record ${id}`, 'rec', about[2], rec, 'rec')}</div>`;
+    const swing = where => `<label for="swing-${where}">Swing</label><b></b><input type="range" id="swing-${where}" min="${SWING.lo}" max="${SWING.hi}" step="1">`;
     const swatch = (id, p) => `<button role="radio" data-set="palette:${id}"><svg viewBox="0 0 72 18" aria-hidden="true">${rect(0, 0, 36, 18, p.day[0])}${rect(36, 0, 36, 18, p.night[0])}${p.knobs.map((c, i) => circle(9 + i * 18, 9, 5, c)).join('')}</svg><span>${p.name}</span></button>`;
     const knobSwatch = (id, c) => `<button role="radio" data-set="colours:${id}"><svg viewBox="0 0 72 18" aria-hidden="true">${range(4).map(i => rect(i * 18, 0, 18, 18, c.swatch ? c.swatch[i] : `var(--own${i})`)).join('')}</svg><span>${c.name}</span></button>`;
 
@@ -359,11 +364,13 @@ function build() {
             <nav class="box modes" aria-label="Modes">${tile('mode:synth', 'Synth', 'synth', 'Go to your synth track. With Shift, turn this track into a synth', 'Digit1')}${tile('mode:drum', 'Drum', 'drum', 'Go to your drum track. With Shift, turn this track into drums', 'Digit2')}${tile('mode:tape', 'Tape', 'tape', 'Six stereo tracks. Loop, cut and change speed', 'Digit3')}${tile('mode:mixer', 'Mixer', 'mixer', 'Level, pan, mute and solo, then the master', 'Digit4')}</nav>
             <div class="box tools"><button class="tile" data-do="dayNight" id="daynight"></button>${tile('undo', 'Undo', 'undo', '', 'Backspace')}${tile('settings', 'Settings', 'settings', '', 'Shift+Digit0', 'opener')}</div>
         </header>
-        ${deck('tape', 'Tape', 'Shift+Space', 'Shift+Enter', ['Start or stop the tape', 'Stop the tape. Press again to rewind', 'Record the selected tracks to tape'])}
-        ${deck('pattern', 'Pattern', 'Space', 'Enter', ['Start or stop the pattern', 'Stop the pattern', 'Play along and the notes land on the steps'])}
         <section class="box knobs" aria-label="Controls">${range(4).map(knob).join('')}</section>
         <div class="strip">
-            <div class="lcd clocks" id="clocks">${[['tape', 'tape', 'Tape'], ['steps', 'pattern', 'Pattern']].map(([mark, id, name]) => `<div data-title="${name} time" data-about="Hours:minutes:seconds, then bar.beat.sixteenth">${ICONS[mark]}<b id="${id}time"></b><b id="${id}bars"></b></div>`).join('')}</div>
+            <section class="box decks" id="decks" aria-label="Tape and pattern">
+                <div class="lcd clocks" id="clocks">${[['tape', 'tape', 'Tape'], ['steps', 'pattern', 'Pattern']].map(([mark, id, name]) => `<div data-title="${name} position" data-about="Bar.beat.sixteenth, then hours:minutes:seconds">${ICONS[mark]}<b id="${id}bars"></b><span id="${id}time"></span></div>`).join('')}</div>
+                ${deck('tape', 'Tape', 'Shift+Space', 'Shift+Enter', ['Start or stop the tape', 'Press again to rewind', 'Record the selected tracks to tape'])}
+                ${deck('pattern', 'Pattern', 'Space', 'Enter', ['Start or stop the pattern', 'Back to the first step', 'Play along and the notes land on the steps'])}
+                ${tile('link', 'Link', 'link', 'Linked: either Play starts tape and pattern together', '', 'link')}</section>
             <div class="box engine"><button class="arrow" data-by="-1">${ICONS.left}</button><div class="selector"><button class="where" id="where" data-do="drawer:browse" tabindex="-1"></button><button class="picture" id="picture" data-do="drawer:browse"><svg viewBox="-168 -168 336 336"><g id="art"></g></svg></button><div id="slot"></div></div><button class="arrow" data-by="1">${ICONS.right}</button></div>
             <button class="lcd notes" id="notes" data-do="page:chord" ${tipFor('Chord', 'Names what you play. Click for chord mode', 'Backslash')}></button>
         </div>
@@ -373,15 +380,15 @@ function build() {
             <div class="strips">${range(TRACKS).map(i => `<div class="strip6" data-strip="${i}"><b></b><div class="fader" data-fader="${i}" role="slider" aria-label="Track ${i + 1} level"><i></i><u></u></div><button data-trackalt="${i}:0"><span>Mute</span></button><button data-trackalt="${i}:1"><span>Solo</span></button><span class="sends" data-title="Sends" data-about="To FX 1 and FX 2. Set them with the last two knobs"><i></i><i></i></span></div>`).join('')}</div>
         </div>
         <div class="row">
-            <div class="box tracks" id="tracks">${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', '')}>${led()}<span>${i + 1}</span></button>`).join('')}</div>
+            <div class="box tracks" id="tracks">${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', '')}>${led()}<i class="kind"></i><span>${i + 1}</span></button>`).join('')}</div>
             <div class="box pages">${tile('page:filter', 'Filter', 'filter', 'Synths and drums both pass through here', 'Digit5')}${tile('page:drive', 'Drive', 'drive', 'Six kinds of distortion, for this track only', 'Digit6')}
                 <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', '', 'Digit7')}>${effectIcon(1)}</button><button data-do="page:fx2" ${tipFor('FX 2', '', 'Digit8')}>${effectIcon(2)}</button><button data-do="fx" ${tipFor('Effects', 'Back to the effect you used last', '')}><small>Send FX</small></button></div>
                 ${tile('page:envelope', 'Envelope', 'envelope', 'Amp and filter envelopes', 'Digit9')}${tile('page:motion', 'Motion', 'motion', 'Two LFOs that move other settings', 'Digit0')}</div>
             <div class="box tempo" id="tempo">
-                <button class="bpm" data-entry="tempo" ${tipFor('Tempo', 'Drag up or down, or click to type', 'KeyM')}><b id="bpm"></b><small>BPM</small></button>
+                <button class="bpm" data-entry="tempo" ${tipFor('Tempo', 'Drag up or down, or click for styles, swing and typing', 'KeyM')}><b id="bpm"></b><small>BPM</small></button>
                 <div class="signature" role="group" aria-label="Time signature"><button data-entry="count" ${tipFor('Beats in a bar', 'Click to type', '')}></button><button data-entry="unit" ${tipFor('Beat length', '1, 2, 4, 8 or 16', '')}></button></div>
                 <span class="beats" id="beats"></span>
-                <button class="metro" data-do="drawer:tempo" ${tipFor('Metronome', 'Click for swing, tap tempo and the click', 'Shift+KeyM')}><svg viewBox="0 0 100 64" aria-hidden="true"><path class="scale" d="${line(24, k => { const a = (-130 + 80 * k) * Math.PI / 180; return [50 + 54 * Math.cos(a), 63 + 54 * Math.sin(a)]; })}"/><path class="notch" d="M44 3h12l-6 9z"/><g id="wand"><path class="arm" d="M50 63V12"/><rect class="weight" x="44" y="24" width="12" height="9" rx="1.5"/></g><circle class="pivot" cx="50" cy="61" r="3"/></svg></button></div>
+                <button class="metro" data-do="drawer:tempo" ${tipFor('Metronome', 'Click for tap tempo, swing and the click', 'Shift+KeyM')}><svg viewBox="0 0 100 64" aria-hidden="true"><path class="scale" d="${line(24, k => { const a = (-130 + 80 * k) * Math.PI / 180; return [50 + 54 * Math.cos(a), 63 + 54 * Math.sin(a)]; })}"/><path class="notch" d="M44 3h12l-6 9z"/><g id="wand"><path class="arm" d="M50 63V12"/><rect class="weight" x="44" y="24" width="12" height="9" rx="1.5"/></g><circle class="pivot" cx="50" cy="61" r="3"/></svg></button></div>
         </div>
         <div class="box side" id="octaves">${tile('octave:-1', 'Down', 'minus', 'Octave down', 'KeyZ')}${tile('octave:1', 'Up', 'plus', 'Octave up', 'KeyX')}${tile('shift', 'Shift', 'shift', 'Changes what the marked buttons do. Press again to turn off', '')}</div>
         <div class="box keys"><div id="keys"></div><div class="mini" id="mini" aria-label="Small keyboard"></div></div>
@@ -400,13 +407,13 @@ function build() {
             <div class="line"><span>Height shows</span>${toggle('stepHeight', Object.entries(STEP_HEIGHTS))}</div></section>
         <section class="drawer speed" data-drawer="tempo" aria-label="Tempo"><h2>Tempo</h2>
             <div class="line"><span>Speed</span><button class="val" data-entry="tempo"></button><button class="alt" data-do="tap"><span>Tap</span></button></div>
-            <div class="line"><span>Swing</span><button class="val" data-entry="swing"></button></div>
+            <div class="line"><div class="swing" id="drawerswing">${swing('drawer')}</div></div>
             <div class="line"><span>Metronome</span>${toggle('click', [['false', 'Off'], ['true', 'On']])}</div></section>
         <section class="drawer browse" data-drawer="browse" aria-label="Browse sounds"><header><h2 id="browsename"></h2>
             <div class="toggle" role="radiogroup" aria-label="View"><button role="radio" data-view="list" ${tipFor('List', '', '')}>${ICONS.list}</button><button role="radio" data-view="icons" ${tipFor('Icons', '', '')}>${ICONS.grid}</button></div>
             <button class="shut" data-do="drawer:browse" aria-label="Close">${ICONS.close}</button></header><div class="items" id="items"></div></section>
         <div class="menu" id="menu" role="listbox"></div><div class="toast" id="toast" role="status"></div>
-        <div class="pad" id="pad" role="dialog" aria-label="Number pad"><output></output><small id="padrange"></small><div class="quick" role="group" aria-label="Common values"></div><div class="grid">${['7', '8', '9', '⌫', '4', '5', '6', 'Set', '1', '2', '3', '−', '0', '.'].map(k => `<button data-pad="${k}" class="${k === 'Set' ? 'enter word' : ''}">${k}</button>`).join('')}<button class="word" data-pad="Reset" style="grid-column:span 2">Reset</button><button class="word" data-pad="Cancel" style="grid-column:span 2">Cancel</button></div></div>`;
+        <div class="pad" id="pad" role="dialog" aria-label="Number pad"><output></output><small id="padrange"></small><div class="quick" role="group" aria-label="Common values"></div><div class="swing" id="padswing">${swing('pad')}</div><div class="grid">${['7', '8', '9', '⌫', '4', '5', '6', 'Set', '1', '2', '3', '−', '0', '.'].map(k => `<button data-pad="${k}" class="${k === 'Set' ? 'enter word' : ''}">${k}</button>`).join('')}<button class="word" data-pad="Reset" style="grid-column:span 2">Reset</button><button class="word" data-pad="Cancel" style="grid-column:span 2">Cancel</button></div></div>`;
 
     $('#debug').innerHTML = '<pre id="facts"></pre><pre id="log"></pre>';
 }
@@ -486,10 +493,10 @@ function refresh() {
 
     $('#bpm').textContent = state.bpm; $('[data-entry=count]').textContent = state.signature[0]; $('[data-entry=unit]').textContent = state.signature[1];
     if ($('#beats').childElementCount !== state.signature[0]) $('#beats').innerHTML = led().repeat(state.signature[0]);
-    const tempoVal = $('.val[data-entry=tempo]'), swingVal = $('[data-entry=swing]');
+    const tempoVal = $('.val[data-entry=tempo]');
     if (!$('input', tempoVal)) tempoVal.textContent = `${state.bpm} BPM`;
-    if (!$('input', swingVal)) swingVal.textContent = print(SWING, state.swing);
-    $$('[data-track]').forEach((b, i) => { const drum = state.tracks[i].source === 'drum'; b.classList.toggle('on', state.selected.has(i)); b.setAttribute('aria-pressed', state.selected.has(i)); b.dataset.title = `Track ${i + 1}, ${drum ? 'drums' : 'synth'}`; b.setAttribute('aria-label', b.dataset.title); $('.led', b).classList.toggle('round', drum); b.style.setProperty('--led', C(HUES[drum ? 'drum' : 'synth'])); });
+    paintSwing($('#drawerswing'), toReal(SWING, state.swing));
+    $$('[data-track]').forEach((b, i) => { const drum = state.tracks[i].source === 'drum'; b.classList.toggle('on', state.selected.has(i)); b.setAttribute('aria-pressed', state.selected.has(i)); b.dataset.title = `Track ${i + 1}, ${drum ? 'drums' : 'synth'}`; b.setAttribute('aria-label', b.dataset.title); const kind = drum ? 'drum' : 'synth'; if (b.dataset.kind !== kind) { b.dataset.kind = kind; $('.kind', b).innerHTML = ICONS[kind]; } b.style.setProperty('--led', C(HUES[drum ? 'drum' : 'synth'])); });
     $$('[data-input]').forEach(b => { b.classList.toggle('on', b.dataset.input === state.input); });
     $$('[data-set]').forEach(b => { const [name, id] = b.dataset.set.split(':'), on = String(state[name]) === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
@@ -735,7 +742,6 @@ function entryFor(el) {
         case 'gate': return plain(GATE, (step.notes[0]?.length ?? .8) * 100, v => run('stepField', 'length', v / 100));
         case 'ratchet': return plain(RATCHET, step.ratchet, v => run('stepField', 'ratchet', v));
         case 'chance': return plain(CHANCE, step.chance, v => run('stepField', 'chance', v));
-        case 'swing': return { p: SWING, get: () => state.swing, set: v => run('swing', v) };
     }
     const i = +el.closest('.enc').dataset.enc, p = variant().params[i];
     return p && { p, get: () => shownValue(i), set: v => run('set', i, v) };
@@ -761,27 +767,41 @@ function editValue(el) {
     if (p.options) openMenu(el, p.options, print(p, entry.get()), (word, i) => entry.set(i / (p.options.length - 1)));
     else if (!el.matches('.val') || body.classList.contains('touch')) openPad(entry, el); else openInline(el);
 }
-let padEntry = null, padText = '';
+/* The pad only collects a value. Nothing changes until Set or Enter; anything else throws it away */
+let padEntry = null, padText = '', padFilled = false, padSwing = null;
+const paintSwing = (el, percent) => { percent = Math.round(percent); $('input', el).value = percent; $('b', el).textContent = `${percent}% ${swingFeel(percent)}`; };
 /* With a mouse the pad is small and sits by its button. With touch it is large and in the middle */
 function openPad(entry, anchor) {
-    const pad = $('#pad'), { quick = [] } = entry.p, now = Math.round(toReal(entry.p, entry.get()));
-    closeMenu(); padEntry = entry; padText = '';
-    $('.quick', pad).innerHTML = quick.map(n => `<button data-quick="${n}" aria-pressed="${n === now}">${n}</button>`).join('');
+    const pad = $('#pad'), { quick = [], names } = entry.p;
+    closeMenu(); padEntry = entry; padText = ''; padSwing = entry.p === TEMPO ? toReal(SWING, state.swing) : null;
+    $('.quick', pad).innerHTML = quick.map((n, i) => `<button data-quick="${n}">${names ? `<small>${names[i]}</small>` : ''}<b>${n}</b></button>`).join('');
+    pad.classList.toggle('styles', !!names); $('#padswing').hidden = padSwing === null; if (padSwing !== null) paintSwing($('#padswing'), padSwing);
     pad.classList.add('open'); paintPad();
     if (body.classList.contains('touch')) pad.style.left = pad.style.top = ''; else placeBy(pad, anchor);
 }
 function closePad() { padEntry = null; $('#pad').classList.remove('open'); }
 function paintPad() {
     $('#pad output').innerHTML = `<span class="${padText ? '' : 'whole'}">${padText || editText(padEntry.p, padEntry.get())}</span><i>${padEntry.p.unit}</i><small>${padEntry.p.name}</small>`;
+    const shown = padText === '' ? Math.round(toReal(padEntry.p, padEntry.get())) : +padText;
+    $$('[data-quick]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.quick === shown));
     $('#padrange').textContent = `${printReal(padEntry.p, padEntry.p.lo).replace(' steps', '')} to ${printReal(padEntry.p, padEntry.p.hi)}`;
 }
 function pressPad(key) {
     if (key === 'Cancel') return closePad();
-    if (key === 'Reset') { padEntry.set(padEntry.p.start); return closePad(); }
-    if (key === 'Set') { const v = parse(padEntry.p, padText); if (v !== null) padEntry.set(v); return closePad(); }
+    if (key === 'Reset') return fillPad(editText(padEntry.p, padEntry.p.start));
+    if (key === 'Set') {
+        const entry = padEntry, v = parse(entry.p, padText), swing = padSwing === null ? null : toUnit(SWING, padSwing);
+        closePad(); if (v !== null) entry.set(v);
+        if (swing !== null && Math.abs(swing - state.swing) > .001) run('swing', swing);
+        return;
+    }
+    if (padFilled && key !== '⌫') padText = '';          /* typing replaces a filled-in value */
+    padFilled = false;
     padText = key === '⌫' ? padText.slice(0, -1) : key === '−' ? (padText[0] === '-' ? padText.slice(1) : `-${padText}`) : (padText + key).slice(0, 8);
     paintPad();
 }
+/* A preset or Reset puts its value in the pad, ready for Set */
+function fillPad(text) { padText = String(text); padFilled = true; paintPad(); }
 function openInline(el) {
     const entry = entryFor(el), input = document.createElement('input');
     if (!entry || $('input', el)) return;
@@ -816,6 +836,7 @@ addEventListener('pointerdown', event => {
     if (padEntry && !t.closest('#pad')) { closePad(); dismissed = opener; return; }
     if (drawer.id && !t.closest('.drawer, #pad, #menu') && !(t.closest('.opener') && !drawer.pinned)) { drawer = { id: '' }; dismissed = opener; refresh(); return; }
     if (event.pointerType === 'touch') holdForTip(event);
+    if (t.id === 'swing-drawer') remember();
     skipClick = false; const base = { x: event.clientX, y: event.clientY, moved: 0 };
     if (knob) { const i = +knob.parentElement.dataset.enc; remember(); run('knob', i); pointers.set(event.pointerId, { ...base, kind: 'knob', i }); }
     else if (key) { if (t.hasPointerCapture?.(event.pointerId)) t.releasePointerCapture(event.pointerId); noteOn(+key.dataset.note); pointers.set(event.pointerId, { kind: 'key', note: +key.dataset.note }); }
@@ -873,7 +894,7 @@ addEventListener('click', event => {
     const d = t.dataset, keyed = event.detail === 0;
     if (!keyed && (skipClick || (dismissed && dismissed === t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], [data-menu], .val')))) { skipClick = false; dismissed = null; return; }
     if (d.pad) pressPad(d.pad);
-    else if (d.quick) { const entry = padEntry; closePad(); entry.set(toUnit(entry.p, +d.quick)); }
+    else if (d.quick) fillPad(d.quick);
     else if (d.variant) run('variantTo', d.variant);
     else if (d.by) run('variant', +d.by);
     else if (d.input) run('input', d.input);
@@ -901,6 +922,14 @@ addEventListener('dblclick', event => {
     const hit = enc && event.target.closest('.knob, .val'), typed = enc && $('input', enc); if (typed) { typed.onblur = null; typed.parentElement.replaceChildren(); }
     if (hit) { closeMenu(); run('reset', +enc.dataset.enc); }
 });
+
+/* Swing: in the tempo drawer it moves the beat at once, on the number pad it waits for Set */
+$('#stage').addEventListener('input', event => {
+    if (event.target.type !== 'range') return;
+    const percent = +event.target.value; via = 'slider';
+    if (event.target.id === 'swing-drawer') run('swing', toUnit(SWING, percent)); else { padSwing = percent; paintSwing($('#padswing'), percent); }
+});
+$('#stage').addEventListener('change', event => { if (event.target.type === 'range') event.target.blur(); });
 
 /* Settings also open on hover; a click or tap pins them open */
 let closing = 0;

@@ -43,6 +43,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 svg { display: block; }
+[hidden] { display: none !important; }
 sup { font-size: .62em; line-height: 0; vertical-align: baseline; position: relative; top: -.42em; margin-left: .04em; }
 #stage { height: 100%; overflow: hidden; position: relative; display: flex; justify-content: center; align-items: center; }
 
@@ -55,12 +56,12 @@ sup { font-size: .62em; line-height: 0; vertical-align: baseline; position: rela
 
 /* ==========================================================================
    The front panel. 1em = 1% of its width, set by script. Left mirrors right:
-   tape and pattern, tracks and tempo, octave and keyboard.
+   transports and notes, tracks and tempo, octave and keyboard.
    ========================================================================== */
 .device {
     --low: 10.2em;
     position: relative; flex: none; width: 100em; height: 65em; padding: 1.2em 1.6em; background: var(--face); border: var(--edge); border-radius: 1.4em;
-    display: grid; gap: .9em; grid-template: "top top top" 5.4em "tape knobs pattern" 9.2em "tape strip pattern" 8.4em "tape bay pattern" 1fr "row row row" 7.4em "octave keys input" var(--low) / 8.6em 1fr 8.6em;
+    display: grid; gap: .9em; grid-template: "top top top" 4.8em "knobs knobs knobs" 9.2em "strip strip strip" 9.4em "bay bay bay" 1fr "row row row" 7.4em "octave keys input" var(--low) / 8.6em 1fr 8.6em;
 }
 /* Shrinking the keyboard is the one thing that moves the row above it: the steps get the room */
 .mini-keys .device { --low: 3.8em; }
@@ -88,9 +89,10 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5em; } .modes .tile, .tools .tile { grid-auto-flow: column; gap: .7em; }
 .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5em; } .tools .on { background: var(--ink); color: var(--face); }
 
-/* ---------- Two transports, one each side. Link is the same switch on both ---------- */
-.deck { display: grid; grid-template-rows: 1.9em repeat(3, 1fr) .72fr; gap: .5em; } #tapedeck { grid-area: tape; } #patterndeck { grid-area: pattern; }
-.deck h2 { margin: 0; font-size: max(12px, 1.25em); font-weight: 600; display: grid; place-items: center; line-height: 1; }
+/* ---------- Two transports, tape above pattern. Each clock sits beside its own buttons,
+   and one Link button joins the two ---------- */
+.decks { display: grid; grid-template: 1fr 1fr / 1fr 13.8em 3.2em; gap: .5em; } .decks .clocks, .decks .link { grid-row: 1 / 3; } .decks .link { grid-column: 3; }
+.deck { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4em; } .decks .tile small { display: none; }
 .play.on { background: var(--screen); } .play.on svg { color: var(--c2); }
 .rec svg { color: #d92f26; } [data-light=night] .rec svg, .rec.on svg { color: #ff5148; } .rec.on { background: var(--screen); border-color: #ff5148; }
 .link.on { background: var(--ink); color: var(--face); }
@@ -117,10 +119,10 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .enc.locked::after { content: ""; position: absolute; inset: .3em; border: 2px solid var(--ink); border-radius: var(--r); pointer-events: none; }
 
 /* ---------- Middle: time, the sound with its picture dead centre, notes ---------- */
-.strip { grid-area: strip; display: grid; grid-template-columns: 20.6em 1fr 20.6em; gap: .9em; }
+.strip { grid-area: strip; display: grid; grid-template-columns: 30.4em 1fr 30.4em; gap: .9em; }
 .lcd { background: var(--screen); color: var(--screen-ink); border: var(--edge); border-radius: calc(var(--r) * 1.5); padding: .5em 1em; text-align: left; overflow: hidden; font-variant-numeric: tabular-nums; height: 100%; }
-.clocks { display: grid; grid-template-rows: 1fr 1fr; } .clocks div { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: center; gap: .7em; } .clocks div + div { border-top: 1px solid color-mix(in srgb, var(--screen-ink) 22%, transparent); }
-.clocks svg { width: 1.7em; height: 1.7em; opacity: .75; } .clocks b { font-size: 1.65em; font-weight: 500; line-height: 1; white-space: nowrap; }
+.clocks { display: grid; grid-template-rows: 1fr 1fr; padding: 0 .8em; } .clocks div { display: grid; grid-template-columns: 1.6em 1fr; align-content: center; align-items: center; column-gap: .7em; } .clocks div + div { border-top: 1px solid color-mix(in srgb, var(--screen-ink) 22%, transparent); }
+.clocks svg { width: 1.7em; height: 1.7em; opacity: .75; grid-row: 1 / 3; } .clocks b { font-size: max(12px, 1.7em); font-weight: 500; line-height: 1.1; white-space: nowrap; } .clocks span { font-size: max(10px, 1.15em); line-height: 1.15; color: var(--screen-dim); white-space: nowrap; }
 .engine { padding: 0; display: grid; grid-template-columns: 3.6em 1fr 3.6em; overflow: hidden; }
 .arrow { display: grid; place-items: center; background: var(--panel); } .arrow:first-child { border-right: var(--edge); } .arrow:last-child { border-left: var(--edge); } .arrow:active { background: var(--step); } .arrow svg { width: 1.8em; } .arrow:disabled svg { opacity: .25; }
 /* One screen, like the two beside it: what this is, its picture, which one is chosen */
@@ -190,9 +192,12 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .fx { padding: 0; grid-template: 60% 40% / 1fr 1fr; gap: 0; overflow: hidden; align-content: stretch; }
 .fx button { width: 100%; height: 100%; display: grid; place-items: center; position: relative; } .fx button:nth-child(1) { border-right: var(--edge); } .fx button:nth-child(3) { grid-column: span 2; border-top: var(--edge); }
 .fx svg { width: max(26px, 2.9em); height: max(15px, 1.9em); } .fx button.on, .fx.active button.on svg { background: var(--hue); color: #111; } .fx.active { box-shadow: none; } .fx.active svg { color: inherit; } .fx small { line-height: 1; }
-.tracks { display: grid; grid-template-columns: repeat(6, 1fr); padding: 0 .8em; }
-.tracks button { height: 100%; width: 100%; display: grid; justify-items: center; align-content: center; gap: .35em; } .tracks span { font-size: max(11px, 1.1em); line-height: 1.1; color: var(--dim); font-weight: 500; }
-.tracks .on .led { outline: .16em solid var(--ink); outline-offset: .22em; } .tracks .on span { color: var(--ink); font-weight: 600; }
+/* A track wears the same picture and colour as the Synth or Drum button that made it.
+   Its lamp is the bar along the top; a chosen track turns dark, like every chosen button */
+.tracks { display: grid; grid-template-columns: repeat(6, 1fr); gap: .4em; }
+.tracks button { --hue: var(--led); position: relative; height: 100%; display: grid; justify-items: center; align-content: center; gap: .15em; padding-top: calc(.4em + max(5px, .6em)); background: var(--panel); border: var(--edge); border-radius: var(--r); } .tracks span { font-size: max(12px, 1.25em); line-height: 1.1; font-weight: 600; }
+.tracks svg { width: max(18px, 2.1em); height: max(18px, 2.1em); } .tracks .led { position: absolute; left: .5em; right: .5em; top: .5em; width: auto; height: max(5px, .6em); border-radius: 99em; }
+.tracks .on { background: var(--screen); color: var(--screen-ink); } .tracks .on svg { color: var(--led); }
 .tempo { display: grid; grid-template-columns: auto auto 1fr 7.4em; gap: .9em; padding: 0 .6em 0 1em; align-items: center; }
 .bpm { display: flex; align-items: center; gap: .35em; cursor: ns-resize; height: 100%; } .bpm b { font-size: max(20px, 2.7em); font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; } .bpm small { font-size: max(11px, 1.1em); font-weight: 500; }
 .signature { display: grid; width: max(34px, 2.9em); } .signature button { font-size: max(13px, 1.45em); height: 1.75em; font-weight: 600; line-height: 1; } .signature button + button { border-top: 1px solid var(--ink); }
@@ -224,9 +229,9 @@ body.touch:not(.hints) .letter { display: none; } body.letters-steps .key .lette
 .drawer { position: absolute; z-index: 5; background: var(--face); border: var(--edge); border-radius: calc(var(--r) * 1.5); padding: 1.1em 1.3em; visibility: hidden; opacity: 0; transition: transform .16s ease-out, opacity .16s, visibility .16s; box-shadow: 0 0 0 .45em color-mix(in srgb, var(--line) 45%, transparent); }
 .drawer.drawer.open { visibility: visible; opacity: 1; transform: none; }
 .drawer h2 { font-size: max(14px, 1.5em); font-weight: 600; margin: 0 0 .5em; text-align: center; } .drawer h3 { font-size: max(13px, 1.25em); font-weight: 500; margin: .7em 0 .4em; }
-.drawer.settings { right: 1.6em; top: 7.4em; width: max(300px, 40em); transform: translateY(-1em); }
+.drawer.settings { right: 1.6em; top: 6.8em; width: max(300px, 40em); transform: translateY(-1em); }
 .drawer.speed { right: 1.6em; bottom: calc(var(--low) + 10.6em); width: max(270px, 27em); transform: translateY(1em); }
-.drawer.details { right: 11.1em; bottom: calc(100% - 25.8em); width: max(290px, 38em); transform: translateY(1em); }
+.drawer.details { right: 1.6em; bottom: calc(100% - 26.2em); width: max(290px, 38em); transform: translateY(1em); }
 .stepper { display: flex; align-items: center; gap: .6em; } .stepper button { width: max(36px, 3em); height: max(32px, 2.8em); display: grid; place-items: center; background: var(--panel); border: var(--edge); border-radius: var(--r); } .stepper svg { width: 1.5em; } .stepper b { min-width: 3em; text-align: center; font-size: max(13px, 1.25em); font-weight: 500; font-variant-numeric: tabular-nums; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: max(38px, 3.9em); border-top: 1px solid var(--line); } .line > span { font-size: max(13px, 1.25em); } .line .dim { color: var(--dim); font-size: max(12px, 1.15em); } .line .toggle button { height: max(30px, 2.6em); }
 .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5em; padding-bottom: .9em; } .swatches.four { grid-template-columns: repeat(4, 1fr); }
@@ -249,9 +254,17 @@ body.touch:not(.hints) .letter { display: none; } body.letters-steps .key .lette
 .pad output { display: flex; justify-content: space-between; align-items: baseline; font-size: max(22px, 2.6em); font-weight: 500; font-variant-numeric: tabular-nums; min-height: 1.3em; } .pad output small { font-size: max(12px, .5em); color: var(--dim); font-weight: 400; } .pad output i { font-style: normal; font-size: .7em; color: var(--dim); margin: 0 auto 0 .25em; } .pad .whole { background: var(--ink); color: var(--face); padding: 0 .15em; border-radius: .12em; }
 .pad .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: .5em; } #padrange { font-size: max(11px, 1.1em); color: var(--dim); } .pad button { height: max(44px, 3em); background: var(--panel); border: var(--edge); border-radius: var(--r); font-size: max(16px, 1.6em); font-weight: 500; } .pad .word { font-size: max(12px, 1.15em); } .pad .enter { background: var(--ink); color: var(--face); grid-row: span 3; height: auto; }
 /* Common values, one press each */
-.pad .quick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; margin-top: .6em; padding-bottom: .6em; border-bottom: var(--edge); } .pad .quick:empty { display: none; } .pad .quick button { background: var(--well); } .pad .quick [aria-pressed=true] { background: var(--ink); color: var(--face); }
+.pad .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: .6em; padding-bottom: .6em; border-bottom: var(--edge); } .pad .quick:empty { display: none; } .pad .quick button { background: var(--well); } .pad .quick [aria-pressed=true] { background: var(--ink); color: var(--face); }
+.quick small { display: block; font-size: max(11px, .72em); font-weight: 500; line-height: 1.1; } .quick b { font-weight: 600; line-height: 1.1; }
+.pad .swing { padding: .3em 0 .1em; } .pad .swing:empty { display: none; }
+/* Swing: 50% is straight. Left of it the off-beats come early, right of it late */
+.swing { display: grid; grid-template-columns: 1fr auto; font-size: max(12px, 1.2em); } .swing b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.swing input { grid-column: 1 / 3; appearance: none; width: 100%; height: max(28px, 2.4em); margin: 0; background: linear-gradient(var(--dim), var(--dim)) center / 2px 60% no-repeat, linear-gradient(var(--screen), var(--screen)) center / 100% 6px no-repeat; cursor: pointer; touch-action: none; }
+.touch .swing input { height: 44px; } .line .swing { flex: 1; } .touch .pad.styles { width: max(272px, 25em); }
+.swing input::-webkit-slider-thumb { appearance: none; width: 20px; height: 26px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); }
+.swing input::-moz-range-thumb { width: 16px; height: 22px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); }
 /* A mouse needs far less room than a finger */
-body:not(.touch) .pad { transform: none; width: max(172px, 15.6em); padding: .7em; } body:not(.touch) .pad button { height: max(26px, 2em); font-size: max(13px, 1.25em); } body:not(.touch) .pad .word { font-size: max(11px, 1.05em); } body:not(.touch) .pad .enter { height: auto; } body:not(.touch) .pad output { font-size: max(17px, 1.8em); } body:not(.touch) .pad .grid, body:not(.touch) .pad .quick { gap: 3px; }
+body:not(.touch) .pad { transform: none; width: max(172px, 15.6em); padding: .7em; } body:not(.touch) .pad button { height: max(26px, 2em); font-size: max(13px, 1.25em); } body:not(.touch) .pad .word { font-size: max(11px, 1.05em); } body:not(.touch) .pad .enter { height: auto; } body:not(.touch) .pad.styles { width: max(248px, 22em); } body:not(.touch) .pad.styles .quick button { height: max(34px, 2.6em); } body:not(.touch) .pad output { font-size: max(17px, 1.8em); } body:not(.touch) .pad .grid, body:not(.touch) .pad .quick { gap: 3px; }
 .menu { position: absolute; z-index: 7; display: none; grid-template-columns: repeat(3, auto); gap: .3em; padding: .5em; background: var(--face); border: var(--edge); border-radius: calc(var(--r) * 1.5); } .menu.open { display: grid; } .menu button { min-width: 5em; height: max(38px, 3.2em); padding: 0 .8em; background: var(--panel); border: var(--edge); border-radius: var(--r); font-size: max(13px, 1.2em); font-weight: 500; } .menu [aria-selected=true] { background: var(--ink); color: var(--face); }
 .toast { position: absolute; z-index: 8; left: 50%; top: 46%; transform: translate(-50%, -50%); background: var(--ink); color: var(--face); padding: .7em 1.2em; border-radius: var(--r); font-size: max(14px, 1.4em); font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .15s; } .toast.show { opacity: 1; }
 .tip { position: fixed; z-index: 20; left: 0; top: 0; max-width: 250px; padding: 7px 10px; background: var(--ink); color: var(--face); font-size: 13px; line-height: 1.35; border-radius: 5px; pointer-events: none; opacity: 0; transition: opacity .1s; } .tip.show { opacity: 1; } .tip b { font-weight: 600; } .tip kbd { font: inherit; font-weight: 600; float: right; margin-left: 12px; }
@@ -266,17 +279,16 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 .compact:not(.narrow) .val { min-height: 22px; line-height: 1; } .compact:not(.narrow) .alt { height: 20px; min-width: 5em; padding: 0 .3em; } .compact:not(.narrow) .enc { grid-template-rows: 16px 20px 21px; } .compact:not(.narrow) .toggle.stack span { font-size: 10px; } .compact:not(.narrow) .where b, .compact:not(.narrow) .what span { font-size: 11px; } .compact:not(.narrow) .where span, .compact:not(.narrow) .what small { font-size: 10px; } .compact:not(.narrow) .facts, .compact:not(.narrow) .step .name { font-size: 9px; } .compact:not(.narrow) .step { gap: 1px; } .compact:not(.narrow) .bpm small { display: none; }
 
 /* ---------- Phone: the same boxes, stacked, still mirrored ---------- */
-.narrow .device { --low: 16.4em; width: 50em; height: 118em; padding: 1em 1em; gap: .7em; border-radius: 1em; grid-template: "top top" 12.4em "knobs knobs" 14em "strip strip" 16.6em "bay bay" 1fr "row row" 13em "tape pattern" 9em "octave input" 6.4em "keys keys" var(--low) / 1fr 1fr; } .narrow.mini-keys .device { --low: 5em; } .narrow .screw { display: none; }
+.narrow .device { --low: 16.4em; width: 50em; height: 118em; padding: 1em 1em; gap: .7em; border-radius: 1em; grid-template: "top top" 12.4em "knobs knobs" 14em "strip strip" 21.6em "bay bay" 1fr "row row" 13em "octave input" 6.4em "keys keys" var(--low) / 1fr 1fr; } .narrow.mini-keys .device { --low: 5em; } .narrow .screw { display: none; }
 .narrow .top { grid-template: 5.6em 1fr / 1fr 1fr; gap: .7em; } .narrow .modes { grid-column: span 2; order: 3; }
 .narrow .enc { grid-template: auto / 1fr; justify-items: center; align-content: center; padding: .3em; } .narrow .knob { grid-row: auto; width: calc(13em - 58px); height: calc(13em - 58px); } .narrow .enc .name { line-height: 1.1; font-size: 11px; } .narrow .val { font-size: 14px; min-height: 18px; line-height: 1; text-align: center; } .narrow .alt { min-width: 0; width: 100%; height: 22px; padding: 0; }
-.narrow .strip { grid-template: 8.4em 1fr / 1fr 1fr; gap: .7em; } .narrow .engine { grid-column: span 2; order: -1; } .narrow .lcd { padding: .3em .7em; } .narrow .clocks b { font-size: 1.7em; } .narrow .clocks div { grid-template-columns: 1.4em 1fr auto; gap: .4em; } .narrow .notes { grid-template-rows: 2.5em auto; gap: 0; } .narrow .notes header b { font-size: 2em; } .narrow .notes footer, .narrow .cells em { display: none; } .narrow .cells span { width: 3em; }
+.narrow .strip { grid-template: 8.4em 1fr / 32em 1fr; gap: .7em; } .narrow .engine { grid-column: span 2; order: -1; } .narrow .lcd { padding: .3em .7em; } .narrow .clocks div { grid-template-columns: 1fr; } .narrow .clocks { padding: 0 .5em; } .narrow .clocks svg { display: none; } .narrow .decks { grid-template-columns: 1fr 14.6em 4.2em; gap: .4em; } .narrow .notes { grid-template-rows: 2.5em auto; gap: 0; } .narrow .notes header b { font-size: 2em; } .narrow .notes footer, .narrow .cells em { display: none; } .narrow .cells span { width: 3em; }
 .narrow .bay { padding: .4em; } .narrow .seq { grid-template-rows: 5em 1fr; } .narrow .steps { grid-template-columns: repeat(8, 1fr); } .narrow .step:nth-child(n) { grid-column: auto; } .narrow .step { gap: .15em; } body.narrow:not(.letters-steps) .foot, .narrow .facts { display: none; } .narrow .locks { height: 5px; } .narrow .step .name { font-size: 10px; } .narrow .foot { font-size: 9px; }
 .narrow .seq .toggle button { padding: 0 .5em; } .narrow .field, .narrow .plain, .narrow .paging .turn { padding: 0 .5em; min-width: 5em; } .narrow .paging .turn { min-width: 5.4em; } .narrow .lamps { width: 17em; } .narrow .seq header, .narrow .seq .group { gap: .3em; } .narrow .field small, .narrow .seq .count, .narrow .seq header b.title { display: none; }
 .narrow .strips { gap: .3em; } .narrow .strip6 { grid-template: auto 1fr auto auto auto / 1fr; padding: .3em; } .narrow .strip6 b { font-size: 10px; } .narrow .strip6 button { height: 26px; } .narrow .sends { grid-column: auto; }
 .narrow .row { grid-template: 1fr 1fr / 1fr 1fr; gap: .7em; } .narrow .pages { grid-column: span 2; order: -1; } .narrow .tracks { padding: 0 .2em; } .narrow .tempo { padding: 0 .4em; gap: .3em; grid-template-columns: auto auto 1fr; } .narrow .beats, .narrow .bpm small { display: none; } .narrow .metro { width: 6.4em; justify-self: end; } .narrow .signature button { font-size: min(13px, 1.5em); }
-.narrow .deck { grid-template: 2em 1fr / repeat(4, 1fr); gap: .3em; } .narrow .deck h2 { grid-column: 1 / -1; }
 .narrow .side { grid-template: 1fr / repeat(3, 1fr); gap: .3em; } .narrow .side > :nth-child(3), .narrow .side .switch + .tile { grid-column: auto; } .narrow .side .switch { grid-column: span 2; } .narrow.mini-keys .side > .switch { grid-column: auto; }
-.narrow .drawer.settings { left: 1em; right: 1em; width: auto; top: 7.4em; } .narrow .drawer.details { right: 1em; left: 1em; width: auto; bottom: calc(100% - 45em); } .narrow .drawer.speed { right: 1em; bottom: 47em; } .narrow .drawer.browse, .narrow .drawer.browse:not(.aslist) { left: 1em; top: 37.6em; width: 48em; } .narrow .drawer.browse { grid-template-rows: 5em 1fr; } .narrow .pad { top: 44em; }
+.narrow .drawer.settings { left: 1em; right: 1em; width: auto; top: 7.4em; } .narrow .drawer.details { right: 1em; left: 1em; width: auto; bottom: calc(100% - 45em); } .narrow .drawer.speed { right: 1em; bottom: 38em; } .narrow .drawer.browse, .narrow .drawer.browse:not(.aslist) { left: 1em; top: 37.6em; width: 48em; } .narrow .drawer.browse { grid-template-rows: 5em 1fr; } .narrow .pad { top: 44em; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Small screens: the name matters more than the little arrow, and both FX labels fit their halves */
 .narrow .fx svg { width: 96%; }
