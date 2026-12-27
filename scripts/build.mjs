@@ -1,12 +1,12 @@
-/* Builds humdrum into dist/. With --serve it also serves the page on localhost and
-   rebuilds whenever a file changes. esbuild does all of it: it turns TypeScript into
+/* Builds humdrum into dist/. With --serve it also serves the page, to this computer only,
+   and rebuilds whenever a file changes. PORT=1234 picks another port. esbuild does all of it: it turns TypeScript into
    JavaScript and joins the engine's files into one. */
 
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import { context } from 'esbuild';
 
-const PORT = 8080, serving = process.argv.includes('--serve');
+const port = Number(process.env.PORT) || 4860, serving = process.argv.includes('--serve');
 
 const copyPage = () => cp('src/ui', 'dist', { recursive: true });
 
@@ -27,6 +27,11 @@ await builder.rebuild();
 if (serving) {
     await builder.watch();
     watch('src/ui', { recursive: true }, copyPage);
-    await builder.serve({ servedir: 'dist', port: PORT });
-    console.log(`humdrum is at http://localhost:${PORT}  (Ctrl+C stops it)`);
+    try {
+        await builder.serve({ servedir: 'dist', host: '127.0.0.1', port });
+        console.log(`humdrum is at http://localhost:${port}  (Ctrl+C stops it)`);
+    } catch {
+        console.error(`Port ${port} is taken by another program. Try: make dev PORT=${port + 1}`);
+        process.exit(1);
+    }
 } else await builder.dispose();

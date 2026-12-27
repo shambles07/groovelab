@@ -6,7 +6,7 @@
 help: ## Show this list
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{ printf "  make %-8s %s\n", $$1, $$2 }'
 
-dev: node_modules ## Run humdrum on http://localhost:8080 and rebuild on every change
+dev: node_modules ## Run humdrum on http://localhost:4860 and rebuild on every change
 	npm run --silent dev
 
 build: node_modules ## Build the finished page into dist/
