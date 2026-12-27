@@ -292,3 +292,5 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Small screens: the name matters more than the little arrow, and both FX labels fit their halves */
 .narrow .fx svg { width: 96%; }
+/* Sounds that are not built yet stay in the list, greyed out */
+.items button:disabled { opacity: .5; cursor: default; } .items button small { font-size: max(11px, 1.05em); justify-self: end; color: var(--dim); } .items.icons button small { display: none; }

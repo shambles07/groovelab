@@ -1,5 +1,6 @@
 'use strict';
-/* humdrum design mock-up. No sound yet: this file is the control surface only.
+/* humdrum's control surface. The sound engine runs on its own; see src/sound/sound.ts.
+  
    Rule: the device is built once and never rearranged. Pages change what the
    four knobs mean; drawers slide over the top. Nothing moves underneath. */
 
@@ -16,20 +17,25 @@ const device = $('#device'), body = document.body;
 const STEPS = 16, MAX_PAGES = 8;
 const allVariants = Object.values(PAGES).flatMap(page => Object.entries(page.variants));
 const newStep = (...midi) => ({ notes: midi.map(note => ({ note, velocity: .8, length: .8 })), ratchet: 1, chance: 100, condition: 'Always', locks: {} });
-function newTrack(source, engine, bars) {
+/* Drums start with the filter open and an envelope that lets each drum ring for as long as its own Decay */
+const DRUM_START = { 'env-amp': [0, 1, 1, 1], 'filter-Low-pass': [1, .15, .67, 0], 'filter-Band-pass': [.62, .15, .33, 0], 'filter-High-pass': [.2, .15, .33, 0] };
+const newSound = source => ({
+    values: { ...Object.fromEntries(allVariants.map(([id, v]) => [id, v.params.map(p => p ? p.start : 0)])), ...(source === 'drum' ? structuredClone(DRUM_START) : {}) },
+    alts: Object.fromEntries(allVariants.map(([id, v]) => [id, [...v.alts || [0, 0, 0, 0]]])),
+});
+function newTrack(source, engine, bars, root = 60) {
     return {
         source,
         variant: { synth: engine, drum: 'drum-0', filter: 'filter-Low-pass', drive: 'drive-saturator', envelope: 'env-amp', motion: 'lfo-1', chord: 'chord-off' },
-        values: Object.fromEntries(allVariants.map(([id, v]) => [id, v.params.map(p => p ? p.start : 0)])),
-        alts: Object.fromEntries(allVariants.map(([id]) => [id, [0, 0, 0, 0]])),
+        ...newSound(source),
         /* One character per step: a dot is empty, 0-9 and a-f are notes */
-        steps: bars.flatMap(bar => [...bar.padEnd(STEPS, '.')].map(c => c === '.' ? newStep() : newStep((source === 'drum' ? DRUM_BASE : 60) + parseInt(c, 16)))),
+        steps: bars.flatMap(bar => [...bar.padEnd(STEPS, '.')].map(c => c === '.' ? newStep() : newStep((source === 'drum' ? DRUM_BASE : root) + parseInt(c, 16)))),
     };
 }
 const state = {
     light: 'day', palette: 'aluminium', colours: 'standard', hints: false, debug: new URLSearchParams(location.search).get('debug') === 'true',
     mode: 'synth', page: 'sound', knob: 0, lastFx: 'fx1', input: 'notes', octave: 0,
-    tracks: [newTrack('synth', 'analog', ['0.7.3..a0.7.3..5', '0.7.3..a0.c.7.53']), newTrack('drum', 'analog', ['0.3.1.3.0.301.33']), newTrack('synth', 'chord', ['...4...4...4..4.']), newTrack('synth', 'string', ['7.......5.......', 'c.......a.......']), newTrack('synth', 'fm', ['..0...0...0...0.']), newTrack('synth', 'noise', ['................'])],
+    tracks: [newTrack('synth', 'analog', ['0.7.3..a0.7.3..5', '0.7.3..a0.c.7.53']), newTrack('drum', 'analog', ['0.3.1.3.0.301.33']), newTrack('synth', 'analog', ['...4...4...4..4.']), newTrack('synth', 'string', ['7.......5.......', 'c.......a.......']), newTrack('synth', 'fm', ['0.0...0.3.....3.', '5.5...5.7.....7.'], 36), newTrack('synth', 'fm', ['................'])],
     selected: new Set([0]), lead: 0, sheet: 0, cursor: 0, edit: null, glide: false, lastNotes: [60],
     pattern: { playing: false, recording: false }, tape: { playing: false, recording: false }, link: true,
     clips: [[{ a: .02, b: .3 }, { a: .36, b: .62 }], [{ a: .02, b: .7 }], [{ a: .14, b: .4 }], [{ a: .3, b: .7 }], [], []],
@@ -133,7 +139,10 @@ const commands = {
     /* Each kind keeps its own pattern on the track, so changing back loses nothing */
     makeTrack(id) {
         const t = track(); if (t.source === id) return;
-        remember(); [t.steps, t.parked] = [t.parked || t.steps.map(() => newStep()), t.steps];
+        remember();
+        const { steps, values, alts, parked } = t, other = parked || { steps: steps.map(() => newStep()), ...newSound(id) };
+        Object.assign(t, other, { parked: { steps, values, alts } });
+        t.values.track = values.track; t.alts.track = alts.track;          /* the fader stays where it is */
         t.source = id; state.lastOf[id] = state.lead; state.sheet = 0; state.cursor = 0; toast(`Track ${state.lead + 1} is now ${SOURCES[id]}`);
     },
     shift() { live.shift.latch = !live.shift.latch; },
@@ -141,7 +150,7 @@ const commands = {
     fx() { commands.page(state.lastFx); },
     variant(by) {
         if (state.mode === 'tape') return commands.speedTo(nextSpeed(by));
-        const ids = Object.keys(PAGES[pageId()].variants), next = ids[(ids.indexOf(variantId()) + by + ids.length) % ids.length];
+        const ids = Object.entries(PAGES[pageId()].variants).filter(([, v]) => !v.later || state.mode === 'mixer').map(([id]) => id), next = ids[(ids.indexOf(variantId()) + by + ids.length) % ids.length];
         commands.variantTo(next);
     },
     variantTo(id) { if (state.mode === 'mixer') state.mixerView = id; else if (state.mode !== 'tape') (pageId() in state.shared.variant ? state.shared : track()).variant[pageId()] = id; if (state.mode !== 'mixer') live.energy = 1; },
@@ -286,18 +295,18 @@ function noteOn(key) {
     notes.forEach(n => { if (!state.lastNotes.includes(n)) state.lastNotes.push(n); });
     /* Strum: notes start one after the other, a fraction of a beat apart */
     const order = chord?.order === 1 ? [...notes].reverse() : chord?.order === 2 ? [...notes].sort(() => Math.random() - .5) : notes;
-    order.forEach((n, i) => { const wait = i * (chord?.strum || 0) * 60000 / state.bpm; if (wait) setTimeout(() => { if (live.held.get(key) === notes) { light(n); wake(); } }, wait); else light(n); });
+    order.forEach((n, i) => { const wait = i * (chord?.strum || 0) * 60000 / state.bpm; sound.noteOn(state.lead, n, .8, wait / 1000); if (wait) setTimeout(() => { if (live.held.get(key) === notes) { light(n); wake(); } }, wait); else light(n); });
     /* Live recording: the notes land on the nearest step */
     if (state.pattern.recording && state.pattern.playing) {
         const steps = track().steps, step = steps[Math.round(live.beats * 4) % steps.length];
         notes.forEach(n => { if (!step.notes.some(have => have.note === n)) step.notes.push(...newStep(n).notes); });
-        log('recordNote', notes.map(midiName));
+        sound.sync(); log('recordNote', notes.map(midiName));
     }
     if (drums) { track().variant.drum = `drum-${key}`; refresh(); }
     log('noteOn', notes.map(midiName)); wake();
 }
-function noteOff(key) { const notes = live.held.get(key); if (!notes) return; live.held.delete(key); log('noteOff', notes.map(midiName)); wake(); }
-function releaseAll() { live.held.clear(); wake(); }
+function noteOff(key) { const notes = live.held.get(key); if (!notes) return; live.held.delete(key); notes.forEach(n => { if (!isHeld(n)) sound.noteOff(n); }); log('noteOff', notes.map(midiName)); wake(); }
+function releaseAll() { live.held.clear(); sound.allNotesOff(); wake(); }
 /* What you hear on this track right now: held keys first, otherwise the pattern */
 const sounding = () => live.held.size ? [...new Set([...live.held.values()].flat())] : state.pattern.playing && live.beats < live.seq.until ? live.seq.notes : [];
 
@@ -317,7 +326,7 @@ function paintDebug() {
     const t = track(), at = loaded, value = (id, i) => print(PAGES[id].variants[at(id)].params[i], t.values[at(id)][i]), send = i => print(PAGES.mixer.variants.track.params[i], t.values.track[i]);
     $('#facts').textContent = [
         `Picture   ${stats.fps} fps (rests when nothing moves), ${stats.draw.toFixed(1)} ms per draw`,
-        `Audio     engine not built yet`,
+        `Audio     ${sound.describe()}`,
         `Page      ${state.mode} / ${pageId()} / ${variantId()}`,
         `Pattern   ${deckWords(state.pattern)}, step ${live.position < 0 ? '-' : live.position % t.steps.length + 1} of ${t.steps.length}`,
         `Tape      ${deckWords(state.tape)}, ${clockText(state.shared.values.tape[0] * TAPE_SPAN)}${state.link ? ', linked' : ''}`,
@@ -442,7 +451,7 @@ function paintShift() {
     for (const [id, words] of Object.entries(SHIFTED)) $(`[data-do="${id}"]`).dataset.shift = words;
 }
 function refresh() {
-    const page = PAGES[pageId()], now = variant(), sound = state.mode === 'synth' || state.mode === 'drum';
+    const page = PAGES[pageId()], now = variant(), onTrack = state.mode === 'synth' || state.mode === 'drum';
     body.className = [state.hints && 'hints', state.debug && 'debugging', state.input === 'steps' && 'letters-steps', state.buttons === 'icons' && 'icons', state.mini && 'mini-keys', ...['touch', 'narrow', 'compact', 'tall'].filter(c => body.classList.contains(c))].filter(Boolean).join(' ');
     body.dataset.colours = state.colours; paintPalette();
     device.style.setProperty('--hue', C(HUES[state.mode]));
@@ -450,29 +459,30 @@ function refresh() {
     $$('[data-do]').forEach(b => {
         const [what, id] = b.dataset.do.split(':');
         if (what === 'mode') b.classList.toggle('active', id === state.mode);
-        if (what === 'page') b.classList.toggle(id.startsWith('fx') ? 'on' : 'active', sound && id === state.page);
+        if (what === 'page') b.classList.toggle(id.startsWith('fx') ? 'on' : 'active', onTrack && id === state.page);
         if (what === 'play') b.classList.toggle('on', state[id].playing);
         if (what === 'record') b.classList.toggle('on', state[id].recording);
         if (what === 'link') b.classList.toggle('on', state.link);
         if (what === 'settings') b.classList.toggle('on', drawer.id === 'settings');
         if (/^(mode|page|play|record|link)$/.test(what)) b.setAttribute('aria-pressed', b.matches('.active, .on'));
     });
-    $('.fx').classList.toggle('active', sound && state.page.startsWith('fx'));
+    $('.fx').classList.toggle('active', onTrack && state.page.startsWith('fx'));
     for (const id of ['fx1', 'fx2']) $(`[data-do="page:${id}"]`).dataset.about = `${PAGES[id].variants[loaded(id)].name}, shared by all tracks`;
-    $('#notes').classList.toggle('active', sound && state.page === 'chord'); $('#notes').disabled = track().source === 'drum';
+    $('#notes').classList.toggle('active', onTrack && state.page === 'chord'); $('#notes').disabled = track().source === 'drum';
     $('#zoomtext').textContent = `${Math.round(state.zoom * 100)}%`; $('#minibutton').innerHTML = state.mini ? ICONS.grow : ICONS.shrink;
 
     /* One screen: what this is, its picture, which one is chosen. All of it opens the list. Arrows at both ends */
-    const ids = Object.keys(page.variants), browsable = !page.toggle && ids.length > 2;
+    const ids = Object.keys(page.variants), ready = ids.filter(id => !page.variants[id].later), browsable = !page.toggle && ids.length > 2;
     $('#slot').innerHTML = state.mode === 'tape' ? `<div class="toggle stack" role="radiogroup" aria-label="Speed steps">${[['percent', 'Percent', 'Speed moves 1% at a time'], ['fraction', 'Fractions', 'Speed snaps to fractions that stay in step with the pattern']].map(([id, name, about]) => `<button role="radio" class="${state.tapeStep === id ? 'on' : ''}" aria-checked="${state.tapeStep === id}" data-tapestep="${id}" data-title="${name}" data-about="${about}"><span>${name}</span></button>`).join('')}</div>`
         : ids.length === 1 ? `<span class="what plain"><span>${now.name}</span></span>`
         : page.toggle ? `<div class="toggle stack" role="radiogroup" aria-label="${page.about}">${ids.map(id => `<button role="radio" aria-checked="${id === variantId()}" class="${id === variantId() ? 'on' : ''}" data-variant="${id}" data-title="${page.variants[id].about ? page.variants[id].name : ''}" data-about="${page.variants[id].about || ''}"><span>${page.variants[id].name}</span></button>`).join('')}</div>`
-        : `<button class="what ${drawer.id === 'browse' ? 'on' : ''}" data-do="drawer:browse" aria-expanded="${drawer.id === 'browse'}" data-title="${now.name}" data-about="${now.about || ''}"><span>${now.name}</span><small>${ids.indexOf(variantId()) + 1} of ${ids.length}${ICONS.down}</small></button>`;
+        : `<button class="what ${drawer.id === 'browse' ? 'on' : ''}" data-do="drawer:browse" aria-expanded="${drawer.id === 'browse'}" data-title="${now.name}" data-about="${now.about || ''}"><span>${now.name}</span><small>${ready.indexOf(variantId()) + 1} of ${ready.length}${ICONS.down}</small></button>`;
     $$('.arrow').forEach((b, i) => { const tape = state.mode === 'tape'; b.disabled = ids.length === 1 && !tape; b.setAttribute('aria-label', tape ? (i ? 'Faster, next fraction' : 'Slower, next fraction') : `${i ? 'Next' : 'Previous'} ${page.about.toLowerCase()}`); });
     $('#picture').disabled = $('#where').disabled = !browsable; $('#picture').setAttribute('aria-label', browsable ? `Browse, now ${now.name}` : now.name);
     paintShift(); $$('[data-detail]').forEach(b => b.setAttribute('aria-checked', state.details[b.dataset.detail]));
     const everyone = pageId() in state.shared.variant, chosen = state.selected.size > 1 ? `${state.selected.size} tracks` : `Track ${state.lead + 1}`;
     $('#where').innerHTML = everyone ? `<b>${page.name}</b><span>All tracks</span>` : `<b>${page.name}</b><span>${state.selected.size > 1 ? 'Tracks' : 'Track'} ${[...state.selected].sort().map(i => i + 1).join(' ')}</span>`;
+    if (page.later || now.later) $('#where span').textContent = 'No sound yet';
     if (drawer.id === 'browse' && !browsable) drawer = { id: '' };
     device.querySelector('.bay').dataset.view = state.mode === 'tape' || state.mode === 'mixer' ? state.mode : 'steps';
 
@@ -501,7 +511,7 @@ function refresh() {
     $$('[data-set]').forEach(b => { const [name, id] = b.dataset.set.split(':'), on = String(state[name]) === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
     $$('[data-code]').forEach(el => { el.textContent = keyLabel(el.dataset.code); });
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); fit(); paintBrowser(); paintSteps(); paintClocks(); paintNotes(true); if (state.debug) paintDebug(); wake();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); fit(); paintBrowser(); paintSteps(); paintClocks(); paintNotes(true); if (state.debug) paintDebug(); sound.sync(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.
@@ -632,7 +642,7 @@ function paintBrowser() {
     items.className = `items ${view}`; items.style.setProperty('--thumb', `${size}em`); items.setAttribute('role', 'radiogroup');
     if (items.dataset.key !== key) {
         items.dataset.key = key;
-        items.innerHTML = Object.entries(page.variants).map(([id, v]) => `<button role="radio" data-variant="${id}" data-title="${v.name}" data-about="${v.about || ''}"><svg viewBox="-168 -168 336 336" aria-hidden="true">${ART[v.kind || id](track().values[id], track().alts[id], 0, 0, { variant: v, thumb: true })}</svg><span>${v.name}</span>${led()}</button>`).join('');
+        items.innerHTML = Object.entries(page.variants).map(([id, v]) => `<button role="radio" data-variant="${id}" data-title="${v.name}" data-about="${v.about || ''}${v.later ? '. Not built yet' : ''}" ${v.later ? 'disabled' : ''}><svg viewBox="-168 -168 336 336" aria-hidden="true">${ART[v.kind || id](track().values[id], track().alts[id], 0, 0, { variant: v, thumb: true })}</svg><span>${v.name}</span>${v.later ? '<small>Later</small>' : led()}</button>`).join('');
     }
     $$('button', items).forEach(b => b.setAttribute('aria-checked', b.dataset.variant === variantId()));
 }
@@ -675,7 +685,7 @@ function advancePattern() {
     live.progress = clamp(second ? (sixteenths - pair * 2 - late) / (2 - late) : (sixteenths - pair * 2) / late);
     if (position !== live.position) {
         live.position = position; live.subs = [];
-        live.fires = state.tracks.map((t, i) => { const step = t.steps[position % t.steps.length]; return step.notes.length && audible(i) && conditionMet(step.condition, Math.floor(position / t.steps.length)) && Math.random() * 100 < step.chance ? step : null; });
+        live.fires = state.tracks.map((t, i) => { const step = t.steps[position % t.steps.length], played = sound.played(position, i); if (played !== null) return played && step.notes.length && audible(i) ? step : null; return step.notes.length && audible(i) && conditionMet(step.condition, Math.floor(position / t.steps.length)) && Math.random() * 100 < step.chance ? step : null; });
         const now = position % track().steps.length;
         if (live.follow && state.edit === null && Math.floor(now / STEPS) !== state.sheet) { state.sheet = Math.floor(now / STEPS); buildSteps(); }
         else if (state.pattern.recording) buildSteps();
@@ -686,7 +696,7 @@ function advancePattern() {
         if (!step) return;
         const part = Math.min(step.ratchet - 1, Math.floor(live.progress * step.ratchet));
         if (part === live.subs[i]) return;
-        live.subs[i] = part; live.levels[i] = Math.max(.15, state.tracks[i].values.track[0] * step.notes[0].velocity * 1.2);
+        live.subs[i] = part; if (!sound.running) live.levels[i] = Math.max(.15, state.tracks[i].values.track[0] * step.notes[0].velocity * 1.2);
         if (i !== state.lead) return;
         $$('.step.now .cut').forEach((cut, n) => cut.classList.toggle('hit', n === part));
         live.energy = 1; const until = live.beats + step.notes[0].length / 4 / step.ratchet;
@@ -710,13 +720,14 @@ function frame(now) {
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; raf = 0;
     let moving = ticking() || live.held.size > 0;
     if (ticking()) {
-        live.beats += dt * state.bpm / 60;
+        /* The engine keeps the time. Until it has started, count along here */
+        live.beats = sound.beat() ?? live.beats + dt * state.bpm / 60;
         if (state.pattern.playing) { live.elapsed += dt; advancePattern(); }
     }
     if (state.tape.playing) advanceTape(dt);
     if (paintGlow(dt)) moving = true;
     paintClocks(); paintNotes();
-    live.levels = live.levels.map((l, i) => { const floor = live.held.size && i === state.lead ? .85 : 0, next = Math.max(floor, l * Math.exp(-dt * 5)); if (next > .01) moving = true; return next > .01 ? next : 0; });
+    live.levels = live.levels.map((l, i) => { const floor = sound.running ? Math.min(1, sound.levels[i] * 1.6) : live.held.size && i === state.lead ? .85 : 0, next = Math.max(floor, l * Math.exp(-dt * 5)); if (next > .01) moving = true; return next > .01 ? next : 0; });
     live.energy = calm.matches ? 0 : Math.max(live.held.size ? .5 : 0, live.energy * Math.exp(-dt * 5));
     if (!calm.matches) live.phase += dt * (.15 + live.energy);
     const target = values().map((_, i) => shownValue(i)), id = `${state.lead} ${variantId()}`, ease = calm.matches || live.shownFor !== id ? 1 : 1 - Math.exp(-dt * 24);

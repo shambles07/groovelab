@@ -125,4 +125,3 @@ function conditionMet(condition, pass) {
     const [turn, of] = condition.split(':').map(Number);
     return pass % of === turn - 1;
 }
-if (typeof module !== 'undefined') module.exports = { detectChord, buildChord, clockText, barText, conditionMet, intervalName, midiName };
