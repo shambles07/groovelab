@@ -1,0 +1,288 @@
+/* The whole instrument, from notes to the final stereo mix.
+
+   It runs on the browser's audio thread and keeps its own time: the pattern is stepped
+   by counting samples, right here, so notes land on the exact sample whatever the
+   screen is doing. It knows nothing about the browser, so the same code can also
+   render a song to a file, or run in a test. */
+
+import { TRACKS } from './parameters.ts';
+import { CHUNK, Noise, TAU } from './maths.ts';
+import type { Step, ToEngine } from './messages.ts';
+import { Track } from './track.ts';
+import { EffectSlot } from './effects.ts';
+import { Limiter } from './limiter.ts';
+import { conditionMet, stepBeat, STEPS_IN_BEAT } from './sequencer.ts';
+
+const EFFECT_SLOTS = 2;
+const NOTE_ON = 1, NOTE_OFF = 2, LIVE_NOTE_ON = 3;
+const MOST_EVENTS = 512;
+/** Brings a normal mix close to full level. The limiter catches what goes over */
+const MASTER_LEVEL = 1.4;
+
+/** Things that will happen at an exact sample. A fixed set of slots, reused */
+class Agenda {
+    readonly time = new Float64Array(MOST_EVENTS).fill(Infinity);
+    readonly kind = new Uint8Array(MOST_EVENTS);
+    readonly track = new Uint8Array(MOST_EVENTS);
+    readonly note = new Uint8Array(MOST_EVENTS);
+    readonly velocity = new Float32Array(MOST_EVENTS);
+    /** NOTE_ON: how long it sounds, in samples. NOTE_OFF: which note it ends */
+    readonly extra = new Float64Array(MOST_EVENTS);
+    /** The time of the next one */
+    next = Infinity;
+
+    add(time: number, kind: number, track: number, note: number, velocity: number, extra: number): void {
+        const slot = this.time.indexOf(Infinity);
+        if (slot < 0) return;
+        this.time[slot] = time;
+        this.kind[slot] = kind;
+        this.track[slot] = track;
+        this.note[slot] = note;
+        this.velocity[slot] = velocity;
+        this.extra[slot] = extra;
+        this.next = Math.min(this.next, time);
+    }
+
+    remove(slot: number): void {
+        this.time[slot] = Infinity;
+    }
+
+    findNext(): void {
+        this.next = Infinity;
+        for (let i = 0; i < MOST_EVENTS; i++) if (this.time[i] < this.next) this.next = this.time[i];
+    }
+
+    /** Forgets notes that have not started yet */
+    clear(kind: number): void {
+        for (let i = 0; i < MOST_EVENTS; i++) if (this.kind[i] === kind) this.time[i] = Infinity;
+        this.findNext();
+    }
+}
+
+export class Engine {
+    readonly tracks: Track[];
+    readonly limiter: Limiter;
+    /** Samples since the engine started */
+    clock = 0;
+    beat = 0;
+    /** Which start of the transport this is, see messages.ts */
+    run = 0;
+    /** Called when a step begins, for the lights */
+    onStep: (position: number, clock: number, played: number) => void = () => {};
+
+    private readonly sampleRate: number;
+    private readonly slots: EffectSlot[];
+    private readonly mixLeft = new Float32Array(CHUNK);
+    private readonly mixRight = new Float32Array(CHUNK);
+    private readonly agenda = new Agenda();
+    private readonly dice = new Noise(977);
+
+    private bpm = 120;
+    private swing = .5;
+    private beatsInBar = 4;
+    private clicking = false;
+    private counting = false;
+    private patternOn = false;
+    private recording = false;
+    private position = -1;
+    private nextStepBeat = 0;
+    private stepStartBeat = 0;
+    private nextClickBeat = 0;
+    private clickAge = Infinity;
+    private clickHz = 0;
+    /** When each note was last played by hand, so that a note being recorded is not heard twice */
+    private readonly playedAt = new Float64Array(TRACKS * 128).fill(-Infinity);
+
+    constructor(sampleRate: number) {
+        this.sampleRate = sampleRate;
+        this.tracks = Array.from({ length: TRACKS }, (_, i) => new Track(sampleRate, i + 1));
+        this.slots = Array.from({ length: EFFECT_SLOTS }, () => new EffectSlot(sampleRate));
+        this.limiter = new Limiter(sampleRate);
+    }
+
+    get beatsPerSample(): number {
+        return this.bpm / 60 / this.sampleRate;
+    }
+
+    handle(message: ToEngine): void {
+        switch (message.type) {
+            case 'settings': {
+                const track = this.tracks[message.track];
+                for (const [setting, value] of message.changes) track.change(setting, value);
+                track.settle();
+                break;
+            }
+            case 'pattern': this.tracks[message.track].steps = message.steps; break;
+            case 'effect': this.slots[message.slot].change(message.settings); break;
+            case 'tempo':
+                this.bpm = message.bpm;
+                this.swing = message.swing;
+                this.beatsInBar = message.beatsInBar;
+                if (message.click && !this.clicking) this.nextClickBeat = Math.ceil(this.beat);
+                this.clicking = message.click;
+                /* The step on its way moves with the swing at once */
+                if (this.position >= 0) this.nextStepBeat = stepBeat(this.position + 1, this.swing);
+                break;
+            case 'transport':
+                this.run = message.run;
+                this.setTransport(message.clock, message.pattern, message.recording, message.restart);
+                break;
+            case 'noteOn': this.agenda.add(this.clock + Math.round(message.delay * this.sampleRate), LIVE_NOTE_ON, message.track, message.note, message.velocity, 0); break;
+            case 'noteOff':
+                this.forgetLiveNote(message.track, message.note);
+                this.tracks[message.track].liveNoteOff(message.note);
+                break;
+            case 'allNotesOff':
+                this.agenda.clear(LIVE_NOTE_ON);
+                for (const track of this.tracks) track.releaseAll(true);
+        }
+    }
+
+    /** Fills both sides with new sound. Any length will do */
+    render(outLeft: Float32Array, outRight: Float32Array): void {
+        const length = outLeft.length;
+        for (let at = 0; at < length;) {
+            this.runDue();
+            const n = Math.min(CHUNK, length - at, this.samplesToNext());
+            this.renderChunk(n);
+            for (let i = 0; i < n; i++) {
+                outLeft[at + i] = this.mixLeft[i];
+                outRight[at + i] = this.mixRight[i];
+            }
+            at += n;
+            this.clock += n;
+            if (this.counting) this.beat += n * this.beatsPerSample;
+        }
+    }
+
+    /* ---------- Time ---------- */
+
+    private setTransport(clock: boolean, pattern: boolean, recording: boolean, restart: boolean): void {
+        this.counting = clock;
+        this.recording = recording;
+        if (!pattern || restart) {
+            this.agenda.clear(NOTE_ON);
+            for (const track of this.tracks) {
+                track.releaseAll(false);
+                track.leaveStep();
+            }
+        }
+        if (restart) {
+            this.beat = this.nextStepBeat = this.nextClickBeat = 0;
+            this.position = -1;
+        }
+        this.patternOn = pattern;
+    }
+
+    /** Samples until something happens. Rendering stops exactly there */
+    private samplesToNext(): number {
+        let beats = Infinity;
+        if (this.counting && this.patternOn) beats = this.nextStepBeat - this.beat;
+        if (this.counting && this.clicking) beats = Math.min(beats, this.nextClickBeat - this.beat);
+        return Math.max(1, Math.min(this.agenda.next - this.clock, Math.ceil(beats / this.beatsPerSample - 1e-6)));
+    }
+
+    private runDue(): void {
+        /* Half a sample of slack absorbs rounding, so a step never lands one sample late */
+        const now = this.beat + this.beatsPerSample / 2;
+        if (this.agenda.next <= this.clock) this.runAgenda();
+        if (!this.counting) return;
+        if (this.patternOn && now >= this.nextStepBeat) this.startStep();
+        if (this.clicking && now >= this.nextClickBeat) {
+            this.clickAge = 0;
+            this.clickHz = this.nextClickBeat % this.beatsInBar === 0 ? 1800 : 1200;
+            this.nextClickBeat++;
+        }
+    }
+
+    private runAgenda(): void {
+        const { agenda, clock } = this;
+        /* Ends before starts, so that a repeated note frees its voice first */
+        for (let i = 0; i < MOST_EVENTS; i++) if (agenda.time[i] <= clock && agenda.kind[i] === NOTE_OFF) {
+            this.tracks[agenda.track[i]].noteOff(agenda.extra[i]);
+            agenda.remove(i);
+        }
+        for (let i = 0; i < MOST_EVENTS; i++) if (agenda.time[i] <= clock) {
+            const track = agenda.track[i], note = agenda.note[i], live = agenda.kind[i] === LIVE_NOTE_ON, length = agenda.extra[i];
+            agenda.remove(i);
+            const serial = this.tracks[track].noteOn(note, agenda.velocity[i], live);
+            if (live) this.playedAt[track * 128 + note] = clock;
+            else agenda.add(clock + length, NOTE_OFF, track, note, 0, serial);
+        }
+        agenda.findNext();
+    }
+
+    private startStep(): void {
+        const position = ++this.position;
+        this.stepStartBeat = stepBeat(position, this.swing);
+        this.nextStepBeat = stepBeat(position + 1, this.swing);
+        const samples = (this.nextStepBeat - this.stepStartBeat) / this.beatsPerSample;
+        let played = 0;
+        for (let i = 0; i < TRACKS; i++) {
+            const track = this.tracks[i], count = track.steps.length;
+            if (!count) continue;
+            const step = track.steps[position % count];
+            track.enterStep(step);
+            if (!step.notes.length || !conditionMet(step.condition, Math.floor(position / count)) || (this.dice.next() + 1) / 2 >= step.chance) continue;
+            played |= 1 << i;
+            this.playStep(i, step, samples);
+        }
+        this.onStep(position, this.clock, played);
+        if (this.agenda.next <= this.clock) this.runAgenda();
+    }
+
+    /** Repeats split the step into equal parts, each with its own notes */
+    private playStep(track: number, step: Step, samples: number): void {
+        const part = samples / step.repeats;
+        for (const { note, velocity, length } of step.notes) {
+            if (this.recording && this.clock - this.playedAt[track * 128 + note] < this.sampleRate * 60 / this.bpm / STEPS_IN_BEAT) continue;
+            for (let i = 0; i < step.repeats; i++) this.agenda.add(this.clock + Math.round(i * part), NOTE_ON, track, note, velocity, Math.max(1, Math.round(part * length)));
+        }
+    }
+
+    /** A strummed note that is let go before it starts never sounds */
+    private forgetLiveNote(track: number, note: number): void {
+        const { agenda } = this;
+        for (let i = 0; i < MOST_EVENTS; i++) if (agenda.kind[i] === LIVE_NOTE_ON && agenda.track[i] === track && agenda.note[i] === note && agenda.time[i] > this.clock) agenda.remove(i);
+        agenda.findNext();
+    }
+
+    /* ---------- Sound ---------- */
+
+    private renderChunk(n: number): void {
+        const { mixLeft, mixRight, slots } = this, progress = this.position < 0 ? 0 : (this.beat - this.stepStartBeat) / (this.nextStepBeat - this.stepStartBeat);
+        mixLeft.fill(0);
+        mixRight.fill(0);
+        for (const track of this.tracks) {
+            track.render(n, Math.min(1, progress));
+            for (let i = 0; i < n; i++) {
+                mixLeft[i] += track.left[i];
+                mixRight[i] += track.right[i];
+            }
+            for (let s = 0; s < EFFECT_SLOTS; s++) {
+                const amount = track.sends[s], { inLeft, inRight } = slots[s];
+                if (amount > 1e-6) for (let i = 0; i < n; i++) {
+                    inLeft[i] += track.left[i] * amount;
+                    inRight[i] += track.right[i] * amount;
+                }
+            }
+        }
+        for (const slot of slots) slot.render(mixLeft, mixRight, n, this.bpm);
+        for (let i = 0; i < n; i++) {
+            mixLeft[i] *= MASTER_LEVEL;
+            mixRight[i] *= MASTER_LEVEL;
+        }
+        if (this.clickAge < .03) this.renderClick(n);
+        this.limiter.process(mixLeft, mixRight, n);
+    }
+
+    private renderClick(n: number): void {
+        for (let i = 0; i < n; i++) {
+            const click = Math.sin(TAU * this.clickHz * this.clickAge) * Math.exp(-this.clickAge * 160) * .35;
+            this.mixLeft[i] += click;
+            this.mixRight[i] += click;
+            this.clickAge += 1 / this.sampleRate;
+        }
+    }
+}
+

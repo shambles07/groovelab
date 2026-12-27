@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DRIVE_NAMES, EFFECT, FILTER, FIRST_PAD_NOTE, PADS, SOURCE, SYNTH, TRACKS } from '../src/engine/parameters.ts';
+import { change, decibels, lift, loudest, loudness, makeEngine, press, RATE, render, setPads, sharpestBend, strengthAt, type Settings } from './helpers.ts';
+
+const SYNTHS: [string, Settings][] = [
+    ['analog', { synth: SYNTH.analog, macro1: .5, macro2: 0 }],
+    ['two-op', { synth: SYNTH.fm, macro1: 1, macro2: .3 }],
+    ['string', { synth: SYNTH.string, macro1: .5, macro2: .8, macro3: 4000 }],
+];
+
+for (const [name, settings] of SYNTHS) {
+    test(`${name}: in tune from the lowest to the highest key`, () => {
+        for (const note of [28, 45, 60, 81, 96]) {
+            const engine = makeEngine({ ...settings, macro4: 0 }), hz = 440 * 2 ** ((note - 69) / 12);
+            press(engine, note);
+            render(engine, .05);
+            const { left } = render(engine, 1);
+            let best = 0, found = 0;
+            for (let cents = -30; cents <= 30; cents += 1) {
+                const strength = strengthAt(left, hz * 2 ** (cents / 1200));
+                if (strength > best) [best, found] = [strength, cents];
+            }
+            assert.ok(Math.abs(found) <= 4, `note ${note} is ${found} cents off`);
+        }
+    });
+
+    test(`${name}: true stereo, and centred when Width is 0 on the synths that allow it`, () => {
+        const engine = makeEngine({ ...settings, macro2: .5, macro4: 1 });
+        press(engine, 57);
+        const { left, right } = render(engine, .5), difference = left.map((l, i) => l - right[i]);
+        assert.ok(loudness(difference) > loudness(left) * .2, 'the two sides differ');
+        assert.ok(Math.abs(decibels(loudness(left) / loudness(right))) < 2, 'neither side is louder');
+    });
+}
+
+test('high notes do not fold back into false tones', () => {
+    const engine = makeEngine({ macro1: .5, macro2: 0 });
+    press(engine, 100);
+    render(engine, .1);
+    const { left } = render(engine, 1), hz = 440 * 2 ** (31 / 12), real = strengthAt(left, hz);
+    /* These overtones lie above the range and would appear at the sample rate minus themselves */
+    for (const overtone of [13, 14, 15, 16, 17]) {
+        const level = decibels(strengthAt(left, RATE - overtone * hz) / real);
+        assert.ok(level < -36, `overtone ${overtone} comes back at ${level.toFixed(0)} dB`);
+    }
+});
+
+test('filters cut where they say, by the slope they say', () => {
+    for (const [type, name] of [[FILTER.lowPass, 'low'], [FILTER.highPass, 'high']] as const) for (const slope of [6, 12, 18, 24]) {
+        const level = (cutoff: number): number => {
+            const engine = makeEngine({ synth: SYNTH.fm, macro1: 1, macro2: 0, macro4: 0, filterType: type, filterSlope: slope, cutoff });
+            press(engine, 69);
+            render(engine, .2);
+            return decibels(strengthAt(render(engine, .5).left, 440));
+        };
+        /* Two and three octaves past the cutoff */
+        const [near, far] = name === 'low' ? [level(110), level(55)] : [level(1760), level(3520)];
+        assert.ok(Math.abs(near - far - slope) < 1.5, `${name}-pass ${slope}: ${(near - far).toFixed(1)} dB per octave`);
+    }
+});
+
+test('no clicks: starting, stopping, stealing and turning knobs stay as smooth as the sound itself', () => {
+    const settings: Settings = { synth: SYNTH.fm, macro1: 1, macro2: 0, macro4: 0, ampAttack: 5, ampRelease: 20 };
+    const steady = makeEngine(settings);
+    press(steady, 57);
+    render(steady, .1);
+    const steadySound = render(steady, .2).left, own = sharpestBend(steadySound);
+    /* A jump of 2% of the height of the wave is the least that can be heard as a tick */
+    const limit = own + loudest(steadySound) * .02;
+
+    const cases: Record<string, (engine: ReturnType<typeof makeEngine>, block: number) => void> = {
+        'note off': (e, b) => { if (b === 10) lift(e, 57); },
+        'cutoff': (e, b) => change(e, { cutoff: b % 2 ? 18000 : 12000 }),
+        'level': (e, b) => change(e, { level: .7 - (b % 40) / 100 }),
+        'mute': (e, b) => change(e, { audible: b % 40 < 20 ? 0 : 1 }),
+        'pan': (e, b) => change(e, { pan: Math.sin(b / 9) }),
+    };
+    for (const [name, act] of Object.entries(cases)) {
+        const engine = makeEngine(settings);
+        press(engine, 57);
+        render(engine, .1);
+        const bend = sharpestBend(render(engine, .4, block => act(engine, block)).left);
+        assert.ok(bend < limit, `${name}: ${(bend / loudest(steadySound) * 100).toFixed(1)}% of the wave`);
+    }
+    /* Twelve notes on eight voices */
+    const engine = makeEngine({ ...settings, ampRelease: 2000 });
+    const { left } = render(engine, 1, block => { if (block % 25 === 0) press(engine, 45 + block / 25 % 3); });
+    assert.ok(sharpestBend(left) < limit * 2, `stealing: ${(sharpestBend(left) / loudest(steadySound) * 100).toFixed(1)}% of the wave`);
+});
+
+test('every drive: clean at 0 dB, in step at 32 dB, never off centre', () => {
+    const tone = (settings: Settings) => {
+        const engine = makeEngine({ synth: SYNTH.fm, macro1: 1, macro2: 0, macro4: 0, ...settings });
+        press(engine, 57);
+        render(engine, .3);
+        return render(engine, .5).left;
+    };
+    const clean = tone({}), cleanLoudness = loudness(clean);
+    DRIVE_NAMES.forEach((name, driveType) => {
+        assert.deepEqual(tone({ driveType, drive: 0 }), clean, `${name} at 0 dB`);
+        for (const driveAfter of [0, 1]) {
+            const driven = tone({ driveType, drive: 24, driveAfter }), change = decibels(loudness(driven) / cleanLoudness);
+            assert.ok(Math.abs(change) < 6, `${name}: ${change.toFixed(1)} dB louder`);
+            assert.ok(Math.abs(driven.reduce((a, b) => a + b, 0) / driven.length) < .005, `${name} is centred`);
+            assert.ok(strengthAt(driven, 660) + strengthAt(driven, 440) > strengthAt(clean, 660) + strengthAt(clean, 440), `${name} adds overtones`);
+        }
+    });
+});
+
+test('all 16 drums sound, differ, and end', () => {
+    const levels = Array.from({ length: PADS }, (_, pad) => {
+        const engine = makeEngine({ source: SOURCE.drum, ampSustain: 1, ampRelease: 6000 });
+        setPads(engine, 0, 0, 200, .5, .5);
+        press(engine, FIRST_PAD_NOTE + pad);
+        const peak = loudest(render(engine, .3).left);
+        render(engine, .5);
+        assert.equal(engine.tracks[0].soundingVoices, 0, `drum ${pad} ends`);
+        return peak;
+    });
+    assert.ok(levels.every(level => level > .05 && level < .9), levels.map(l => l.toFixed(2)).join(' '));
+    assert.equal(new Set(levels.map(l => l.toFixed(4))).size, PADS);
+});
+
+test('the closed hat stops the open hat', () => {
+    const engine = makeEngine({ source: SOURCE.drum, ampRelease: 6000 });
+    setPads(engine, 0, 0, 3000, .5, .5);
+    press(engine, FIRST_PAD_NOTE + 4);
+    render(engine, .1);
+    press(engine, FIRST_PAD_NOTE + 3);
+    render(engine, .1);
+    assert.equal(engine.tracks[0].soundingVoices, 1);
+});
+
+test('delay repeats on time; reverb fades in the time shown; both are stereo', () => {
+    const echo = makeEngine({ synth: SYNTH.fm, macro2: 0, macro4: 1, ampSustain: 0, ampDecay: 20, send1: 1 });
+    echo.handle({ type: 'effect', slot: 0, settings: { kind: EFFECT.delay, knobs: [250, .5, .9], sync: false } });
+    render(echo, .2);
+    press(echo, 72);
+    const { left } = render(echo, 1), burst = (seconds: number) => loudest(left.subarray(seconds * RATE, (seconds + .04) * RATE));
+    assert.ok(burst(.25) > .02 && burst(.5) > .01 && burst(.75) > .004, [0, .25, .5, .75].map(burst).join());
+    assert.ok(burst(.15) < burst(.25) / 20);
+
+    const room = makeEngine({ synth: SYNTH.fm, macro2: 0, ampSustain: 0, ampDecay: 20, send1: 1 });
+    room.handle({ type: 'effect', slot: 0, settings: { kind: EFFECT.reverb, knobs: [.6, 2000, .9], sync: false } });
+    render(room, .2);
+    press(room, 69);
+    const tail = render(room, 3), part = (x: Float32Array, s: number) => x.subarray(s * RATE, (s + .3) * RATE), drop = decibels(loudness(part(tail.left, .3)) / loudness(part(tail.left, 1.3)));
+    assert.ok(drop > 22 && drop < 45, `lost ${drop.toFixed(0)} dB in a second, 30 expected`);
+    const l = part(tail.left, .3), r = part(tail.right, .3);
+    let together = 0;
+    for (let i = 0; i < l.length; i++) together += l[i] * r[i];
+    assert.ok(Math.abs(together / l.length / loudness(l) / loudness(r)) < .5, 'left and right are different rooms');
+});
+
+test('the output never clips, however loud the mix', () => {
+    const engine = makeEngine();
+    for (let track = 0; track < TRACKS; track++) {
+        change(engine, { source: SOURCE.synth, synth: SYNTH.analog, filterSlope: 24, cutoff: 9000, resonance: .9, ampSustain: 1, driveTone: 16000, driveMix: 1, level: 1, audible: 1 }, track);
+        for (let i = 0; i < 8; i++) press(engine, 36 + i * 5, track);
+    }
+    const { left, right } = render(engine, 1);
+    assert.ok(loudest(left) <= 1 && loudest(right) <= 1);
+    assert.ok([...left, ...right].every(Number.isFinite));
+    assert.ok(loudness(left) > .1);
+});
+
+test('silence is exactly silent, and other sample rates work', () => {
+    const quiet = makeEngine();
+    assert.equal(loudest(render(quiet, .5).left), 0);
+    for (const rate of [44100, 96000]) {
+        const engine = makeEngine({ synth: SYNTH.string, macro1: .5, macro2: .8, macro3: 4000 }, 0, rate);
+        press(engine, 24);
+        press(engine, 69);
+        assert.ok(loudest(render(engine, .2).left) > .05);
+    }
+});

@@ -1,0 +1,139 @@
+/* One sounding note: generator > (drive) > filter > loudness. A track owns several. */
+
+import { P, FIRST_PAD_SETTING, PAD_SETTINGS, FIRST_PAD_NOTE, PADS, SOURCE } from './parameters.ts';
+import { CHUNK, clamp, noteToHz } from './maths.ts';
+import { Envelope, type EnvelopeSettings } from './envelope.ts';
+import { StereoFilter } from './filter.ts';
+import { Drive } from './drive.ts';
+import { makeGenerators, playableHz, type Generator, type Playing } from './synths.ts';
+import { DrumMachine } from './drums.ts';
+
+/** How far the filter envelope can push the cutoff, in octaves */
+const ENVELOPE_REACH = 7;
+const MIDDLE_C = 60;
+/** One note this loud leaves room for others on the same track */
+const VOICE_LEVEL = .3;
+/** When a note is cut off by a new one, what is left of it fades out over this many seconds */
+const TAIL = .004;
+
+export class Voice {
+    /** Raised at every start. A note-off must name the start it belongs to */
+    serial = 0;
+    note = 0;
+    /** Played on the keys, rather than by the pattern */
+    live = false;
+
+    private readonly loudness: Envelope;
+    private readonly movement: Envelope;
+    private readonly generators: Generator[];
+    private readonly drums: DrumMachine;
+    private readonly filter: StereoFilter;
+    private readonly drive: Drive;
+    private readonly left = new Float32Array(CHUNK);
+    private readonly right = new Float32Array(CHUNK);
+    private readonly sampleRate: number;
+    private readonly tailFade: number;
+
+    private isDrum = false;
+    private synth = 0;
+    private pad = 0;
+    private readonly playing: Playing = { hz: 440.5, energy: .5 };
+    private velocity = 0;
+    private tailLeft = 0;
+    private tailRight = 0;
+    private lastLeft = 0;
+    private lastRight = 0;
+
+    constructor(sampleRate: number, seed: number) {
+        this.sampleRate = sampleRate;
+        this.tailFade = Math.exp(-1 / (sampleRate * TAIL));
+        this.loudness = new Envelope(sampleRate);
+        this.movement = new Envelope(sampleRate);
+        this.generators = makeGenerators(sampleRate, seed);
+        this.drums = new DrumMachine(sampleRate, seed + 7);
+        this.filter = new StereoFilter(sampleRate);
+        this.drive = new Drive(sampleRate);
+    }
+
+    get active(): boolean {
+        return this.loudness.active;
+    }
+
+    get releasing(): boolean {
+        return this.loudness.releasing;
+    }
+
+    /** The drum this voice plays, or -1 */
+    get drumPad(): number {
+        return this.active && this.isDrum ? this.pad : -1;
+    }
+
+    start(serial: number, note: number, velocity: number, live: boolean, settings: Float64Array, knobs: Float64Array): void {
+        /* A voice that is still sounding would jump to the new note. Its last value
+           fades out underneath instead, so there is nothing to hear */
+        this.tailLeft = this.active ? this.lastLeft : 0;
+        this.tailRight = this.active ? this.lastRight : 0;
+        this.serial = serial;
+        this.note = note;
+        this.velocity = velocity;
+        this.live = live;
+        this.isDrum = settings[P.source] === SOURCE.drum;
+        this.synth = settings[P.synth];
+        this.pad = clamp(note - FIRST_PAD_NOTE, 0, PADS - 1);
+        this.playing.hz = playableHz(noteToHz(note), this.sampleRate);
+        this.filter.reset();
+        this.drive.reset();
+        this.playing.energy = 0;
+        this.loudness.reset();
+        this.movement.reset();
+        this.loudness.start();
+        this.movement.start();
+        if (this.isDrum) this.drums.start(this.pad);
+        else this.generators[this.synth].start(this.playing, knobs);
+    }
+
+    release(): void {
+        this.loudness.release();
+        this.movement.release();
+    }
+
+    /** Adds n samples of this note to the track */
+    render(trackLeft: Float32Array, trackRight: Float32Array, n: number, settings: Float64Array, knobs: Float64Array, amp: EnvelopeSettings, mod: EnvelopeSettings): void {
+        const { left, right, loudness, movement } = this;
+        if (this.isDrum) {
+            this.drums.render(left, right, n, settings, FIRST_PAD_SETTING + this.pad * PAD_SETTINGS);
+            if (this.drums.finished) loudness.reset();
+        } else {
+            this.playing.energy = loudness.level * this.velocity;
+            this.generators[this.synth].render(left, right, n, this.playing, knobs);
+        }
+
+        if (!settings[P.driveAfter]) this.drive.process(left, right, n, settings);
+
+        movement.advance(n, mod);
+        const push = movement.level * settings[P.filterEnvelope] * ENVELOPE_REACH * (settings[P.filterEnvelopeDown] ? -1 : 1);
+        const follow = settings[P.filterFollow] ? (this.note - MIDDLE_C) / 12 : 0;
+        this.filter.cutoff = settings[P.cutoff] * 2 ** (push + follow);
+        this.filter.resonance = settings[P.resonance];
+        this.filter.process(left, right, n, settings[P.filterType], settings[P.filterSlope]);
+
+        /* The loudness slides from where it was to where it is now, with no steps */
+        const strength = VOICE_LEVEL * this.velocity ** 1.5, before = loudness.level * strength;
+        loudness.advance(n, amp);
+        const slope = (loudness.level * strength - before) / n, fade = this.tailFade;
+        let { tailLeft, tailRight } = this, l = 0, r = 0;
+        for (let i = 0; i < n; i++) {
+            const gain = before + slope * (i + 1);
+            l = left[i] * gain + tailLeft;
+            r = right[i] * gain + tailRight;
+            trackLeft[i] += l;
+            trackRight[i] += r;
+            tailLeft *= fade;
+            tailRight *= fade;
+        }
+        this.lastLeft = l;
+        this.lastRight = r;
+        this.tailLeft = loudness.active ? tailLeft : 0;
+        this.tailRight = loudness.active ? tailRight : 0;
+    }
+}
