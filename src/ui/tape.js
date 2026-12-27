@@ -1,0 +1,130 @@
+'use strict';
+/* The tape as the interface sees it: bars, lanes, takes and files. The engine moves
+   the head and keeps the sound; see src/engine/tape.ts.
+
+   On screen, positions are 0..1 of the whole tape. Clips are in samples. Everything in
+   between is in seconds, and bars follow the tempo the tape was recorded at. */
+
+/* A new loop or window never leaves the head hanging a hair before the next bar */
+const HAIR = 1e-6, FEWEST_BARS = 8;
+
+const barSeconds = () => state.signature[0] * 4 / state.signature[1] * 60 / state.tapeBpm;
+const tapeKnobs = () => state.shared.values.tape;
+const headSeconds = () => tapeKnobs()[0] * TAPE_SECONDS;
+const isReversed = () => state.shared.alts.tape[1] === 1;
+const hasTape = (track = null) => track === null ? state.clips.some(lane => lane.length) : state.clips[track].length > 0;
+const clipEnd = () => Math.max(0, ...state.clips.flat().map(clip => clip.to)) / sound.rate;
+
+/* Where the loop starts and ends, or null when it is off */
+function loopSeconds() {
+    if (state.shared.alts.tape[3]) return null;
+    const [, , first, length] = PAGES.tape.variants.tape.params, knobs = tapeKnobs(), bar = barSeconds();
+    const [count, unit] = printReal(length, toReal(length, knobs[3])).split(' '), from = (toReal(first, knobs[2]) - 1) * bar;
+    return [from, Math.min(TAPE_SECONDS, from + count * (unit.startsWith('beat') ? bar / state.signature[0] : bar))];
+}
+
+/* The lanes always start at bar 1. They show 8 bars, and twice as many whenever that is not enough */
+function shownBars() {
+    const bar = barSeconds(), end = Math.max(clipEnd(), loopSeconds()?.[1] ?? 0, headSeconds());
+    let bars = FEWEST_BARS;
+    while (bars * bar < end - HAIR) bars *= 2;
+    return bars;
+}
+/* The share of the lanes' width where something lies */
+const onLanes = (seconds, shown = shownBars()) => seconds / (shown * barSeconds());
+
+/* An empty tape takes over the tempo of the song */
+function followTempo() { if (!hasTape() && !state.tape.recording) state.tapeBpm = state.bpm; }
+
+/* ---------- Commands ---------- */
+
+/* Before the tape starts: into the loop, and onto a bar line if the pattern plays along */
+function cueTape() {
+    const loop = loopSeconds(), bar = barSeconds(), knobs = tapeKnobs();
+    let at = headSeconds();
+    if (loop && (at < loop[0] - HAIR || at >= loop[1] - HAIR)) at = loop[isReversed() ? 1 : 0];
+    else if (!loop && isReversed() && at <= HAIR) at = clipEnd();
+    else if (!loop && !isReversed() && at >= TAPE_SECONDS - HAIR) at = 0;
+    if ((state.link || state.pattern.playing) && !isReversed()) at = Math.max(loop?.[0] ?? 0, Math.floor(at / bar + HAIR) * bar);
+    knobs[0] = clamp(at / TAPE_SECONDS);
+}
+/* Called by the bridge */
+function tapeStopped(reason) {
+    if (reason === 'end') start('tape', false); else state.tape.recording = false;
+    toast(reason === 'end' ? 'End of the tape' : 'The tape is full. Erase a track to make room');
+    refresh();
+}
+/* Each pass over the loop is one layer, and one step back with Undo */
+function addTakes(from, to, takes) {
+    remember();
+    state.clips = state.clips.map((lane, i) => takes[i] ? [...lane, { take: takes[i], from, to }] : lane);
+    refresh();
+}
+const takesInUse = () => new Set([state, ...undoStack].flatMap(({ clips }) => clips.flat().map(clip => clip.take)));
+function eraseTape() {
+    const lanes = [...state.selected].filter(i => hasTape(i));
+    if (!lanes.length) return toast('Nothing to erase on this track');
+    remember();
+    state.clips = state.clips.map((lane, i) => lanes.includes(i) ? [] : lane);
+    toast(`Erased ${tapeTracks(lanes)}. Undo brings it back`);
+}
+const tapeTracks = lanes => `${lanes.length > 1 ? 'tracks' : 'track'} ${lanes.map(i => i + 1).sort().join(' ')}`;
+
+/* ---------- Painting ---------- */
+
+let paintedLanes = '';
+function paintLanes() {
+    if (state.mode !== 'tape') return;
+    const shown = shownBars(), loop = loopSeconds(), share = seconds => onLanes(seconds, shown) * 100, key = JSON.stringify([shown, loop, barSeconds(), state.clips, [...state.selected]]);
+    if (key !== paintedLanes) {
+        paintedLanes = key;
+        $('[data-do=erase]').disabled = ![...state.selected].some(i => hasTape(i));
+        const marks = shown > 32 ? shown / 32 : 1;
+        $('#reel').innerHTML = range(shown / marks - 1).map(i => `<u style="left:${(i + 1) * marks / shown * 100}%"></u>`).join('')
+            + state.clips.map((lane, i) => `<div class="lane ${state.selected.has(i) ? 'on' : ''}"><em>${i + 1}${lane.length > 1 ? `<small>x${lane.length}</small>` : ''}</em>${lane.map(clip => `<i style="left:${share(clip.from / sound.rate)}%;width:${share((clip.to - clip.from) / sound.rate)}%"></i>`).join('')}<i class="live" hidden></i></div>`).join('')
+            + (loop ? `<div class="loop" style="left:${share(loop[0])}%;width:${share(loop[1] - loop[0])}%"></div>` : '') + '<div class="head"></div>';
+    }
+    const head = headSeconds(), from = sound.recordingFrom();
+    $('#reel .head').style.left = `${share(head)}%`;
+    $$('#reel .live').forEach((el, i) => {
+        el.hidden = from === null || !state.selected.has(i); if (el.hidden) return;
+        const start = from / sound.rate; el.style.left = `${share(Math.min(start, head))}%`; el.style.width = `${share(Math.abs(head - start))}%`;
+    });
+}
+/* For the round picture: the same window as the lanes, one lap */
+function tapeForArt() {
+    const shown = shownBars(), loop = loopSeconds();
+    return { head: onLanes(headSeconds(), shown), loop: loop && loop.map(s => onLanes(s, shown)), lanes: state.clips.map(lane => lane.map(clip => ({ a: onLanes(clip.from / sound.rate, shown), b: onLanes(clip.to / sound.rate, shown) }))) };
+}
+
+/* ---------- Files ---------- */
+
+const saving = { busy: false, share: 0 };
+const SAVE_WHAT = [['mix', 'Mix'], ['track', 'This track'], ['tracks', 'All tracks']], SAVE_PART = [['loop', 'Loop'], ['whole', 'Whole tape']], SAVE_DEPTH = [['16', '16-bit'], ['24', '24-bit']];
+
+/* Tracks worth a file of their own: something is on the tape or in the pattern */
+const soundingTracks = () => range(TRACKS).filter(i => hasTape(i) || state.tracks[i].steps.some(step => step.notes.length));
+
+async function saveFiles() {
+    if (saving.busy) { saving.busy = false; sound.cancelMixdown(); paintSaving(); return; }
+    const { saveWhat: what, savePart: part, saveDepth } = state, name = track => `humdrum-track-${track + 1}.wav`;
+    const tracks = what === 'mix' ? [-1] : what === 'track' ? [state.lead] : soundingTracks();
+    if (!tracks.length) return toast('There is nothing to save yet');
+    if (part === 'loop' && !loopSeconds()) return toast('The loop is off. Switch it on, or choose Whole tape');
+    const files = tracks.map(track => ({ track, name: track < 0 ? `humdrum-mix-${state.bpm}-bpm.wav` : name(track) }));
+    const job = saving.job = Symbol(); Object.assign(saving, { busy: true, share: 0 }); paintSaving();
+    try {
+        const file = await sound.mixdown({ files, part, depth: +saveDepth }, share => { if (saving.job === job) { saving.share = share; paintSaving(); } });
+        const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: files.length > 1 ? 'humdrum-tracks.zip' : files[0].name });
+        link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        toast(`Saved ${link.download}, ${(file.size / 1e6).toFixed(1)} MB`);
+    } catch (error) { toast(`Not saved: ${error.message}`); }
+    if (saving.job === job) { saving.busy = false; paintSaving(); }
+}
+function paintSaving() {
+    const button = $('#save'); button.style.setProperty('--done', saving.busy ? saving.share : 0);
+    $('span', button).textContent = saving.busy ? `${Math.round(saving.share * 100)}%. Click to cancel` : 'Download';
+}
+
+/* The recordings live in memory for now, so leaving asks first */
+addEventListener('beforeunload', event => { if (hasTape()) event.preventDefault(); });

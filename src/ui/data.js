@@ -17,7 +17,8 @@ const CURVES = ['Linear', 'Exp', 'Log'];
 const curve = param => withAlt(param, 'Curve of this stage', ...CURVES);
 const sync = param => withAlt(param, 'Run free or follow the tempo', 'Free', 'Sync');
 
-const TAPE_SPAN = 60;          /* seconds of tape shown at once in this mock-up */
+const TAPE_SECONDS = 360;          /* length of the tape at normal speed */
+const LOOP_LENGTHS = ['1 beat', '2 beats', '1 bar', '2 bars', '3 bars', '4 bars', '6 bars', '8 bars', '12 bars', '16 bars', '24 bars', '32 bars', '64 bars'];
 
 /* ---------- Pages. "variants" fill the slot at the top of the picture. "later" marks
    what the sound engine cannot do yet: it is shown, but cannot be chosen, or says so ---------- */
@@ -63,7 +64,7 @@ const PAGES = {
             'chord-key': { name: 'In key', kind: 'harmony', about: 'Each key plays the chord that fits the scale', params: [choice('Chord', Object.keys(KEY_CHORDS)), withAlt(choice('Voicing', VOICINGS), 'Add the root an octave below', 'No bass', 'Bass'), withAlt(choice('Strum', STRUMS), 'Order the notes start in', 'Up', 'Down', 'Random'), withAlt(choice('Key', NOTE_NAMES), 'Scale', ...Object.keys(SCALES))] },
         },
     },
-    tape: { later: true, name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [{ name: 'Position', lo: 0, hi: TAPE_SPAN, unit: 's', start: 0, clock: true }, withAlt({ ...logScale('Speed', 12.5, 400, '%', .6), speed: true, note: '100% is the project tempo' }, 'Tape direction', 'Forward', 'Reverse'), percent('Loop start', .12), withAlt(percent('Loop length', .5), 'Loop on or off', 'Loop on', 'Loop off')] } } },
+    tape: { name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [{ name: 'Position', lo: 0, hi: TAPE_SECONDS, unit: 's', start: 0, clock: true }, withAlt({ ...logScale('Speed', 12.5, 400, '%', .6), speed: true, note: '100% is the project tempo' }, 'Tape direction', 'Forward', 'Reverse'), { ...stepped('Loop start', 1, 64, 1, '', 0), prefix: 'Bar ' }, withAlt(choice('Loop length', LOOP_LENGTHS, 5 / (LOOP_LENGTHS.length - 1)), 'Loop on or off', 'Loop on', 'Loop off')] } } },
     mixer: { name: 'Mixer', about: 'Track or master', toggle: true, variants: {} },
 };
 /* The two effects are sends: one of each, shared by every track. Three knobs shape
@@ -121,7 +122,7 @@ function printReal(p, real) {
     if (p.unit === 'dB' && !p.signed) return `${+real.toFixed(1)} dB`;
     const digits = p.unit === '%' || p.signed || p.step >= 1 || real >= 10 ? 0 : p.step ? 1 : 2;
     const text = real.toFixed(digits), plus = p.signed && +text > 0 ? '+' : '';
-    return plus + text + (p.unit === '%' || p.unit === ':1' ? '' : ' ') + p.unit;
+    return (p.prefix || '') + plus + text + (p.unit === '%' || p.unit === ':1' ? '' : ' ') + p.unit;
 }
 const print = (p, v) => printReal(p, toReal(p, v));
 /* Typing is always digits only, in the unit shown beside the box */

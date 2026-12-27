@@ -130,11 +130,11 @@ const ART = {
         const at = k => [x + k * w, mid - (alt[3] ? -1 : 1) * size(k) * wave(k * cycles, shape)], edge = s => line(20, k => [x + (s < 0 ? 1 - k : k) * w, mid - s * size(s < 0 ? 1 - k : k)]);
         return `<path d="${edge(1)}${edge(-1).replace('M', 'L')}Z" fill="${C(3)}" opacity=".3"/>${range(cycles + 1).map(i => rect(x + i / cycles * w - 1.5, y + h - 8, 3, 8, C(0))).join('')}${stroke(`M${x} ${mid}h${r1(fade * .8 * w)}`, C(2), 3)}${stroke(line(300, at), C(1), 3)}${circle(...at((t * .12) % 1), 6, C(0))}`;
     },
-    /* Tape: six rings, one lap is the whole loop. The playhead is a clock hand. */
-    tape([position, speed, start, length], alt, e, t, { levels, selected, clips }) {
-        const head = position, end = start + Math.max(.02, length);
-        return (alt[3] ? '' : `<path d="${wedge(34, 144, start, end, 60)}" fill="${C(3)}" opacity=".2"/>${stroke(line(1, k => polar(mix(34, 144, k), start)), C(2), 3)}${stroke(line(1, k => polar(mix(34, 144, k), end)), C(3), 3)}`)
-            + clips.map((lane, i) => stroke(arc(44 + i * 18, 0, 1, 60), '#4b4f55', 1.5) + lane.map(({ a, b }) => stroke(arc(44 + i * 18, a, b, 50), 'var(--screen-ink)', selected.has(i) ? 11 : 6, `opacity="${r1((selected.has(i) ? .75 : .35) + levels[i] * .25)}" style="stroke-linecap:butt"`)).join('')).join('')
+    /* Tape: six rings, one lap is what the lanes show. The playhead is a clock hand. */
+    tape([, speed], alt, e, t, { levels, selected, tape: { head, loop, lanes } }) {
+        const [start, end] = loop || [];
+        return (!loop ? '' : `<path d="${wedge(34, 144, start, end, 60)}" fill="${C(3)}" opacity=".2"/>${stroke(line(1, k => polar(mix(34, 144, k), start)), C(2), 3)}${stroke(line(1, k => polar(mix(34, 144, k), end)), C(3), 3)}`)
+            + lanes.map((lane, i) => stroke(arc(44 + i * 18, 0, 1, 60), '#4b4f55', 1.5) + lane.map(({ a, b }) => stroke(arc(44 + i * 18, a, b, 50), 'var(--screen-ink)', selected.has(i) ? 11 : 6, `opacity="${r1((selected.has(i) ? .75 : .35) + levels[i] * .25)}" style="stroke-linecap:butt"`)).join('')).join('')
             + stroke(line(1, k => polar(mix(24, 148, k), head)), C(0), 3) + circle(0, 0, 8 + speed * 14, C(1));
     },
     /* Mixer: six wedges, length is level, tilt is pan. */
@@ -167,8 +167,9 @@ const ICONS = {
     settings: icon('<path d="M3 5h18M3 12h18M3 19h18"/><path d="M8 3v4M15 10v4M10 17v4" stroke-width="3.500" stroke-linecap="butt"/>'),
     filter: icon('<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>'), envelope: icon('<path d="M2 20L8 4l4 8h5l5 8"/>'), motion: icon('<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>'),
     piano: icon('<path d="M3 5h18v14H3zM9 5v14M15 5v14"/><path d="M7.500 5h3v7h-3zM13.500 5h3v7h-3z" fill="currentColor"/>'),
-    shrink: icon('<path d="M3 17h18v3H3zM12 4v8M8.500 9l3.500 3.500L15.500 9"/>'), grow: icon('<path d="M3 17h18v3H3zM12 13V5M8.500 8.500L12 5l3.500 3.500"/>'),
+    shrink: icon('<path d="M4 12h16M8 4l4 4 4-4M8 20l4-4 4 4"/>'), grow: icon('<path d="M4 12h16M8 8l4-4 4 4M8 16l4 4 4-4"/>'),
     jump: icon('<path d="M4 17h8V7h8"/>'), glide: icon('<path d="M4 17c8 0 8-10 16-10"/>'),
+    erase: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'), download: icon('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
     undo: icon('<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8"/>'), close: icon('<path d="M6 6l12 12M18 6L6 18"/>'), down: icon('<path d="M6 9l6 6 6-6"/>'),
     steps: icon('<path d="M3 14h3v5H3zM8.500 8h3v11h-3zM14 11h3v8h-3zM19.500 5h2v14h-2z"/>'),
     link: icon('<path d="M9.500 14.500l5-5M8 11l-2.500 2.500a3.500 3.500 0 0 0 5 5L13 16M16 13l2.500-2.500a3.500 3.500 0 0 0-5-5L11 8"/>'),

@@ -3,7 +3,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createReadStream, existsSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join } from 'node:path';
@@ -117,5 +117,65 @@ test('the lights follow what is heard, and changes reach the engine', async () =
     const { left } = await take(page), quiet = loudness(left.slice(-8000));
     assert.ok(quiet < loud / 30, `muting everything: ${loud} then ${quiet}`);
     console.log('    ' + await page.evaluate(() => (window as any).sound.describe()));
+    await page.close();
+});
+
+test('record as the very first button: a loop on tape plays on without its pattern, and undo takes it away', async () => {
+    const page = await open();
+    await page.evaluate("commands.tempo(240), state.shared.values.tape[3] = 3 / 12, state.tape.playing, refresh()");
+    await page.locator('[data-do="record:tape"]').click();
+    await page.waitForFunction('state.clips[0].length > 0');
+    await page.waitForFunction('sound.onTape(0)');
+    await page.locator('[data-do="record:tape"]').click();
+    assert.deepEqual(await page.evaluate('[state.tape.playing, state.tape.recording, state.clips[0][0].from]'), [true, false, 0]);
+    /* The head follows what is heard: it only runs forward, and jumps back once a round */
+    const heads = await page.evaluate(`(async () => { const heads = []; for (let i = 0; i < 90; i++) { await new Promise(requestAnimationFrame); heads.push(headSeconds()); } return heads; })()`) as number[];
+    assert.ok(heads.filter((head, i) => i && head < heads[i - 1]).length <= 2 && Math.max(...heads) <= 2 && new Set(heads).size > 60);
+    await page.keyboard.press('Digit3');
+    await page.evaluate('commands.stopAll()');
+    await page.keyboard.press('Backspace');
+    while (await page.evaluate('hasTape()')) await page.keyboard.press('Backspace');
+    await page.waitForFunction('!sound.onTape(0) && sound.takes.size === 0');
+    await page.close();
+});
+
+test('downloads a loop of the right length, and all tracks as a ZIP', async () => {
+    const page = await open();
+    await page.evaluate("commands.tempo(240), state.shared.values.tape[3] = 2 / 12, commands.mode('tape'), refresh()");
+    await page.locator('[data-do="drawer:download"]').click();
+    const save = async (): Promise<Buffer> => {
+        const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#save').click()]);
+        return readFileSync(await download.path());
+    };
+    const mix = await save(), rate = mix.readUInt32LE(24);
+    assert.equal(mix.length, 44 + rate * 6);
+    assert.ok(mix.subarray(44).some(byte => byte !== 0));
+    await page.locator('[data-set="saveWhat:tracks"]').click();
+    const tracks = await save();
+    assert.equal(tracks.readUInt32LE(0), 0x04034b50);
+    assert.ok(tracks.length > mix.length * 5);
+    await page.close();
+});
+
+test('a MIDI keyboard plays the chosen track, with velocity and pedal', async () => {
+    const page = await open(), send = (...bytes: number[]): Promise<unknown> => page.evaluate(data => (window as any).keys.onmidimessage({ data }), bytes), held = (): Promise<unknown> => page.evaluate('[...live.held.values()].flat()');
+    await page.evaluate(() => {
+        const w = window as any;
+        w.keys = { name: 'Keys', state: 'connected' };
+        navigator.requestMIDIAccess = async () => ({ inputs: new Map([['1', w.keys]]) }) as any;
+    });
+    await page.evaluate('connectMidi()');
+    await page.mouse.click(5, 5);
+    await send(0x90, 72, 127);
+    assert.deepEqual(await held(), [72]);
+    await page.waitForFunction('sound.levels[0] > .05');
+    await send(0xb0, 64, 127);
+    await send(0x90, 72, 0);
+    assert.deepEqual(await held(), [72], 'the pedal holds it');
+    await send(0xb0, 64, 0);
+    assert.deepEqual(await held(), []);
+    await page.evaluate("commands.track(1)");
+    await send(0x90, 38, 90);
+    assert.deepEqual(await held(), [38]);
     await page.close();
 });
