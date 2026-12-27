@@ -69,6 +69,10 @@ export class Engine {
     beat = 0;
     /** Which start of the transport this is, see messages.ts */
     run = 0;
+    /** What the VU meters read: the sum of the finished mix without its sign, side by side, and how many samples went in */
+    loudLeft = 0;
+    loudRight = 0;
+    loudCount = 0;
     /** Called when a step begins, for the lights */
     onStep: (position: number, clock: number, played: number) => void = () => {};
 
@@ -289,6 +293,11 @@ export class Engine {
         }
         if (this.clickAge < .03) this.renderClick(n);
         this.limiter.process(mixLeft, mixRight, n);
+        for (let i = 0; i < n; i++) {
+            this.loudLeft += Math.abs(mixLeft[i]);
+            this.loudRight += Math.abs(mixRight[i]);
+        }
+        this.loudCount += n;
     }
 
     private renderClick(n: number): void {

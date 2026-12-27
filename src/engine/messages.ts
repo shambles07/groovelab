@@ -114,8 +114,9 @@ export interface TapeStatus {
 }
 
 export type FromEngine =
-    /** Sent about 45 times a second. "time" is the audio clock when "beat" was true */
-    | { type: 'status'; time: number; beat: number; levels: number[]; load: number; voices: number; limiter: number; run: number; tape: TapeStatus }
+    /** Sent about 45 times a second. "time" is the audio clock when "beat" was true. "levels" are the
+        peaks of each track, left then right. "loudness" is the average of the finished mix, left and right */
+    | { type: 'status'; time: number; beat: number; levels: number[]; loudness: number[]; load: number; voices: number; limiter: number; run: number; tape: TapeStatus }
     /** A step began. "played" has one bit for each track that sounded */
     | { type: 'step'; position: number; played: number; run: number }
     /** A pass was recorded: one take number for each track, or 0 */

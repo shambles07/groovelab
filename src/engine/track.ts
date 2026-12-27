@@ -21,8 +21,9 @@ const envelopeSettings = (): EnvelopeSettings => ({ attack: 0, decay: 0, sustain
 
 export class Track {
     steps: Step[] = [];
-    /** Loudest sample since the interface last asked */
-    peak = 0;
+    /** Loudest sample on each side since the interface last asked */
+    peakLeft = 0;
+    peakRight = 0;
     readonly left = new Float32Array(CHUNK);
     readonly right = new Float32Array(CHUNK);
     /** How much of this track goes to each effect */
@@ -179,7 +180,8 @@ export class Track {
         for (let i = 0; i < n; i++) {
             left[i] *= this.gainLeft += slopeLeft;
             right[i] *= this.gainRight += slopeRight;
-            this.peak = Math.max(this.peak, Math.abs(left[i]), Math.abs(right[i]));
+            this.peakLeft = Math.max(this.peakLeft, Math.abs(left[i]));
+            this.peakRight = Math.max(this.peakRight, Math.abs(right[i]));
         }
         this.gainLeft = toLeft;
         this.gainRight = toRight;

@@ -151,7 +151,12 @@ type Status = Extract<FromEngine, { type: 'status' }>;
 class Sound {
     /** Why there is no sound, in plain words, or empty */
     problem = '';
+    /** The peak of each track, and its two sides */
     levels: number[] = new Array(TRACKS).fill(0);
+    sides: number[] = new Array(TRACKS * 2).fill(0);
+    /** What the VU meters read, left and right, and how far the limiter turns the mix down (1 is not at all) */
+    loudness: number[] = [0, 0];
+    limiter = 1;
 
     private context: AudioContext | null = null;
     private port: MessagePort | null = null;
@@ -232,7 +237,10 @@ class Sound {
             addTakes(message.from, message.to, message.takes);
             return;
         }
-        this.levels = message.levels;
+        this.sides = message.levels;
+        this.levels = this.levels.map((_, i) => Math.max(message.levels[i * 2], message.levels[i * 2 + 1]));
+        this.loudness = message.loudness;
+        this.limiter = message.limiter;
         this.status = message;
         this.topUp(message);
         if (message.tape.seek !== this.seek) return;

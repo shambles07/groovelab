@@ -379,7 +379,7 @@ function build() {
             <div class="seq"><div class="lanenames"></div><div class="steps"></div><div id="seqtools"></div></div>
             <div class="lanes" id="lanes"><div class="reel" id="reel" data-title="Tape" data-about="Drag to move. x2 means two layers on one track"></div>
                 <button class="plain" data-do="erase" ${tipFor('Erase', 'Clears the selected tracks. Undo brings them back', '')}>${ICONS.erase}</button><button class="plain chooser" data-do="drawer:download" ${tipFor('Download', 'Save the mix or the tracks as WAV files', '')}>${ICONS.download}</button></div>
-            <div class="strips">${range(TRACKS).map(i => `<div class="strip6" data-strip="${i}"><b></b><div class="fader" data-fader="${i}" role="slider" aria-label="Track ${i + 1} level"><i></i><u></u></div><button data-trackalt="${i}:0"><span>Mute</span></button><button data-trackalt="${i}:1"><span>Solo</span></button><span class="sends" data-title="Sends" data-about="To FX 1 and FX 2. Set them with the last two knobs"><i></i><i></i></span></div>`).join('')}</div>
+            <div class="strips">${mixerHtml()}</div>
         </div>
         <div class="row">
             <div class="box tracks" id="tracks">${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', '')}><i class="lamp"></i><span>${i + 1}</span></button>`).join('')}</div>
@@ -563,16 +563,6 @@ function paintClocks() {
     const seconds = headSeconds(), text = { tapetime: clockText(seconds), tapebars: barText(seconds * state.tapeBpm / 60, state.signature), patterntime: clockText(live.elapsed), patternbars: barText(state.pattern.playing ? live.beats : 0, state.signature) };
     for (const [id, value] of Object.entries(text)) { const el = $(`#${id}`); if (el.textContent !== value) el.textContent = value; }
 }
-/* Mixer strips and tape lanes (tape.js) take the steps' place, one set per mode */
-function paintStrips() {
-    if (state.mode !== 'mixer') return;
-    $$('.strip6').forEach((el, i) => {
-        const t = state.tracks[i]; el.classList.toggle('on', state.selected.has(i));
-        $('b', el).textContent = `${i + 1} ${t.source === 'drum' ? 'Drums' : PAGES.synth.variants[t.variant.synth].name}`; $('.fader i', el).style.height = `${t.values.track[0] * 100}%`; $$('.sends i', el).forEach((bar, n) => bar.style.setProperty('--send', t.values.track[2 + n].toFixed(3)));
-        $$('button', el).forEach((b, n) => { b.classList.toggle('on', !!t.alts.track[n]); b.setAttribute('aria-pressed', !!t.alts.track[n]); });
-    });
-}
-
 /* The browser: every choice for this page, drawn with its own settings */
 function paintBrowser() {
     if (drawer.id !== 'browse') return;
@@ -596,7 +586,7 @@ const sharedArt = new Set(['tape', 'mixer']);          /* drawn wider than the o
 function paintArt() {
     const v = variant(), extra = { variant: v, levels: live.levels, selected: state.selected, lead: state.lead, tape: state.mode === 'tape' && tapeForArt(), sounding: sounding().length ? sounding() : (live.chord?.notes || []).map(n => n.midi), trackValues: i => state.tracks[i].values.track };
     $('#art').innerHTML = `<g transform="scale(${sharedArt.has(pageId()) ? .95 : 1.08})">${ART[v.kind || variantId()](live.shown, alts(), live.energy, live.phase, extra)}</g>`;
-    if (state.mode === 'mixer') $$('.fader u').forEach((el, i) => { el.style.height = `${live.levels[i] * 92}%`; });
+    paintMeters();
     $$('.enc').forEach((el, i) => {
         const turned = v.params[i]?.clock ? clamp(onLanes(headSeconds())) : live.shown[i];          /* the first knob goes round once for all the bars you see */
         $('.fill', el).setAttribute('d', sweep(46, 135, 135 + 270 * turned));
@@ -681,6 +671,7 @@ function frame(now) {
     paintClocks(); paintNotes();
     live.levels = live.levels.map((l, i) => { const floor = sound.running ? Math.min(1, sound.levels[i] * 1.6) : live.held.size && i === state.lead ? .85 : 0, next = Math.max(floor, l * Math.exp(-dt * 5)); if (next > .01) moving = true; return next > .01 ? next : 0; });
     if (fadeLamps(dt)) moving = true;
+    if (runMeters(dt)) moving = true;
     live.energy = calm.matches ? 0 : Math.max(live.held.size ? .5 : 0, live.energy * Math.exp(-dt * 5));
     if (!calm.matches) live.phase += dt * (.15 + live.energy);
     const target = values().map((_, i) => shownValue(i)), id = `${state.lead} ${variantId()}`, ease = calm.matches || live.shownFor !== id ? 1 : 1 - Math.exp(-dt * 24);
