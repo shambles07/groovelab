@@ -40,6 +40,8 @@ const PAGES = {
             name, kind: 'filter', about: { 'Low-pass': 'Keeps the lows, removes the highs', 'Band-pass': 'Keeps a band in the middle', 'High-pass': 'Keeps the highs, removes the lows' }[name], params: [withAlt(logScale('Cutoff', 30, 18000, 'Hz', .62), 'Cutoff follows the keyboard', 'Fixed', 'Follow'), percent('Resonance', .4), stepped('Slope', 6, 24, 6, 'dB', .67), withAlt(percent('Envelope', .35), 'Push the cutoff up or down', 'Up', 'Down')],
         }])),
     },
+    /* Every track has its own drive, next to its own filter */
+    drive: { name: 'Drive', about: 'Drive type', variants: {} },
     envelope: {
         name: 'Envelope', about: 'Which envelope', toggle: true, variants: {
             'env-amp': { name: 'Amp', kind: 'envelope', params: [curve(logScale('Attack', 1, 4000, 'ms', .2)), curve(logScale('Decay', 1, 4000, 'ms', .6)), percent('Sustain', .5), curve(logScale('Release', 1, 6000, 'ms', .65))] },
@@ -60,7 +62,7 @@ const PAGES = {
             'chord-key': { name: 'In key', kind: 'harmony', about: 'Each key plays the chord that fits the scale', params: [choice('Chord', Object.keys(KEY_CHORDS)), withAlt(choice('Voicing', VOICINGS), 'Add the root an octave below', 'No bass', 'Bass'), withAlt(choice('Strum', STRUMS), 'Order the notes start in', 'Up', 'Down', 'Random'), withAlt(choice('Key', NOTE_NAMES), 'Scale', ...Object.keys(SCALES))] },
         },
     },
-    tape: { name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [{ name: 'Position', lo: 0, hi: TAPE_SPAN, unit: 's', start: 0, clock: true }, withAlt(logScale('Speed', 25, 200, '%', 2 / 3), 'Tape direction', 'Forward', 'Reverse'), percent('Loop start', .12), withAlt(percent('Loop length', .5), 'Loop on or off', 'Loop on', 'Loop off')] } } },
+    tape: { name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [{ name: 'Position', lo: 0, hi: TAPE_SPAN, unit: 's', start: 0, clock: true }, withAlt({ ...logScale('Speed', 12.5, 400, '%', .6), speed: true, note: '100% is the project tempo' }, 'Tape direction', 'Forward', 'Reverse'), percent('Loop start', .12), withAlt(percent('Loop length', .5), 'Loop on or off', 'Loop on', 'Loop off')] } } },
     mixer: { name: 'Mixer', about: 'Track or master', toggle: true, variants: {} },
 };
 /* The two effects are sends: one of each, shared by every track. Three knobs shape
@@ -69,12 +71,28 @@ const EFFECTS = {
     delay: { name: 'Delay', about: 'Repeats that fade away', params: [sync(logScale('Time', 20, 1500, 'ms', .65)), percent('Repeats', .55), percent('Tone', .5)] },
     reverb: { name: 'Reverb', about: 'The sound of a room or hall', params: [percent('Size', .7), logScale('Decay', 400, 6000, 'ms', .55), percent('Tone', .45)] },
     chorus: { name: 'Chorus', about: 'Slightly detuned copies. Wider and softer', params: [logScale('Rate', .05, 10, 'Hz', .5), percent('Depth', .5), percent('Spread', .6)] },
-    drive: { name: 'Drive', about: 'Warm to harsh distortion', params: [percent('Amount', .5), percent('Tone', .5), percent('Bias', .2)] },
 };
 for (const slot of ['fx1', 'fx2']) for (const [id, fx] of Object.entries(EFFECTS)) PAGES[slot].variants[`${slot}-${id}`] = { ...fx, params: [...fx.params, { ...percent('Send', 0), send: true }], kind: id };
 
+/* Six drives. "shape" is what comes out for a signal x, from -1 to 1, turned up by gain */
+const DRIVES = {
+    saturator: { name: 'Saturator', about: 'Rounds the peaks gently. Warm and full', shape: (x, gain) => Math.tanh(x * gain) },
+    tube: { name: 'Tube', about: 'Bends the two halves of the wave differently. Rich and a little uneven', shape: (x, gain) => (Math.tanh(x * gain + .6) - Math.tanh(.6)) / (1 + Math.tanh(.6)) },
+    overdrive: { name: 'Overdrive', about: 'Clean when quiet, gritty when loud', shape: (x, gain) => { const v = Math.abs(x * gain) / 1.5; return Math.sign(x) * (v < 1 / 3 ? 2 * v : v < 2 / 3 ? (3 - (2 - 3 * v) ** 2) / 3 : 1); } },
+    distortion: { name: 'Distortion', about: 'Cuts the peaks off flat. Hard and buzzy', shape: (x, gain) => clamp((x * gain * 1.5 + 1) / 2) * 2 - 1 },
+    fuzz: { name: 'Fuzz', about: 'Almost a square wave. Quiet notes splutter and cut out', shape: (x, gain) => Math.max(-.65, Math.min(1, (x - .05) * gain * 5)) },
+    fold: { name: 'Fold', about: 'Peaks turn round and come back. Metallic and wild', shape: (x, gain) => Math.sin(x * gain * 1.4) },
+};
+const DRIVE_REACH = 32;        /* dB at full drive. 0 dB leaves the sound clean */
+for (const [id, drive] of Object.entries(DRIVES)) PAGES.drive.variants[`drive-${id}`] = { ...drive, kind: 'drive', params: [withAlt({ name: 'Drive', lo: 0, hi: DRIVE_REACH, unit: 'dB', start: 0 }, 'Drive first, or filter first', 'Before filter', 'After filter'), logScale('Tone', 500, 16000, 'Hz', .917), percent('Mix', 1), signed('Level', 'dB', 12)] };
+
+/* Tape speeds that stay in step with the pattern */
+const SPEEDS = [[1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾'], [1, '1'], [3 / 2, '1½'], [2, '2'], [3, '3'], [4, '4']];
+
 const DRUM_BASE = 36;          /* MIDI note of the first pad */
 const DRUMS = ['Kick', 'Snare', 'Clap', 'Closed hat', 'Open hat', 'Low tom', 'High tom', 'Cymbal', 'Deep kick', 'Rim', 'Snap', 'Shaker', 'Ride', 'Conga', 'Cowbell', 'Block'];
+/* How each drum is drawn: corners, and what is on it */
+const DRUM_LOOKS = [[6, 'skin'], [8, 'wires'], [5, 'wires'], [16, 'metal'], [10, 'metal'], [5, 'skin'], [3, 'skin'], [20, 'metal'], [8, 'skin'], [6, 'block'], [3, 'wires'], [4, 'wires'], [12, 'metal'], [4, 'skin'], [5, 'metal'], [4, 'block']];
 DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', .3 + (i * 7 % 10) / 20), percent('Tone', .3 + (i * 3 % 7) / 12), percent('Punch', .5)] }; });
 const TRACKS = 6;
 PAGES.mixer.variants.track = { name: 'Track', kind: 'mixer', perTrack: true, params: [withAlt({ ...percent('Level', .7) }, 'Silence this track', 'Mute', 'Muted'), withAlt(signed('Pan', '%', 100), 'Hear only this track', 'Solo', 'Soloed'), percent('Send to FX 1', 0), percent('Send to FX 2', 0)] };
@@ -89,17 +107,19 @@ const mix = (a, b, t) => a + (b - a) * t;
 const toReal = (p, v) => { const real = p.log ? p.lo * (p.hi / p.lo) ** v : mix(p.lo, p.hi, v); return p.step ? Math.round(real / p.step) * p.step : real; };
 const toUnit = (p, real) => clamp(p.log ? Math.log(Math.max(real, 1e-6) / p.lo) / Math.log(p.hi / p.lo) : (real - p.lo) / (p.hi - p.lo));
 function printReal(p, real) {
+    if (p.speed) return `${+real.toFixed(1)}%`;
     if (p.options) return p.options[Math.round(real)];
     if (p.clock) return clockText(real);
     if (p.unit === 'ms' && real >= 1000) return `${(real / 1000).toFixed(2)} s`;
     if (p.unit === 'Hz' && real >= 1000) return `${(real / 1000).toFixed(1)} kHz`;
+    if (p.unit === 'dB' && !p.signed) return `${+real.toFixed(1)} dB`;
     const digits = p.unit === '%' || p.signed || p.step >= 1 || real >= 10 ? 0 : p.step ? 1 : 2;
     const text = real.toFixed(digits), plus = p.signed && +text > 0 ? '+' : '';
     return plus + text + (p.unit === '%' || p.unit === ':1' ? '' : ' ') + p.unit;
 }
 const print = (p, v) => printReal(p, toReal(p, v));
 /* Typing is always digits only, in the unit shown beside the box */
-function editText(p, v) { const real = toReal(p, v); return String(+real.toFixed(p.unit === '%' || p.signed || p.step >= 1 || real >= 100 ? 0 : 2)); }
+function editText(p, v) { const real = toReal(p, v); return String(+real.toFixed(p.speed ? 1 : p.unit === '%' || p.signed || p.step >= 1 || real >= 100 ? 0 : 2)); }
 const digitsOnly = (p, text) => { const minus = p.signed && text.trim().startsWith('-') ? '-' : ''; return minus + text.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); };
 function parse(p, text) { const clean = digitsOnly(p, text); return /\d/.test(clean) ? toUnit(p, +clean) : null; }
 

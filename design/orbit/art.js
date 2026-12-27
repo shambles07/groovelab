@@ -66,11 +66,18 @@ const ART = {
     noise([density, colour, resonance, width], alt, e, t) {
         return range(20 + Math.round(density * 130)).map(i => { const r = 112 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1) ** (.3 + colour * .5), size = 2.5 + resonance * 5 * ((i * 7) % 5) / 4 + e * 2; return circle(...polar(r, i * .381 + t * .02), size, C(i % 3)); }).join('') + ears(width, e);
     },
-    drum([pitch, decay, tone, punch], alt, e, t, { variant }) {
-        const sides = 3 + variant.index % 6, body = 46 + (1 - pitch) * 44;
-        const skin = r => loop(sides * 20, k => { const a = ((k * sides) % 1 - .5) * TAU / sides; return r * mix(Math.cos(Math.PI / sides) / Math.cos(a), 1, 1 - tone); });
-        return range(1 + Math.round(decay * 6)).map(i => stroke(skin(body + 9 + i * 8 + e * 10), C(1), 2, `opacity="${r1(1 - i * .13)}"`)).join('')
-            + `<path d="${skin(body)}" fill="${C(0)}"/><path d="${skin(body * .62)}" fill="${C(2)}"/>${circle(0, 0, 4 + punch * 20 + e * 14, C(3))}`;
+    /* The outline and the marking say which drum it is. The knobs change its size, corners, rings and centre */
+    drum([pitch, decay, tone, punch], alt, e, t, { variant, thumb }) {
+        const [sides, marking] = DRUM_LOOKS[variant.index], body = 54 + (1 - pitch) * 48, metal = marking === 'metal';
+        const skin = r => loop(sides * 20, k => { const a = ((k * sides) % 1 - .5) * TAU / sides, flat = Math.cos(Math.PI / sides) / Math.cos(a); return r * (metal ? 1 - (.1 + tone * .16) * Math.abs(a) * sides / Math.PI : mix(flat, 1, (1 - tone) * .6)); });
+        const inside = {
+            skin: () => `<path d="${skin(body * .66)}" fill="${C(2)}"/>`,
+            wires: () => range(5).map(i => { const y = (i - 2) * body * .26, half = Math.sqrt(1 - (y / body) ** 2) * body * .72; return stroke(`M${r1(-half)} ${r1(y)}H${r1(half)}`, C(2), 6); }).join(''),
+            metal: () => [.78, .58, .38].map(r => circle(0, 0, body * r, 'none', `stroke="${C(2)}" stroke-width="4"`)).join(''),
+            block: () => `<g transform="rotate(${180 / sides})"><path d="${skin(body * .6)}" fill="${C(2)}"/></g>`,
+        }[marking]();
+        const rings = range(1 + Math.round(decay * 6)).map(i => stroke(skin(body + 9 + i * 8 + e * 10), C(1), thumb ? 4 : 2, `opacity="${r1(1 - i * .13)}"`)).slice(0, thumb ? 3 : 7).join('');
+        return `<g transform="scale(${thumb ? 1.3 : 1})">${rings}<path d="${skin(body)}" fill="${C(0)}"/>${inside}${circle(0, 0, 6 + punch * 20 + e * 14, C(3))}</g>`;
     },
     filter([cutoff, peak, slope, env], alt, e, t, { variant }) {
         const [x, y, w, h] = BOX, poles = 1 + Math.round(slope * 3), steep = 5 + poles * 5;
@@ -102,10 +109,16 @@ const ART = {
         const [x, y, w, h] = BOX;
         return range(4).map(i => stroke(line(90, k => [x + k * w, y + h / 2 + (i - 1.5) * spread * 44 + (6 + depth * 30 + e * 6) * Math.sin(k * TAU * (1 + rate * 5) + i * .9 + t)]), C(i), 3 + (i === 3 ? wet * 5 : 0))).join('');
     },
-    drive([amount, tone, bias, wet], alt, e) {
-        const [x, y, w, h] = BOX, mid = y + h / 2, shape = k => Math.tanh((k * 2 - 1 + bias * .5) * (1 + amount * 9));
-        return stroke(`M${x} ${mid}H${x + w}M0 ${y}V${y + h}`, 'var(--line)', 1) + rect(x, y - 2, w * wet, 4, C(3)) + stroke(line(120, k => [x + k * w, mid - shape(k) * h * .42]), C(0), 5 + e * 3)
-            + circle(-bias * w * .25, mid, 6, C(2)) + stroke(line(60, k => [x + k * w, mid - shape(k) * h * (.1 + tone * .24)]), C(1), 3);
+    /* One wave through the drive: the clean one behind, what comes out in front, the level as two rails */
+    drive([amount, tone, blend, level], alt, e, t, { variant, thumb }) {
+        /* A thumbnail shows one large wave at a fixed drive, so the types are easy to compare */
+        if (thumb) [amount, tone, blend, level] = [.27, 1, 1, .5];
+        const [x, y, w, h] = BOX, mid = y + h / 2, gain = 10 ** (amount * DRIVE_REACH / 20), tall = h * (thumb ? .56 : .26 + level * .22), clean = k => Math.sin(k * TAU * (thumb ? 1 : 2)) * .8;
+        let soft = 0;
+        const driven = range(161).map(i => { const now = clean(i / 160), out = gain > 1 ? variant.shape(now, gain) : now; soft += (mix(now, out, blend) - soft) * (.12 + tone * .88); return soft; });
+        const before = stroke(line(80, k => [x + k * w, mid - clean(k) * tall]), C(2), thumb ? 5 : 2 + (1 - blend) * 4), after = stroke(line(160, k => [x + k * w, mid - driven[Math.round(k * 160)] * tall]), C(0), thumb ? 12 : 6 + e * 3);
+        if (thumb) return before + after;
+        return stroke(`M${x} ${mid - tall - 9}H${x + w}M${x} ${mid + tall + 9}H${x + w}`, C(3), 3) + before + after + circle(x + w * tone, mid + tall + 9, 7, C(1));
     },
     /* Twelve notes in a ring. The ones sounding are joined into a shape */
     harmony(values, alt, e, t, { sounding }) {
@@ -150,6 +163,7 @@ const ICONS = {
     mixer: icon('<path d="M5 3v18M12 3v18M19 3v18"/><path d="M3 8h4M10 15h4M17 10h4" stroke-width="3.500" stroke-linecap="butt"/>'),
     day: icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'), night: icon('<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>'),
     choose: icon('<path d="M11 6h10M11 12h10M11 18h10"/><circle cx="5" cy="6" r="2" fill="currentColor"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="18" r="2" fill="currentColor"/>'),
+    drive: icon('<path d="M2 12h2l2.500-6h4l3 12h4l2.500-6h2"/>'), shift: icon('<path d="M12 3.500l8.500 8.500H16v8H8v-8H3.500z"/>'),
     settings: icon('<path d="M3 5h18M3 12h18M3 19h18"/><path d="M8 3v4M15 10v4M10 17v4" stroke-width="3.500" stroke-linecap="butt"/>'),
     filter: icon('<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>'), envelope: icon('<path d="M2 20L8 4l4 8h5l5 8"/>'), motion: icon('<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>'),
     piano: icon('<path d="M3 5h18v14H3zM9 5v14M15 5v14"/><path d="M7.500 5h3v7h-3zM13.500 5h3v7h-3z" fill="currentColor"/>'),
