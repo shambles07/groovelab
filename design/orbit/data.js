@@ -10,6 +10,9 @@ const signed = (name, unit, reach, start = .5) => ({ name, lo: -reach, hi: reach
 /* with() adds the small button under the knob: a list of states it cycles through */
 const withAlt = (param, about, ...states) => ({ ...param, alt: { about, states } });
 
+/* A knob that picks from a list of words */
+const choice = (name, options, start = 0) => ({ name, options, lo: 0, hi: options.length - 1, step: 1, unit: '', start });
+
 const CURVES = ['Linear', 'Exp', 'Log'];
 const curve = param => withAlt(param, 'Curve of this stage', ...CURVES);
 const sync = param => withAlt(param, 'Run free or follow the tempo', 'Free', 'Sync');
@@ -20,21 +23,21 @@ const TAPE_SPAN = 60;          /* seconds of tape shown at once in this mock-up 
 const PAGES = {
     synth: {
         name: 'Sound', about: 'Engine', variants: {
-            analog: { name: 'Analog', params: [percent('Shape', .3), percent('Detune', .35), percent('Sub', .4), percent('Width', .55)] },
-            fm: { name: 'Two-op', params: [stepped('Ratio', .5, 8, .5, ':1', .4), percent('Depth', .5), percent('Feedback', .3), percent('Width', .5)] },
-            string: { name: 'String', params: [percent('Pluck', .28), percent('Bright', .5), logScale('Decay', 100, 8000, 'ms', .6), percent('Width', .5)] },
-            shaper: { name: 'Shaper', params: [percent('Fold', .55), percent('Shape', .3), percent('Bias', .2), percent('Width', .5)] },
-            wavetable: { name: 'Wavetable', params: [percent('Position', .4), percent('Warp', .3), percent('Detune', .25), percent('Width', .6)] },
-            chord: { name: 'Chord', params: [stepped('Notes', 2, 6, 1, 'notes', .5), percent('Spread', .5), percent('Shape', .3), percent('Width', .6)] },
-            modal: { name: 'Modal', params: [percent('Material', .4), percent('Bright', .5), logScale('Decay', 100, 8000, 'ms', .55), percent('Width', .5)] },
-            speech: { name: 'Speech', params: [percent('Vowel', .5), percent('Throat', .5), percent('Breath', .25), percent('Width', .4)] },
-            noise: { name: 'Noise', params: [percent('Density', .5), percent('Colour', .5), percent('Resonance', .3), percent('Width', .7)] },
+            analog: { name: 'Analog', about: 'Classic waves with a detuned twin and a sub. Good for basses and leads', params: [percent('Shape', .3), percent('Detune', .35), percent('Sub', .4), percent('Width', .55)] },
+            fm: { name: 'Two-op', about: 'One sine wave bends another. Bells, electric pianos and hard basses', params: [stepped('Ratio', .5, 8, .5, ':1', .4), percent('Depth', .5), percent('Feedback', .3), percent('Width', .5)] },
+            string: { name: 'String', about: 'A plucked or struck string that rings, then fades', params: [percent('Pluck', .28), percent('Bright', .5), logScale('Decay', 100, 8000, 'ms', .6), percent('Width', .5)] },
+            shaper: { name: 'Shaper', about: 'Folds a simple wave over itself until it growls', params: [percent('Fold', .55), percent('Shape', .3), percent('Bias', .2), percent('Width', .5)] },
+            wavetable: { name: 'Wavetable', about: 'Glides through a row of single-cycle waves. Moving pads and digital leads', params: [percent('Position', .4), percent('Warp', .3), percent('Detune', .25), percent('Width', .6)] },
+            chord: { name: 'Chord', about: 'Several voices stacked from one note, spread across the stereo field', params: [stepped('Notes', 2, 6, 1, 'notes', .5), percent('Spread', .5), percent('Shape', .3), percent('Width', .6)] },
+            modal: { name: 'Modal', about: 'Struck wood, glass and metal, made from ringing resonances', params: [percent('Material', .4), percent('Bright', .5), logScale('Decay', 100, 8000, 'ms', .55), percent('Width', .5)] },
+            speech: { name: 'Speech', about: 'Vowel-like tones shaped by a mouth and throat', params: [percent('Vowel', .5), percent('Throat', .5), percent('Breath', .25), percent('Width', .4)] },
+            noise: { name: 'Noise', about: 'Dust, hiss and wind, from sparse clicks to a solid wall', params: [percent('Density', .5), percent('Colour', .5), percent('Resonance', .3), percent('Width', .7)] },
         },
     },
     drum: { name: 'Kit', about: 'Drum', variants: {} },
     filter: {
         name: 'Filter', about: 'Filter type', variants: Object.fromEntries(['Low-pass', 'Band-pass', 'High-pass'].map(name => [`filter-${name}`, {
-            name, kind: 'filter', params: [withAlt(logScale('Cutoff', 30, 18000, 'Hz', .62), 'Cutoff follows the keyboard', 'Fixed', 'Follow'), percent('Resonance', .4), stepped('Slope', 6, 24, 6, 'dB', .67), withAlt(percent('Envelope', .35), 'Push the cutoff up or down', 'Up', 'Down')],
+            name, kind: 'filter', about: { 'Low-pass': 'Keeps the lows, removes the highs', 'Band-pass': 'Keeps a band in the middle', 'High-pass': 'Keeps the highs, removes the lows' }[name], params: [withAlt(logScale('Cutoff', 30, 18000, 'Hz', .62), 'Cutoff follows the keyboard', 'Fixed', 'Follow'), percent('Resonance', .4), stepped('Slope', 6, 24, 6, 'dB', .67), withAlt(percent('Envelope', .35), 'Push the cutoff up or down', 'Up', 'Down')],
         }])),
     },
     envelope: {
@@ -50,19 +53,27 @@ const PAGES = {
             name: `LFO ${n}`, kind: 'motion', params: [sync(logScale('Rate', .05, 1100, 'Hz', n === 1 ? .4 : .25)), percent('Shape', n === 1 ? .1 : .8), percent('Fade in', .3), withAlt(percent('Amount', .6), 'Flip the direction', 'Up', 'Down')],
         }])),
     },
-    tape: { name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [{ name: 'Position', lo: 0, hi: TAPE_SPAN, unit: 's', start: 0 }, withAlt(logScale('Speed', 25, 200, '%', 2 / 3), 'Tape direction', 'Forward', 'Reverse'), percent('Loop start', .12), withAlt(percent('Loop length', .5), 'Loop on or off', 'Loop on', 'Loop off')] } } },
+    chord: {
+        name: 'Chord mode', about: 'Chord mode', toggle: true, variants: {
+            'chord-off': { name: 'Off', kind: 'harmony', about: 'One key plays one note', params: [null, null, null, null] },
+            'chord-shape': { name: 'Same shape', kind: 'harmony', about: 'Every key plays the same type of chord', params: [choice('Chord', Object.keys(FIXED_CHORDS)), withAlt(choice('Voicing', VOICINGS), 'Add the root an octave below', 'No bass', 'Bass'), withAlt(choice('Strum', STRUMS), 'Order the notes start in', 'Up', 'Down', 'Random'), null] },
+            'chord-key': { name: 'In key', kind: 'harmony', about: 'Each key plays the chord that fits the scale', params: [choice('Chord', Object.keys(KEY_CHORDS)), withAlt(choice('Voicing', VOICINGS), 'Add the root an octave below', 'No bass', 'Bass'), withAlt(choice('Strum', STRUMS), 'Order the notes start in', 'Up', 'Down', 'Random'), withAlt(choice('Key', NOTE_NAMES), 'Scale', ...Object.keys(SCALES))] },
+        },
+    },
+    tape: { name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [{ name: 'Position', lo: 0, hi: TAPE_SPAN, unit: 's', start: 0, clock: true }, withAlt(logScale('Speed', 25, 200, '%', 2 / 3), 'Tape direction', 'Forward', 'Reverse'), percent('Loop start', .12), withAlt(percent('Loop length', .5), 'Loop on or off', 'Loop on', 'Loop off')] } } },
     mixer: { name: 'Mixer', about: 'Track or master', toggle: true, variants: {} },
 };
 const EFFECTS = {
-    delay: { name: 'Delay', params: [sync(logScale('Time', 20, 1500, 'ms', .65)), percent('Repeats', .55), percent('Tone', .5), percent('Mix', .4)] },
-    reverb: { name: 'Reverb', params: [percent('Size', .7), logScale('Decay', 400, 6000, 'ms', .55), percent('Tone', .45), percent('Mix', .35)] },
-    chorus: { name: 'Chorus', params: [logScale('Rate', .05, 10, 'Hz', .5), percent('Depth', .5), percent('Spread', .6), percent('Mix', .5)] },
-    drive: { name: 'Drive', params: [percent('Amount', .5), percent('Tone', .5), percent('Bias', .2), percent('Mix', .8)] },
+    delay: { name: 'Delay', about: 'Repeats that fade away', params: [sync(logScale('Time', 20, 1500, 'ms', .65)), percent('Repeats', .55), percent('Tone', .5), percent('Mix', .4)] },
+    reverb: { name: 'Reverb', about: 'The sound of a room or hall', params: [percent('Size', .7), logScale('Decay', 400, 6000, 'ms', .55), percent('Tone', .45), percent('Mix', .35)] },
+    chorus: { name: 'Chorus', about: 'Slightly detuned copies. Wider and softer', params: [logScale('Rate', .05, 10, 'Hz', .5), percent('Depth', .5), percent('Spread', .6), percent('Mix', .5)] },
+    drive: { name: 'Drive', about: 'Warm to harsh distortion', params: [percent('Amount', .5), percent('Tone', .5), percent('Bias', .2), percent('Mix', .8)] },
 };
 for (const slot of ['fx1', 'fx2']) for (const [id, fx] of Object.entries(EFFECTS)) PAGES[slot].variants[`${slot}-${id}`] = { ...fx, kind: id };
 
+const DRUM_BASE = 36;          /* MIDI note of the first pad */
 const DRUMS = ['Kick', 'Snare', 'Clap', 'Closed hat', 'Open hat', 'Low tom', 'High tom', 'Cymbal', 'Deep kick', 'Rim', 'Snap', 'Shaker', 'Ride', 'Conga', 'Cowbell', 'Block'];
-DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, params: [signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', .3 + (i * 7 % 10) / 20), percent('Tone', .3 + (i * 3 % 7) / 12), percent('Punch', .5)] }; });
+DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', .3 + (i * 7 % 10) / 20), percent('Tone', .3 + (i * 3 % 7) / 12), percent('Punch', .5)] }; });
 const TRACKS = 6;
 PAGES.mixer.variants.track = { name: 'Track', kind: 'mixer', perTrack: true, params: [withAlt({ ...percent('Level', .7) }, 'Silence this track', 'Mute', 'Muted'), withAlt(signed('Pan', '%', 100), 'Hear only this track', 'Solo', 'Soloed'), null, null] };
 PAGES.mixer.variants.master = { name: 'Master', kind: 'master', params: [signed('Tone', 'dB', 12), percent('Drive', .2), percent('Squeeze', .35), signed('Ceiling', 'dB', 12, .48)] };
@@ -76,6 +87,8 @@ const mix = (a, b, t) => a + (b - a) * t;
 const toReal = (p, v) => { const real = p.log ? p.lo * (p.hi / p.lo) ** v : mix(p.lo, p.hi, v); return p.step ? Math.round(real / p.step) * p.step : real; };
 const toUnit = (p, real) => clamp(p.log ? Math.log(Math.max(real, 1e-6) / p.lo) / Math.log(p.hi / p.lo) : (real - p.lo) / (p.hi - p.lo));
 function printReal(p, real) {
+    if (p.options) return p.options[Math.round(real)];
+    if (p.clock) return clockText(real);
     if (p.unit === 'ms' && real >= 1000) return `${(real / 1000).toFixed(2)} s`;
     if (p.unit === 'Hz' && real >= 1000) return `${(real / 1000).toFixed(1)} kHz`;
     const digits = p.unit === '%' || p.signed || p.step >= 1 || real >= 10 ? 0 : p.step ? 1 : 2;
@@ -83,10 +96,10 @@ function printReal(p, real) {
     return plus + text + (p.unit === '%' || p.unit === ':1' ? '' : ' ') + p.unit;
 }
 const print = (p, v) => printReal(p, toReal(p, v));
-function parse(p, text) {
-    const match = text.trim().toLowerCase().replace(',', '.').match(/^([+-]?\d*\.?\d+)\s*(k|s$)?/);
-    return match ? toUnit(p, +match[1] * (match[2] ? 1000 : 1)) : null;
-}
+/* Typing is always digits only, in the unit shown beside the box */
+function editText(p, v) { const real = toReal(p, v); return String(+real.toFixed(p.unit === '%' || p.signed || p.step >= 1 || real >= 100 ? 0 : 2)); }
+const digitsOnly = (p, text) => { const minus = p.signed && text.trim().startsWith('-') ? '-' : ''; return minus + text.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); };
+function parse(p, text) { const clean = digitsOnly(p, text); return /\d/.test(clean) ? toUnit(p, +clean) : null; }
 
 /* ---------- Visual styles on offer ---------- */
 const STYLES = {

@@ -107,6 +107,11 @@ const ART = {
         return stroke(`M${x} ${mid}H${x + w}M0 ${y}V${y + h}`, 'var(--line)', 1) + rect(x, y - 2, w * wet, 4, C(3)) + stroke(line(120, k => [x + k * w, mid - shape(k) * h * .42]), C(0), 5 + e * 3)
             + circle(-bias * w * .25, mid, 6, C(2)) + stroke(line(60, k => [x + k * w, mid - shape(k) * h * (.1 + tone * .24)]), C(1), 3);
     },
+    /* Twelve notes in a ring. The ones sounding are joined into a shape */
+    harmony(values, alt, e, t, { sounding }) {
+        const on = [...new Set(sounding.map(n => n % 12))].sort((a, b) => a - b), at = n => polar(104, n / 12);
+        return range(12).map(n => circle(...at(n), on.includes(n) ? 17 + e * 4 : 8, on.includes(n) ? C(0) : '#4b4f55')).join('') + (on.length > 1 ? `<path d="M${on.map(n => at(n).map(r1).join(' ')).join('L')}Z" fill="${C(1)}" fill-opacity=".35" stroke="${C(1)}" stroke-width="6" stroke-linejoin="round"/>` : '');
+    },
     motion([rate, shape, fade, amount], alt, e, t) {
         const [x, y, w, h] = BOX, cycles = 1 + Math.round(rate * 11), mid = y + h / 2, size = k => clamp(fade ? k / (fade * .8) : 1) * amount * h * .48;
         const at = k => [x + k * w, mid - (alt[3] ? -1 : 1) * size(k) * wave(k * cycles, shape)], edge = s => line(20, k => [x + (s < 0 ? 1 - k : k) * w, mid - s * size(s < 0 ? 1 - k : k)]);
@@ -145,6 +150,10 @@ const ICONS = {
     mixer: icon('<path d="M5 3v18M12 3v18M19 3v18"/><path d="M3 8h4M10 15h4M17 10h4" stroke-width="3.500" stroke-linecap="butt"/>'),
     settings: icon('<path d="M3 5h18M3 12h18M3 19h18"/><path d="M8 3v4M15 10v4M10 17v4" stroke-width="3.500" stroke-linecap="butt"/>'),
     filter: icon('<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>'), envelope: icon('<path d="M2 20L8 4l4 8h5l5 8"/>'), motion: icon('<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>'),
+    piano: icon('<path d="M3 5h18v14H3zM9 5v14M15 5v14"/><path d="M7.500 5h3v7h-3zM13.500 5h3v7h-3z" fill="currentColor"/>'),
+    simple: icon('<path d="M4 5h4v14H4zM16 5h4v14h-4z"/><path d="M10 5h4v14h-4z" fill="currentColor"/>'), detail: icon('<path d="M5 4h14v16H5zM8 8h8M8 12h5M8 16h8"/>'),
+    shrink: icon('<path d="M3 17h18v3H3zM12 4v8M8.500 9l3.500 3.500L15.500 9"/>'), grow: icon('<path d="M3 17h18v3H3zM12 13V5M8.500 8.500L12 5l3.500 3.500"/>'),
+    jump: icon('<path d="M4 17h8V7h8"/>'), glide: icon('<path d="M4 17c8 0 8-10 16-10"/>'),
     undo: icon('<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8"/>'), close: icon('<path d="M6 6l12 12M18 6L6 18"/>'), down: icon('<path d="M6 9l6 6 6-6"/>'),
     steps: icon('<path d="M3 14h3v5H3zM8.500 8h3v11h-3zM14 11h3v8h-3zM19.500 5h2v14h-2z"/>'),
     link: icon('<path d="M9.500 14.500l5-5M8 11l-2.500 2.500a3.500 3.500 0 0 0 5 5L13 16M16 13l2.500-2.500a3.500 3.500 0 0 0-5-5L11 8"/>'),
