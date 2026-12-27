@@ -37,7 +37,7 @@ const state = {
     /* Used by all tracks: the tape, the master and the two send effects */
     shared: { variant: { fx1: 'fx1-delay', fx2: 'fx2-reverb' }, values: {}, alts: {} },
     /* How it looks, remembered between visits */
-    browse: { view: 'list' }, tapeStep: 'percent', buttons: 'icons', stepView: 'detail', details: Object.fromEntries(Object.keys(STEP_DETAILS).map(id => [id, true])), zoom: 1, mini: false,
+    browse: { view: 'list' }, tapeStep: 'percent', buttons: 'icons', stepHeight: 'velocity', details: Object.fromEntries(Object.keys(STEP_DETAILS).map(id => [id, true])), zoom: 1, mini: false,
 };
 for (const [id, v] of allVariants) if (/^(tape|master|fx[12]-.*)$/.test(id)) { state.shared.values[id] = v.params.map(p => p.start); state.shared.alts[id] = [0, 0, 0, 0]; }
 state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.74, .5, 0, .1], [.5, .25, .15, .5], [.6, .72, .3, .6], [.42, .6, .5, .25], [.7, .5, 0, .4]][i];      /* level, pan, two sends */ });
@@ -52,7 +52,7 @@ state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.
     state.tracks[1].steps.forEach((step, i) => step.notes.forEach(n => { n.velocity = i % 4 ? .45 + i % 3 * .15 : 1; n.length = .5; })); state.tracks[1].steps[7].ratchet = 2; state.tracks[1].steps[15].chance = 50;
     state.tracks[2].steps.forEach((step, i) => { if (step.notes.length) step.notes = newStep(...[[57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65], [60, 64, 67, 74]][i >> 2]).notes; });
 }
-const PREFS = ['tapeStep', 'light', 'palette', 'details', 'colours', 'browse', 'buttons', 'stepView', 'zoom', 'mini'];
+const PREFS = ['tapeStep', 'light', 'palette', 'details', 'colours', 'browse', 'buttons', 'stepHeight', 'zoom', 'mini'];
 try { const saved = JSON.parse(localStorage.getItem('humdrum-look')) || {}; PREFS.forEach(key => { if (key in saved) state[key] = saved[key]; }); } catch { /* private window: start from the defaults */ }
 
 const TEMPO = { name: 'Tempo', lo: 20, hi: 300, unit: 'BPM', start: (120 - 20) / 280 };
@@ -211,7 +211,7 @@ const commands = {
     fader(i, value) { state.tracks[i].values.track[0] = clamp(value); },
     trackAlt(i, which) { remember(); state.tracks[i].alts.track[which] ^= 1; },
     view(kind) { state.browse.view = kind; },
-    buttons(kind) { state.buttons = kind; }, stepView(kind) { state.stepView = kind; }, mini() { state.mini = !state.mini; },
+    buttons(kind) { state.buttons = kind; }, stepHeight(kind) { state.stepHeight = kind; }, mini() { state.mini = !state.mini; },
     zoom(by) { state.zoom = clamp(Math.round((state.zoom + by) * 10) / 10, .5, 1); toast(state.zoom === 1 ? 'Zoom 100%, fills the window' : `Zoom ${Math.round(state.zoom * 100)}%`); },
     tempo(bpm) { state.bpm = clamp(Math.round(bpm), 20, 300); },
     tap() {
@@ -364,7 +364,7 @@ function build() {
         <section class="box knobs" aria-label="Controls">${range(4).map(knob).join('')}</section>
         <div class="strip">
             <div class="lcd clocks" id="clocks">${[['tape', 'tape', 'Tape'], ['steps', 'pattern', 'Pattern']].map(([mark, id, name]) => `<div data-title="${name} time" data-about="Hours:minutes:seconds, then bar.beat.sixteenth">${ICONS[mark]}<b id="${id}time"></b><b id="${id}bars"></b></div>`).join('')}</div>
-            <div class="box engine"><button class="arrow" data-by="-1">${ICONS.left}</button><div class="where" id="where"></div><button class="picture" id="picture" data-do="drawer:browse"><svg viewBox="-168 -168 336 336"><g id="art"></g></svg></button><div id="slot"></div><button class="arrow" data-by="1">${ICONS.right}</button></div>
+            <div class="box engine"><button class="arrow" data-by="-1">${ICONS.left}</button><div class="selector"><button class="where" id="where" data-do="drawer:browse" tabindex="-1"></button><button class="picture" id="picture" data-do="drawer:browse"><svg viewBox="-168 -168 336 336"><g id="art"></g></svg></button><div id="slot"></div></div><button class="arrow" data-by="1">${ICONS.right}</button></div>
             <button class="lcd notes" id="notes" data-do="page:chord" ${tipFor('Chord', 'Names what you play. Click for chord mode', 'Backslash')}></button>
         </div>
         <div class="box bay" id="bay">
@@ -396,7 +396,8 @@ function build() {
             <div class="line"><span>Debug information</span>${toggle('debug', [['false', 'Off'], ['true', 'On']])}</div>
             <div class="line"><span>Microphone, MIDI, projects</span><span class="dim">Not built yet</span></div></section>
         <section class="drawer details" data-drawer="details" aria-label="What steps show"><h2>What steps show</h2>
-            <div class="choices" id="choices">${Object.entries(STEP_DETAILS).map(([id, name]) => `<button role="switch" data-detail="${id}">${led()}<span>${name}</span></button>`).join('')}</div></section>
+            <div class="choices" id="choices">${Object.entries(STEP_DETAILS).map(([id, name]) => `<button role="switch" data-detail="${id}">${led()}<span>${name}</span></button>`).join('')}</div>
+            <div class="line"><span>Height shows</span>${toggle('stepHeight', Object.entries(STEP_HEIGHTS))}</div></section>
         <section class="drawer speed" data-drawer="tempo" aria-label="Tempo"><h2>Tempo</h2>
             <div class="line"><span>Speed</span><button class="val" data-entry="tempo"></button><button class="alt" data-do="tap"><span>Tap</span></button></div>
             <div class="line"><span>Swing</span><button class="val" data-entry="swing"></button></div>
@@ -435,7 +436,7 @@ function paintShift() {
 }
 function refresh() {
     const page = PAGES[pageId()], now = variant(), sound = state.mode === 'synth' || state.mode === 'drum';
-    body.className = [state.hints && 'hints', state.debug && 'debugging', state.input === 'steps' && 'letters-steps', state.buttons === 'icons' && 'icons', state.mini && 'mini-keys', state.stepView === 'detail' && 'detailed', ...['touch', 'narrow', 'compact', 'tall'].filter(c => body.classList.contains(c))].filter(Boolean).join(' ');
+    body.className = [state.hints && 'hints', state.debug && 'debugging', state.input === 'steps' && 'letters-steps', state.buttons === 'icons' && 'icons', state.mini && 'mini-keys', ...['touch', 'narrow', 'compact', 'tall'].filter(c => body.classList.contains(c))].filter(Boolean).join(' ');
     body.dataset.colours = state.colours; paintPalette();
     device.style.setProperty('--hue', C(HUES[state.mode]));
 
@@ -454,15 +455,15 @@ function refresh() {
     $('#notes').classList.toggle('active', sound && state.page === 'chord'); $('#notes').disabled = track().source === 'drum';
     $('#zoomtext').textContent = `${Math.round(state.zoom * 100)}%`; $('#minibutton').innerHTML = state.mini ? ICONS.grow : ICONS.shrink;
 
-    /* Around the picture: what this is on the left, which one on the right, arrows at both ends */
+    /* One screen: what this is, its picture, which one is chosen. All of it opens the list. Arrows at both ends */
     const ids = Object.keys(page.variants), browsable = !page.toggle && ids.length > 2;
     $('#slot').innerHTML = state.mode === 'tape' ? `<div class="toggle stack" role="radiogroup" aria-label="Speed steps">${[['percent', 'Percent', 'Speed moves 1% at a time'], ['fraction', 'Fractions', 'Speed snaps to fractions that stay in step with the pattern']].map(([id, name, about]) => `<button role="radio" class="${state.tapeStep === id ? 'on' : ''}" aria-checked="${state.tapeStep === id}" data-tapestep="${id}" data-title="${name}" data-about="${about}"><span>${name}</span></button>`).join('')}</div>`
         : ids.length === 1 ? `<span class="what plain"><span>${now.name}</span></span>`
         : page.toggle ? `<div class="toggle stack" role="radiogroup" aria-label="${page.about}">${ids.map(id => `<button role="radio" aria-checked="${id === variantId()}" class="${id === variantId() ? 'on' : ''}" data-variant="${id}" data-title="${page.variants[id].about ? page.variants[id].name : ''}" data-about="${page.variants[id].about || ''}"><span>${page.variants[id].name}</span></button>`).join('')}</div>`
-        : `<button class="what ${drawer.id === 'browse' ? 'on' : ''}" data-do="drawer:browse" aria-expanded="${drawer.id === 'browse'}" data-title="${now.name}" data-about="${now.about || ''}"><span>${now.name}</span>${ICONS.down}</button>`;
+        : `<button class="what ${drawer.id === 'browse' ? 'on' : ''}" data-do="drawer:browse" aria-expanded="${drawer.id === 'browse'}" data-title="${now.name}" data-about="${now.about || ''}"><span>${now.name}</span><small>${ids.indexOf(variantId()) + 1} of ${ids.length}${ICONS.down}</small></button>`;
     $$('.arrow').forEach((b, i) => { const tape = state.mode === 'tape'; b.disabled = ids.length === 1 && !tape; b.setAttribute('aria-label', tape ? (i ? 'Faster, next fraction' : 'Slower, next fraction') : `${i ? 'Next' : 'Previous'} ${page.about.toLowerCase()}`); });
-    $('#picture').disabled = !browsable; $('#picture').setAttribute('aria-label', browsable ? `Browse, now ${now.name}` : now.name);
-    paintShift(); $$('[data-detail]').forEach(b => b.setAttribute('aria-checked', state.details[b.dataset.detail])); $('#choices').classList.toggle('off', state.stepView === 'simple');
+    $('#picture').disabled = $('#where').disabled = !browsable; $('#picture').setAttribute('aria-label', browsable ? `Browse, now ${now.name}` : now.name);
+    paintShift(); $$('[data-detail]').forEach(b => b.setAttribute('aria-checked', state.details[b.dataset.detail]));
     const everyone = pageId() in state.shared.variant, chosen = state.selected.size > 1 ? `${state.selected.size} tracks` : `Track ${state.lead + 1}`;
     $('#where').innerHTML = everyone ? `<b>${page.name}</b><span>All tracks</span>` : `<b>${page.name}</b><span>${state.selected.size > 1 ? 'Tracks' : 'Track'} ${[...state.selected].sort().map(i => i + 1).join(' ')}</span>`;
     if (drawer.id === 'browse' && !browsable) drawer = { id: '' };
@@ -554,23 +555,22 @@ function buildSteps() {
             <div class="group">${field('velocity', 'Velocity', edit.notes.length ? `${Math.round(edit.notes[0].velocity * 100)}%` : '-')}${field('gate', 'Length', edit.notes.length ? `${Math.round(edit.notes[0].length * 100)}%` : '-')}${field('ratchet', 'Repeats', `${edit.ratchet}x`)}${field('chance', 'Chance', `${edit.chance}%`)}${field('', 'Plays', edit.condition, 'data-menu="condition"')}</div>
             <div class="group"><div class="toggle" role="radiogroup" aria-label="How locks move">${choice('data-glide="0"', 'Jump', 'The locked setting changes at once', !glide, 'jump')}${choice('data-glide="1"', 'Glide', 'Slides there from the step before, or from the sound&#39;s own setting', glide, 'glide')}</div><button class="plain" data-do="clearLocks"><span>Clear</span></button><button class="plain" data-do="editStep:none"><span>Done</span></button></div>`
         : `<div class="group">${field('length', 'Length', steps.length)}</div>
-            <div class="paging"><button class="turn" data-do="nextSheet" ${tipFor('Page', 'Next page of 16 steps', 'BracketRight')}>Page</button>${range(MAX_PAGES).map(i => `<button class="sheet ${i < pages ? 'has' : ''}" data-sheet="${i}" aria-current="${i === state.sheet}" data-title="${i < pages ? `Page ${i + 1} of ${pages}` : `Add page ${i + 1}`}" data-about="${i < pages ? '' : 'Makes the pattern longer by repeating it'}">${led()}<small>${i < pages ? `${i + 1}:${pages}` : '-'}</small></button>`).join('')}</div>
-            <div class="group"><div class="toggle" role="radiogroup" aria-label="Step view">${choice('data-stepview="simple"', 'Simple steps', 'On, off and repeats', state.stepView === 'simple', 'simple')}${choice('data-stepview="detail"', 'Detailed steps', 'Everything you switch on under Choose', state.stepView === 'detail', 'detail')}</div><button class="plain chooser ${drawer.id === 'details' ? 'on' : ''}" data-do="drawer:details" ${tipFor('Choose what steps show', '', '')}>${ICONS.choose}</button></div>`;
+            <div class="paging"><button class="turn" data-do="nextSheet" ${tipFor('Page', 'Next page of 16 steps', 'BracketRight')}><small>Page</small><b>${state.sheet + 1}:${pages}</b></button><div class="lamps ${pages > 4 ? 'two' : ''}">${range(pages).map(i => `<button class="sheet" data-sheet="${i}" aria-current="${i === state.sheet}" aria-label="Page ${i + 1} of ${pages}" data-title="Page ${i + 1} of ${pages}" data-about="Steps ${i * STEPS + 1} to ${Math.min(steps.length, (i + 1) * STEPS)}">${led()}</button>`).join('')}</div></div>
+            <div class="group"><button class="plain chooser ${drawer.id === 'details' ? 'on' : ''}" data-do="drawer:details" ${tipFor('Choose what steps show', '', '')}>${ICONS.choose}</button></div>`;
     const shownNotes = steps.slice(first, first + STEPS).flatMap(step => step.notes.map(n => n.note)), low = Math.min(...shownNotes), span = Math.max(7, Math.max(...shownNotes) - low);
     $$('.steps .step').forEach((el, i) => {
         const step = steps[first + i], on = !!step?.notes.length;
         el.classList.toggle('lit', on); el.classList.toggle('cur', i === state.cursor); el.classList.toggle('edit', state.edit === first + i); el.classList.toggle('past', !step);
         el.setAttribute('aria-pressed', on);
-        const foot = `<span class="foot"><em>${first + i + 1}</em><b class="letter">${keyLabel(PADS[i])}</b></span>`;
-        if (!step) { el.innerHTML = foot; el.setAttribute('aria-label', `Step ${first + i + 1}, past the end`); return; }
-        const locks = allLocks(step), top = step.notes[0], detail = state.stepView === 'detail', shows = id => detail && state.details[id], repeats = step.ratchet > 1 ? `${step.ratchet}x` : '';
-        const row = (wanted, name, text) => wanted ? `<span class="${name}">${on ? text : ''}</span>` : '';
-        const lamps = !detail || shows('locks') ? `<span class="locks">${locks.slice(0, 4).map(l => led(l.glide ? 'glide' : 'jump')).join('')}${locks.length > 4 ? `<small>+${locks.length - 4}</small>` : ''}</span>` : '';
-        const bars = on ? `<span style="--velocity:${shows('velocity') ? top.velocity : 1};--length:${shows('length') ? top.length : 1}">${'<i></i>'.repeat(!detail || shows('repeats') ? step.ratchet : 1)}</span>` : '';
-        const pitch = shows('pitch') && track().source !== 'drum' ? `<span class="pitch">${step.notes.map(n => `<i style="bottom:${6 + (n.note - low) / span * 78}%"></i>`).join('')}</span>` : '';
-        const plays = [shows('repeats') && repeats, shows('condition') && step.condition !== 'Always' && step.condition, shows('chance') && step.chance < 100 && `${step.chance}%`].filter(Boolean);
-        el.innerHTML = lamps + row(shows('note'), 'name', on ? stepName(step) : '') + `<span class="block"><span class="bars">${bars}</span>${pitch}</span>`
-            + (shows('chance') ? `<span class="chance" style="--chance:${step.chance / 100}"></span>` : '') + row(shows('repeats') || shows('condition') || shows('chance'), `facts ${plays.length > 2 ? 'tight' : ''}`, plays.join(' ')) + row(!detail, 'facts times', repeats) + foot;
+        const shows = id => state.details[id], foot = (facts = '') => `<span class="foot ${facts.includes(' ') ? 'tight' : ''}"><em>${first + i + 1}</em><b class="letter">${keyLabel(PADS[i])}</b><b class="facts">${facts}</b></span>`, pads = inside => `<span class="cuts ${step?.ratchet > 4 ? 'many' : ''}">${`<i class="cut">${inside}</i>`.repeat(step?.ratchet || 1)}</span>`;
+        if (!step) { el.innerHTML = `<span class="locks"></span><span class="name"></span>${pads('')}${foot()}`; el.setAttribute('aria-label', `Step ${first + i + 1}, past the end`); return; }
+        const locks = allLocks(step), length = on && shows('length') ? step.notes[0].length : 1;
+        const lamps = shows('locks') ? locks.slice(0, 4).map(l => led(l.glide ? 'glide' : 'jump')).join('') + (locks.length > 4 ? `<small>+${locks.length - 4}</small>` : '') : '';
+        /* The whole pad is the picture: its cuts are the repeats, the fill is as high as the note is loud and as wide as it is long */
+        const fill = !on ? '' : state.stepHeight === 'pitch' ? step.notes.map(n => `<u class="at" style="--from:${(n.note - low) / span};--length:${length}"></u>`).join('') : `<u style="--level:${state.stepHeight === 'velocity' ? step.notes[0].velocity : 1};--length:${length}"></u>`;
+        const plays = on ? [shows('condition') && step.condition !== 'Always' && step.condition, shows('chance') && step.chance < 100 && `${step.chance}%`].filter(Boolean) : [];
+        el.classList.toggle('maybe', on && shows('chance') && step.chance < 100);
+        el.innerHTML = `<span class="locks">${lamps}</span><span class="name">${on && shows('note') ? stepName(step) : ''}</span>${pads(fill)}${foot(plays.join(' '))}`;
         el.setAttribute('aria-label', [`Step ${first + i + 1}`, on ? step.notes.map(n => midiName(n.note)).join(' ') : 'off', step.ratchet > 1 && `${step.ratchet} repeats`, step.chance < 100 && `${step.chance}% chance`, step.condition !== 'Always' && step.condition, locks.length && `${locks.length} locked`].filter(Boolean).join(', '));
     });
 }
@@ -681,6 +681,7 @@ function advancePattern() {
         if (part === live.subs[i]) return;
         live.subs[i] = part; live.levels[i] = Math.max(.15, state.tracks[i].values.track[0] * step.notes[0].velocity * 1.2);
         if (i !== state.lead) return;
+        $$('.step.now .cut').forEach((cut, n) => cut.classList.toggle('hit', n === part));
         live.energy = 1; const until = live.beats + step.notes[0].length / 4 / step.ratchet;
         step.notes.forEach(n => light(n.note, until)); live.seq = { notes: step.notes.map(n => n.note).sort((a, b) => a - b), until: live.beats + .25 };
     });
@@ -810,7 +811,7 @@ addEventListener('pointerdown', event => {
     const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), fader = t.closest('[data-fader]'), lanes = t.closest('.lanes'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
     /* The first press outside something open only closes it */
     dismissed = null;
-    const opener = t.closest('.what, .picture, .chooser, .opener, .metro, [data-entry], [data-menu], .val');
+    const opener = t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], [data-menu], .val');
     if ($('#menu').classList.contains('open') && !t.closest('#menu')) { closeMenu(); dismissed = opener; return; }
     if (padEntry && !t.closest('#pad')) { closePad(); dismissed = opener; return; }
     if (drawer.id && !t.closest('.drawer, #pad, #menu') && !(t.closest('.opener') && !drawer.pinned)) { drawer = { id: '' }; dismissed = opener; refresh(); return; }
@@ -870,7 +871,7 @@ for (const type of ['contextmenu', 'gesturestart']) addEventListener(type, event
 addEventListener('click', event => {
     const t = event.target.closest('button'); if (!t || t.closest('#menu')) return;
     const d = t.dataset, keyed = event.detail === 0;
-    if (!keyed && (skipClick || (dismissed && dismissed === t.closest('.what, .picture, .chooser, .opener, .metro, [data-entry], [data-menu], .val')))) { skipClick = false; dismissed = null; return; }
+    if (!keyed && (skipClick || (dismissed && dismissed === t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], [data-menu], .val')))) { skipClick = false; dismissed = null; return; }
     if (d.pad) pressPad(d.pad);
     else if (d.quick) { const entry = padEntry; closePad(); entry.set(toUnit(entry.p, +d.quick)); }
     else if (d.variant) run('variantTo', d.variant);
@@ -881,7 +882,6 @@ addEventListener('click', event => {
     else if (d.sheet) run('sheet', +d.sheet);
     else if (d.detail) run('detail', d.detail);
     else if (d.tapestep) run('tapeStep', d.tapestep);
-    else if (d.stepview) run('stepView', d.stepview);
     else if (d.glide) run('glide', d.glide === '1');
     else if (d.menu) openMenu(t, CONDITIONS, track().steps[state.edit].condition, word => run('stepField', 'condition', word));
     else if (d.entry && !t.matches('.val')) editValue(t);

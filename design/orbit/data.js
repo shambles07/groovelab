@@ -134,8 +134,9 @@ const PALETTES = {
     moss: { name: 'Moss', day: ['#c6d0b6', '#dfe6d3', '#1c2616'], night: ['#303c2d', '#41503d', '#eef4e6'], knobs: ['#f08a4b', '#f3d250', '#8ed16f', '#7fc4d6'] },
     sunset: { name: 'Sunset', day: ['#edc9c4', '#f8e1dc', '#34142f'], night: ['#3f1d47', '#54295d', '#ffeef2'], knobs: ['#ff5c8a', '#ffb054', '#4fd6e0', '#c79bff'] },
 };
-/* What a step can show in the detailed view. Each can be switched off */
-const STEP_DETAILS = { locks: 'Locks', note: 'Note', velocity: 'Velocity', length: 'Length', pitch: 'Pitch', repeats: 'Repeats', condition: 'Condition', chance: 'Chance' };
+/* What a step can show besides its pad. Each can be switched off. The fill height shows one thing at a time */
+const STEP_DETAILS = { locks: 'Locks', note: 'Note', length: 'Length', condition: 'Condition', chance: 'Chance' };
+const STEP_HEIGHTS = { velocity: 'Velocity', pitch: 'Pitch', plain: 'Nothing' };
 const DRUMS_SHORT = ['Kick', 'Snare', 'Clap', 'Hat', 'Open', 'Lo tom', 'Hi tom', 'Crash', 'Deep', 'Rim', 'Snap', 'Shaker', 'Ride', 'Conga', 'Bell', 'Block'];
 const COLOURS = {
     standard: { name: 'Standard', swatch: null },
