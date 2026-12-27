@@ -10,6 +10,21 @@ const port = Number(process.env.PORT) || 4860, serving = process.argv.includes('
 
 const copyPage = () => cp('src/ui', 'dist', { recursive: true });
 
+/* A change to many files at once, such as a git update, comes as a burst of events. Wait
+   until it is quiet, then copy once: two copies at the same time trip over each other */
+let waiting;
+function copySoon() {
+    clearTimeout(waiting);
+    waiting = setTimeout(async () => {
+        try {
+            await copyPage();
+        } catch (problem) {
+            console.error(`Could not copy the page (${problem.code}), trying again`);
+            copySoon();
+        }
+    }, 80);
+}
+
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist');
 await copyPage();
@@ -26,7 +41,7 @@ await builder.rebuild();
 
 if (serving) {
     await builder.watch();
-    watch('src/ui', { recursive: true }, copyPage);
+    watch('src/ui', { recursive: true }, copySoon);
     try {
         await builder.serve({ servedir: 'dist', host: '127.0.0.1', port });
         console.log(`humdrum is at http://localhost:${port}  (Ctrl+C stops it)`);
