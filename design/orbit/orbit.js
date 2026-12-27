@@ -56,7 +56,7 @@ const PREFS = ['tapeStep', 'light', 'palette', 'details', 'colours', 'browse', '
 try { const saved = JSON.parse(localStorage.getItem('humdrum-look')) || {}; PREFS.forEach(key => { if (key in saved) state[key] = saved[key]; }); } catch { /* private window: start from the defaults */ }
 
 const TEMPO = { name: 'Tempo', lo: 20, hi: 300, unit: 'BPM', start: (120 - 20) / 280 };
-const LENGTH = { name: 'Length', lo: 1, hi: STEPS * MAX_PAGES, step: 1, unit: 'steps', start: 15 / 127 };
+const LENGTH = { name: 'Length', lo: 1, hi: STEPS * MAX_PAGES, step: 1, unit: 'steps', start: 15 / 127, quick: [16, 32, 64, 128] };
 const COUNT = { name: 'Beats in a bar', lo: 1, hi: 16, step: 1, unit: '', start: 3 / 15 };
 const UNIT = { name: 'Beat length', lo: 1, hi: 16, step: 1, unit: '', start: 3 / 15 };
 const VELOCITY = { name: 'Velocity', lo: 1, hi: 100, step: 1, unit: '%', start: .8 };
@@ -405,7 +405,7 @@ function build() {
             <div class="toggle" role="radiogroup" aria-label="View"><button role="radio" data-view="list" ${tipFor('List', '', '')}>${ICONS.list}</button><button role="radio" data-view="icons" ${tipFor('Icons', '', '')}>${ICONS.grid}</button></div>
             <button class="shut" data-do="drawer:browse" aria-label="Close">${ICONS.close}</button></header><div class="items" id="items"></div></section>
         <div class="menu" id="menu" role="listbox"></div><div class="toast" id="toast" role="status"></div>
-        <div class="pad" id="pad" role="dialog" aria-label="Number pad"><output></output><small id="padrange"></small><div class="grid">${['7', '8', '9', '⌫', '4', '5', '6', 'Set', '1', '2', '3', '−', '0', '.'].map(k => `<button data-pad="${k}" class="${k === 'Set' ? 'enter word' : ''}">${k}</button>`).join('')}<button class="word" data-pad="Reset" style="grid-column:span 2">Reset</button><button class="word" data-pad="Cancel" style="grid-column:span 2">Cancel</button></div></div>`;
+        <div class="pad" id="pad" role="dialog" aria-label="Number pad"><output></output><small id="padrange"></small><div class="quick" role="group" aria-label="Common values"></div><div class="grid">${['7', '8', '9', '⌫', '4', '5', '6', 'Set', '1', '2', '3', '−', '0', '.'].map(k => `<button data-pad="${k}" class="${k === 'Set' ? 'enter word' : ''}">${k}</button>`).join('')}<button class="word" data-pad="Reset" style="grid-column:span 2">Reset</button><button class="word" data-pad="Cancel" style="grid-column:span 2">Cancel</button></div></div>`;
 
     $('#debug').innerHTML = '<pre id="facts"></pre><pre id="log"></pre>';
 }
@@ -720,7 +720,8 @@ function frame(now) {
 }
 
 /* ======================================================================
-   Typing numbers: inline with a mouse, a number pad with touch
+   Typing numbers: inline with a mouse, a number pad with touch.
+   Fields that are not knobs always use the pad
    ====================================================================== */
 function entryFor(el) {
     const step = track().steps[state.edit], plain = (p, value, set) => ({ p, get: () => toUnit(p, value), set: v => set(toReal(p, v)) });
@@ -738,13 +739,18 @@ function entryFor(el) {
     const i = +el.closest('.enc').dataset.enc, p = variant().params[i];
     return p && { p, get: () => shownValue(i), set: v => run('set', i, v) };
 }
+/* Puts a small window next to the button that opened it: below, or above when there is no room below */
+function placeBy(el, anchor) {
+    const box = anchor.getBoundingClientRect(), home = device.getBoundingClientRect(), gap = 6, below = box.bottom - home.top + gap, above = box.top - home.top - gap - el.offsetHeight;
+    el.style.left = `${clamp(box.left - home.left, gap, home.width - el.offsetWidth - gap)}px`;
+    el.style.top = `${below + el.offsetHeight <= home.height ? below : Math.max(gap, above)}px`;
+}
 /* A short list of words to pick from */
 function openMenu(anchor, options, current, pick) {
-    const menu = $('#menu'), box = anchor.getBoundingClientRect(), home = device.getBoundingClientRect();
+    const menu = $('#menu');
     menu.innerHTML = options.map(o => `<button role="option" aria-selected="${o === current}">${raised(o)}</button>`).join('');
     $$('button', menu).forEach((b, i) => { b.onclick = () => { closeMenu(); pick(options[i], i); }; });
-    menu.classList.add('open');
-    menu.style.left = `${clamp(box.left - home.left, 0, home.width - menu.offsetWidth)}px`; menu.style.top = `${clamp(box.bottom - home.top + 4, 0, home.height - menu.offsetHeight)}px`;
+    menu.classList.add('open'); placeBy(menu, anchor);
 }
 function closeMenu() { $('#menu').classList.remove('open'); }
 /* Click or press ' on a value: pick a word, type in place, or use the number pad on touch */
@@ -752,14 +758,21 @@ function editValue(el) {
     const entry = entryFor(el); if (!entry) return;
     const { p } = entry;
     if (p.options) openMenu(el, p.options, print(p, entry.get()), (word, i) => entry.set(i / (p.options.length - 1)));
-    else if (!el.matches('.val') || body.classList.contains('touch')) openPad(entry); else openInline(el);
+    else if (!el.matches('.val') || body.classList.contains('touch')) openPad(entry, el); else openInline(el);
 }
 let padEntry = null, padText = '';
-function openPad(entry) { closeMenu(); padEntry = entry; padText = ''; $('#pad').classList.add('open'); paintPad(); }
+/* With a mouse the pad is small and sits by its button. With touch it is large and in the middle */
+function openPad(entry, anchor) {
+    const pad = $('#pad'), { quick = [] } = entry.p, now = Math.round(toReal(entry.p, entry.get()));
+    closeMenu(); padEntry = entry; padText = '';
+    $('.quick', pad).innerHTML = quick.map(n => `<button data-quick="${n}" aria-pressed="${n === now}">${n}</button>`).join('');
+    pad.classList.add('open'); paintPad();
+    if (body.classList.contains('touch')) pad.style.left = pad.style.top = ''; else placeBy(pad, anchor);
+}
 function closePad() { padEntry = null; $('#pad').classList.remove('open'); }
 function paintPad() {
     $('#pad output').innerHTML = `<span class="${padText ? '' : 'whole'}">${padText || editText(padEntry.p, padEntry.get())}</span><i>${padEntry.p.unit}</i><small>${padEntry.p.name}</small>`;
-    $('#padrange').textContent = `${printReal(padEntry.p, padEntry.p.lo)} to ${printReal(padEntry.p, padEntry.p.hi)}`;
+    $('#padrange').textContent = `${printReal(padEntry.p, padEntry.p.lo).replace(' steps', '')} to ${printReal(padEntry.p, padEntry.p.hi)}`;
 }
 function pressPad(key) {
     if (key === 'Cancel') return closePad();
@@ -859,6 +872,7 @@ addEventListener('click', event => {
     const d = t.dataset, keyed = event.detail === 0;
     if (!keyed && (skipClick || (dismissed && dismissed === t.closest('.what, .picture, .chooser, .opener, .metro, [data-entry], [data-menu], .val')))) { skipClick = false; dismissed = null; return; }
     if (d.pad) pressPad(d.pad);
+    else if (d.quick) { const entry = padEntry; closePad(); entry.set(toUnit(entry.p, +d.quick)); }
     else if (d.variant) run('variantTo', d.variant);
     else if (d.by) run('variant', +d.by);
     else if (d.input) run('input', d.input);
