@@ -1,0 +1,74 @@
+# How the sound engine works
+
+## In short
+
+- The whole engine, sequencer included, runs in one **AudioWorklet**: a program on the browser's sound thread. The page only sends it settings and notes. If the page is busy, or frozen, the music keeps perfect time.
+- Time is **counted in samples**, 48,000 of them a second. No timer is involved, so steps cannot drift or arrive early or late.
+- It is written in plain **TypeScript**. WebAssembly was measured and is about 10% faster for our kind of work, which is not worth a second language and compiler yet.
+
+## What was measured
+
+In Chromium, on the build machine. A block is 128 samples, and at 48 kHz it must be ready within 2.67 ms.
+
+| What | Result |
+| --- | --- |
+| Benchmark, 48 simple stereo voices, TypeScript | 0.054 ms per block |
+| The same in WebAssembly, with and without SIMD | 0.048 to 0.053 ms |
+| Message from page to engine and back | 0.1 to 0.2 ms, 99% under 0.7 ms |
+| The real engine: 6 tracks, 48 voices, filters, drives, 2 effects | about 18% of one processor core |
+| Page frozen for half a second while a pattern plays | no missing block, every step on time |
+
+An iPad has to be measured by hand. `?debug=true` shows the load and the delay to the speaker.
+
+## What decides how snappy it feels
+
+1. A key press goes to the engine at once and starts in the next block, under 3 ms later.
+2. The browser and the sound hardware add their own delay, which a page can ask to be small (`latencyHint: 'interactive'`) but cannot set. Bluetooth headphones add 100 ms or more; nothing in a page can fix that.
+3. The lights are delayed on purpose by the same amount, so that you see a step when you hear it.
+
+## Architecture
+
+```
+page (src/ui)            settings, notes, start and stop
+  |
+bridge (src/sound)       sends only what changed; reports what is heard now
+  |  messages
+engine (src/engine)      runs on the sound thread
+  sequencer > 6 tracks of 8 voices > mixer > limiter > speakers
+                 |  send 1, send 2     ^
+                 +--> FX 1, FX 2 ------+
+```
+
+One voice is: synth or drum > drive > filter > loudness. Drive can also sit after the filter, where the whole track shares it. Everything is stereo from the first oscillator on.
+
+The page owns all settings. The engine keeps a flat list of numbers per track (`parameters.ts`), so a knob, a step's parameter lock and later an LFO all move the same thing in the same way.
+
+## Milestone 1, in three slices
+
+1. **Playable engine (this one).** Three synths, 16 synthesized drums, filters, drives, envelopes, delay, reverb, and the sequencer with swing, repeats, chance, conditions and parameter locks.
+2. **Tape.** Recording on all six tracks, playback with varispeed, WAV download, and MIDI in.
+3. **Running it anywhere.** Docker and Compose with HTTPS, `changie`, and the rest of the README.
+
+## Risks
+
+| Risk | What we do about it |
+| --- | --- |
+| iPad may be too slow for 48 voices | Measure on the real device first. Then fewer voices, or move the busiest parts to WebAssembly |
+| Safari has a history of crackles and of silent AudioWorklets | Use the device's own sample rate, start sound on the first tap, and check on the iPad |
+| The silent switch of an iPhone or iPad mutes web pages | Ask for a "playback" audio session (iOS 16.4 and later) |
+| Six long stereo tapes do not fit in memory | Slice 2 writes to disk in pieces (OPFS) and sets a maximum length |
+| JavaScript cleans up memory when it wants | The engine creates no objects while playing. What the browser itself leaves behind is cleaned up in about 0.07 ms, roughly once a second. A test watches this |
+
+## Later engines
+
+Mutable Instruments' Plaits is open source. All 111 files of its sound code carry the MIT licence, so we may use them if we keep the notices. One test program in the same folder is GPL and must stay out. Its helper library, `stmlib`, lives elsewhere and still has to be checked. That code is C++, so it would come in as WebAssembly, next to the engines here.
+
+## Sources
+
+- [Audio Worklet design patterns, Chrome](https://developer.chrome.com/blog/audio-worklet-design-pattern)
+- [A tale of two clocks: why page timers are not good enough](https://web.dev/articles/audio-scheduling)
+- [Web Audio 1.1, W3C](https://www.w3.org/TR/webaudio-1.1/)
+- [Audio session type, MDN](https://developer.mozilla.org/docs/Web/API/AudioSession/type)
+- [Silent AudioWorklet on iOS, Apple forum](https://developer.apple.com/forums/thread/768347)
+- [Crackles in Safari, WebKit bug 221334](https://bugs.webkit.org/show_bug.cgi?id=221334)
+- [Plaits source and licence](https://pichenette.readthedocs.io/en/latest/modules/plaits/open_source/)
