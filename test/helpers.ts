@@ -2,12 +2,13 @@
 
 import { Engine } from '../src/engine/engine.ts';
 import { P, SYNTH, SOURCE, FIRST_PAD_SETTING, PADS, type ParameterName } from '../src/engine/parameters.ts';
-import type { Step } from '../src/engine/messages.ts';
+import type { Step, TapeSettings } from '../src/engine/messages.ts';
+import { PAGE_SIZE } from '../src/engine/tape.ts';
 
 export const RATE = 48000;
 
 /** A plain sound: open filter, no drive, quick envelope */
-const PLAIN: Partial<Record<ParameterName, number>> = {
+export const PLAIN: Partial<Record<ParameterName, number>> = {
     source: SOURCE.synth, synth: SYNTH.analog, filterSlope: 12, cutoff: 18000, ampAttack: 1, ampDecay: 100, ampSustain: 1, ampRelease: 5,
     modAttack: 1, modDecay: 100, modRelease: 5, macro1: .5, macro4: .5, driveTone: 16000, driveMix: 1, level: .7, audible: 1,
 };
@@ -36,7 +37,12 @@ export const step = (note: number | number[] = [], extra: Partial<Step> = {}): S
 });
 
 export const tempo = (engine: Engine, bpm: number, swing = .5, click = false): void => engine.handle({ type: 'tempo', bpm, swing, beatsInBar: 4, click });
-export const play = (engine: Engine, on = true, recording = false): void => engine.handle({ type: 'transport', clock: on, pattern: on, recording, restart: on, run: 1 });
+
+const NO_TAPE: TapeSettings = { playing: false, recording: 0, speed: 1, bpm: 120, loopFrom: 0, loopTo: 0, end: 1e9, bar: 0, seek: 0, head: 0 };
+export const play = (engine: Engine, on = true, recording = false, tape: Partial<TapeSettings> = {}): void => engine.handle({ type: 'transport', clock: on, pattern: on, recording, restart: on, run: 1, tape: { ...NO_TAPE, ...tape } });
+/** Runs the tape alone, or changes it while it runs */
+export const roll = (engine: Engine, tape: Partial<TapeSettings>): void => engine.handle({ type: 'transport', clock: true, pattern: false, recording: false, restart: false, run: 1, tape: { ...NO_TAPE, playing: true, ...tape } });
+export const addTape = (engine: Engine, pages: number): void => engine.handle({ type: 'pages', pages: Array.from({ length: pages }, () => new Int16Array(PAGE_SIZE)) });
 export const press = (engine: Engine, note: number, track = 0, delay = 0): void => engine.handle({ type: 'noteOn', track, note, velocity: 1, delay });
 export const lift = (engine: Engine, note: number, track = 0): void => engine.handle({ type: 'noteOff', track, note });
 

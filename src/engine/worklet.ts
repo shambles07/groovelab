@@ -1,7 +1,8 @@
 /* Puts the engine on the browser's audio thread and carries messages both ways. */
 
 import { Engine } from './engine.ts';
-import type { FromEngine, ToEngine } from './messages.ts';
+import { TRACKS } from './parameters.ts';
+import type { FromEngine, PageReply, PageRequest, ToEngine } from './messages.ts';
 
 /* The parts of the audio thread's world that TypeScript does not know */
 declare const sampleRate: number, currentTime: number;
@@ -16,7 +17,7 @@ const REPORT_EVERY = 8;
 class HumdrumProcessor extends AudioWorkletProcessor {
     private readonly engine = new Engine(sampleRate);
     /* Made once and sent again and again, so that nothing has to be cleaned up later */
-    private readonly status: Extract<FromEngine, { type: 'status' }> = { type: 'status', time: 0, beat: 0, levels: [0, 0, 0, 0, 0, 0], load: 0, voices: 0, limiter: 1, run: 0 };
+    private readonly status: Extract<FromEngine, { type: 'status' }> = { type: 'status', time: 0, beat: 0, levels: [0, 0, 0, 0, 0, 0], load: 0, voices: 0, limiter: 1, run: 0, tape: { head: 0, speed: 0, passFrom: 0, recording: false, sinceJump: 0, looped: false, seek: 0, atEnd: false, full: false, spare: 0, used: 0, covered: 0 } };
     private readonly step: Extract<FromEngine, { type: 'step' }> = { type: 'step', position: 0, played: 0, run: 0 };
     private blocks = 0;
     private busy = 0;
@@ -24,7 +25,11 @@ class HumdrumProcessor extends AudioWorkletProcessor {
 
     constructor() {
         super();
-        this.port.onmessage = ({ data }: MessageEvent<ToEngine>) => this.engine.handle(data);
+        this.port.onmessage = ({ data }: MessageEvent<ToEngine>) => {
+            if (data.type === 'library') this.openLibrary(data.port);
+            else this.engine.handle(data);
+        };
+        this.engine.tape.onTakes = (from, to, takes) => this.port.postMessage({ type: 'takes', from, to, takes } satisfies FromEngine);
         this.engine.onStep = (position, _clock, played) => {
             this.step.position = position;
             this.step.played = played;
@@ -43,6 +48,18 @@ class HumdrumProcessor extends AudioWorkletProcessor {
         return true;
     }
 
+    /** Sends copies of recorded pages to whoever holds the other end */
+    private openLibrary(port: MessagePort): void {
+        port.onmessage = ({ data: { take, pages } }: MessageEvent<PageRequest>) => {
+            const reply: PageReply = { take, pages: [] };
+            for (const page of pages) {
+                const data = this.engine.tape.getPage(take, page);
+                if (data) reply.pages.push({ page, data });
+            }
+            port.postMessage(reply);
+        };
+    }
+
     private report(blockLength: number): void {
         const { status, engine } = this;
         status.time = currentTime + blockLength / sampleRate;
@@ -59,7 +76,25 @@ class HumdrumProcessor extends AudioWorkletProcessor {
             status.load = this.busy / 1000 / (this.rendered / sampleRate);
             this.busy = this.rendered = 0;
         }
+        this.reportTape();
         this.port.postMessage(status);
+    }
+
+    private reportTape(): void {
+        const { tape } = this.engine, report = this.status.tape;
+        report.head = tape.head;
+        report.speed = tape.speed;
+        report.passFrom = tape.passStart;
+        report.recording = tape.recording;
+        report.sinceJump = tape.sinceJump;
+        report.looped = tape.looped;
+        report.seek = tape.seek;
+        report.atEnd = tape.atEnd;
+        report.full = tape.full;
+        report.spare = tape.spare.length;
+        report.used = tape.used;
+        report.covered = 0;
+        for (let i = 0; i < TRACKS; i++) if (tape.covers(i)) report.covered |= 1 << i;
     }
 }
 

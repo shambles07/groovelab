@@ -5,7 +5,9 @@
    keeps time; it also reports back what is being heard right now, for the lights. */
 
 import { DRIVE_NAMES, EFFECT, FIRST_PAD_SETTING, P, PADS, PAD_SETTINGS, SETTINGS, SOURCE, SYNTH, TRACKS, type ParameterName } from '../engine/parameters.ts';
-import type { Condition, FromEngine, Lock, Step, ToEngine } from '../engine/messages.ts';
+import { PAGE_SIZE } from '../engine/tape.ts';
+import type { MixdownJob, MixdownNews } from './mixdown.ts';
+import type { Clip, Condition, FromEngine, Lock, Step, TapeSettings, ToEngine } from '../engine/messages.ts';
 
 /* ---------- What the interface looks like from here ---------- */
 
@@ -34,7 +36,11 @@ interface UiState {
     signature: [number, number];
     click: boolean;
     pattern: { playing: boolean; recording: boolean };
-    tape: { playing: boolean };
+    tape: { playing: boolean; recording: boolean };
+    /** The tempo the tape was recorded at, and what is on each track */
+    tapeBpm: number;
+    clips: Clip[][];
+    selected: Set<number>;
 }
 declare const state: UiState;
 declare const PAGES: Record<string, { variants: Record<string, { params: (UiParameter | null)[] }> }>;
@@ -42,6 +48,14 @@ declare const SWING: UiParameter;
 declare function toReal(parameter: UiParameter, unit: number): number;
 declare function audible(track: number): boolean;
 declare function toast(text: string): void;
+declare function wake(): void;
+/* From tape.js */
+declare const TAPE_SECONDS: number;
+declare function loopSeconds(): [number, number] | null;
+declare function barSeconds(): number;
+declare function takesInUse(): Set<number>;
+declare function addTakes(from: number, to: number, takes: number[]): void;
+declare function tapeStopped(reason: 'end' | 'full'): void;
 
 /* ---------- Which knob is which setting ---------- */
 
@@ -120,6 +134,17 @@ function stepOf(track: UiTrack, step: UiStep): Step {
 /* ---------- The bridge itself ---------- */
 
 const REMEMBERED_STEPS = 256;
+/** Empty tape kept ready, in pages of about 0.7 seconds, and how often it is topped up */
+const PAGES_READY = 12, PAGES_READY_RECORDING = 72, TOP_UP_EVERY = 100;
+/** The most tape there may be: 3200 pages are 400 MB, or six tracks of six minutes */
+const MOST_PAGES = 3200;
+
+/** What to write to a file. "track" is -1 for the mix */
+export interface MixdownRequest {
+    files: { name: string; track: number }[];
+    part: 'loop' | 'whole';
+    depth: 16 | 24;
+}
 type Status = Extract<FromEngine, { type: 'status' }>;
 
 class Sound {
@@ -142,6 +167,15 @@ class Sound {
     private readonly heldOn = new Map<number, number>();
     private readonly stepAt = new Int32Array(REMEMBERED_STEPS).fill(-1);
     private readonly stepPlayed = new Uint8Array(REMEMBERED_STEPS);
+    /** The last message about each subject, so that a mixdown can start from the same place */
+    private readonly current = new Map<string, ToEngine>();
+    /** Counts the times the interface moved the tape. tapePosition is where the bridge last put it */
+    private seek = 0;
+    private tapePosition = 0;
+    private newestTake = 0;
+    private readonly takes = new Set<number>();
+    private toppedUpAt = 0;
+    private worker: Worker | null = null;
 
     constructor() {
         this.prepare().catch(error => { this.problem = `Sound could not start: ${error.message}`; });
@@ -171,6 +205,8 @@ class Sound {
         node.connect(context.destination);
         this.port = node.port;
         this.port.onmessage = ({ data }: MessageEvent<FromEngine>) => this.hear(data);
+        /* Record may be the very first button pressed, so there must be tape from the start */
+        this.sendPages(PAGES_READY);
         this.sync();
     }
 
@@ -189,8 +225,19 @@ class Sound {
             this.stepPlayed[message.position % REMEMBERED_STEPS] = message.played;
             return;
         }
+        if (message.type === 'takes') {
+            this.newestTake = Math.max(this.newestTake, ...message.takes);
+            message.takes.forEach(take => { if (take) this.takes.add(take); });
+            addTakes(message.from, message.to, message.takes);
+            return;
+        }
         this.levels = message.levels;
         this.status = message;
+        this.topUp(message);
+        if (message.tape.seek !== this.seek) return;
+        if (state.tape.playing && message.tape.atEnd) tapeStopped('end');
+        else if (state.tape.recording && message.tape.full && this.isFull(message.tape)) tapeStopped('full');
+        else if (!state.tape.playing && message.tape.speed === 0 && this.showHead(message.tape.head)) wake();
     }
 
     /* ---------- Telling the engine ---------- */
@@ -204,6 +251,8 @@ class Sound {
             const knobs: [number, number, number] = [valueOf(id, 0, values[id][0]), valueOf(id, 1, values[id][1]), valueOf(id, 2, values[id][2])];
             this.tell(page, { type: 'effect', slot, settings: { kind, knobs, sync: alts[id][0] === 1 } });
         });
+        state.clips.forEach((clips, track) => this.tell(`clips ${track}`, { type: 'clips', track, clips, heard: this.newestTake }));
+        this.forgetTakes();
         this.tell('tempo', { type: 'tempo', bpm: state.bpm, swing: toReal(SWING, state.swing) / 100, beatsInBar: state.signature[0], click: state.click });
         this.syncTransport();
     }
@@ -222,13 +271,143 @@ class Sound {
         if (restart) this.run++;
         this.wasPlaying = pattern;
         this.wasCounting = clock;
-        this.tell('transport', { type: 'transport', clock, pattern, recording: pattern && state.pattern.recording, restart, run: this.run });
+        this.tell('transport', { type: 'transport', clock, pattern, recording: pattern && state.pattern.recording, restart, run: this.run, tape: this.tapeSettings() });
     }
+
+    /* ---------- Tape ---------- */
+
+    /** Samples a second. Clips are measured in samples */
+    get rate(): number {
+        return this.context?.sampleRate ?? 48000;
+    }
+
+    private tapeSettings(): TapeSettings {
+        const { rate } = this, [position, speed] = state.shared.values.tape, loop = loopSeconds() ?? [0, 0], { playing, recording } = state.tape;
+        if (position !== this.tapePosition) {
+            this.tapePosition = position;
+            this.seek++;
+        }
+        let tracks = 0;
+        if (recording) for (const track of state.selected) tracks |= 1 << track;
+        return {
+            playing,
+            recording: tracks,
+            speed: this.tapeSpeed(speed),
+            bpm: state.tapeBpm,
+            loopFrom: loop[0] * rate,
+            loopTo: loop[1] * rate,
+            end: TAPE_SECONDS * rate,
+            bar: barSeconds() * rate,
+            seek: this.seek,
+            head: position * TAPE_SECONDS * rate,
+        };
+    }
+
+    private tapeSpeed(position: number): number {
+        return valueOf('tape', 1, position) * (state.shared.alts.tape[1] ? -1 : 1);
+    }
+
+    /** Sends new empty tape before the engine runs out */
+    private topUp({ tape }: Status): void {
+        const wanted = state.tape.recording ? PAGES_READY_RECORDING : PAGES_READY, now = performance.now();
+        if (tape.spare >= wanted || this.isFull(tape) || now - this.toppedUpAt < TOP_UP_EVERY) return;
+        this.toppedUpAt = now;
+        this.sendPages(wanted - tape.spare);
+    }
+
+    private isFull({ spare, used }: Status['tape']): boolean {
+        return spare + used >= MOST_PAGES;
+    }
+
+    private sendPages(count: number): void {
+        const pages = Array.from({ length: count }, () => new Int16Array(PAGE_SIZE));
+        this.port?.postMessage({ type: 'pages', pages } satisfies ToEngine, pages.map(page => page.buffer));
+    }
+
+    /** Lets go of recordings that neither the tape nor undo can bring back */
+    private forgetTakes(): void {
+        if (!this.takes.size) return;
+        const inUse = takesInUse(), gone = [...this.takes].filter(take => !inUse.has(take));
+        if (!gone.length) return;
+        gone.forEach(take => this.takes.delete(take));
+        this.send({ type: 'forget', takes: gone });
+    }
+
+    /** Returns whether the head on the screen moved */
+    private showHead(cell: number): boolean {
+        const position = Math.min(1, Math.max(0, cell / this.rate / TAPE_SECONDS));
+        if (position === this.tapePosition && position === state.shared.values.tape[0]) return false;
+        /* The interface has just moved the head, and the engine is about to hear of it */
+        if (state.shared.values.tape[0] !== this.tapePosition) return false;
+        this.tapePosition = state.shared.values.tape[0] = position;
+        return true;
+    }
+
+    /** Moves the head on the screen to where you hear it */
+    followTape(): void {
+        const { status, rate } = this;
+        if (!status || !this.running || status.tape.seek !== this.seek || !state.tape.playing) return;
+        const { head, speed, sinceJump, looped } = status.tape, loop = loopSeconds(), passed = (this.heardTime() - status.time) * rate;
+        if (speed === 0) return;
+        let now = head + speed * passed;
+        if (loop) {
+            const [from, to] = [loop[0] * rate, loop[1] * rate], length = to - from;
+            if (passed > 0 && speed > 0 && head < to && now >= to) now -= length;
+            else if (passed > 0 && speed < 0 && head > from && now <= from) now += length;
+            else if (-passed > sinceJump && looped) now += Math.sign(speed) * length;
+        }
+        if (-passed > sinceJump && !looped) now = head - speed * sinceJump;
+        this.showHead(now);
+    }
+
+    /** What is being recorded, in samples along the tape, or null */
+    recordingFrom(): number | null {
+        const tape = this.status?.tape;
+        return tape?.recording && state.tape.recording ? tape.passFrom : null;
+    }
+
+    /** Whether the pattern of this track rests because the tape plays it */
+    onTape(track: number): boolean {
+        return this.running && ((this.status?.tape.covered ?? 0) >> track & 1) === 1;
+    }
+
+    /** How full the tape is, 0 to 1 */
+    get tapeUsed(): number {
+        return (this.status?.tape.used ?? 0) / MOST_PAGES;
+    }
+
+    /* ---------- Files ---------- */
+
+    /** Plays everything again, faster than real time, into a file. The music goes on meanwhile */
+    mixdown({ files, part, depth }: MixdownRequest, progress: (share: number) => void): Promise<Blob> {
+        this.cancelMixdown();
+        this.sync();
+        const { rate, port } = this, { port1, port2 } = new MessageChannel(), settings = this.toldSettings.map((all, track): ToEngine => ({ type: 'settings', track, changes: [...all].map((value, i): [number, number] => [i, value]) }));
+        const messages = [...settings, ...[...this.current].filter(([subject]) => subject !== 'transport').map(([, message]) => message)];
+        const lastClip = Math.max(0, ...state.clips.flat().map(clip => clip.to)), loop = loopSeconds() ?? [0, TAPE_SECONDS];
+        const [from, to] = part === 'loop' || !lastClip ? loop.map(seconds => seconds * rate) : [0, lastClip];
+        const worker = this.worker = new Worker('mixdown.js');
+        port?.postMessage({ type: 'library', port: port1 } satisfies ToEngine, [port1]);
+        const job: MixdownJob = { rate, depth, files, messages, from, to, loop: part === 'loop', bpm: state.bpm, tapeBpm: state.tapeBpm, speed: this.tapeSpeed(state.shared.values.tape[1]), library: port2 };
+        worker.postMessage(job, [port2]);
+        return new Promise<Blob>((resolve, reject) => {
+            worker.onmessage = ({ data }: MessageEvent<MixdownNews>) => { if (data.file) resolve(data.file); else progress(data.progress); };
+            worker.onerror = event => reject(new Error(event.message || 'the file could not be made'));
+        }).finally(() => { if (this.worker === worker) this.cancelMixdown(); });
+    }
+
+    cancelMixdown(): void {
+        this.worker?.terminate();
+        this.worker = null;
+    }
+
+    /* ---------- Sending ---------- */
 
     private tell(subject: string, message: ToEngine): void {
         const text = JSON.stringify(message.type === 'transport' ? { ...message, restart: false } : message);
         if (this.told.get(subject) === text) return;
         this.told.set(subject, text);
+        this.current.set(subject, message);
         this.send(message);
     }
 
@@ -283,7 +462,7 @@ class Sound {
         const { context, status } = this;
         if (!context || !status || !this.running) return 'waiting for the first tap or key';
         const delay = ((context.outputLatency || context.baseLatency || 0) * 1000).toFixed(0);
-        return `${(status.load * 100).toFixed(0)}% load, ${status.voices} voices, ${delay} ms to the speaker, ${context.sampleRate / 1000} kHz${status.limiter < .99 ? ', limiting' : ''}`;
+        return `${(status.load * 100).toFixed(0)}% load, ${status.voices} voices, ${delay} ms to the speaker, ${context.sampleRate / 1000} kHz${status.limiter < .99 ? ', limiting' : ''}, tape ${(this.tapeUsed * 100).toFixed(0)}% full`;
     }
 }
 

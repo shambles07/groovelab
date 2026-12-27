@@ -36,6 +36,33 @@ export interface EffectSettings {
     sync: boolean;
 }
 
+/** One recorded take on a track, and the stretch of tape it covers, in samples along the tape */
+export interface Clip {
+    take: number;
+    from: number;
+    to: number;
+}
+
+export interface TapeSettings {
+    playing: boolean;
+    /** Tracks to record, one bit each */
+    recording: number;
+    /** 1 follows the song's tempo. Negative runs backwards */
+    speed: number;
+    /** The tempo the tape was recorded at */
+    bpm: number;
+    /** The loop, in samples along the tape. No loop when both are the same */
+    loopFrom: number;
+    loopTo: number;
+    /** Length of the whole tape */
+    end: number;
+    /** Length of a bar. A tape that starts while the pattern runs joins in at the same place in the bar */
+    bar: number;
+    /** When this number changes, the head moves to "head" */
+    seek: number;
+    head: number;
+}
+
 export type ToEngine =
     | { type: 'settings'; track: number; changes: [setting: number, value: number][] }
     | { type: 'pattern'; track: number; steps: Step[] }
@@ -43,14 +70,53 @@ export type ToEngine =
     | { type: 'tempo'; bpm: number; swing: number; beatsInBar: number; click: boolean }
     /** "clock" counts beats. The pattern plays only while "pattern" is on. "restart" goes back to the
         first beat. "run" comes back in every report, to tell news from before a restart apart */
-    | { type: 'transport'; clock: boolean; pattern: boolean; recording: boolean; restart: boolean; run: number }
+    | { type: 'transport'; clock: boolean; pattern: boolean; recording: boolean; restart: boolean; run: number; tape: TapeSettings }
     /** "delay" is in seconds, for strummed chords */
     | { type: 'noteOn'; track: number; note: number; velocity: number; delay: number }
     | { type: 'noteOff'; track: number; note: number }
-    | { type: 'allNotesOff' };
+    | { type: 'allNotesOff' }
+    /** "heard" is the newest take the interface knows of */
+    | { type: 'clips'; track: number; clips: Clip[]; heard: number }
+    /** Empty tape, ready to record on */
+    | { type: 'pages'; pages: Int16Array[] }
+    /** Takes that can no longer be undone or played */
+    | { type: 'forget'; takes: number[] }
+    /** A line for others, such as the mixdown, to ask for copies of recorded pages */
+    | { type: 'library'; port: MessagePort };
+
+export interface PageRequest {
+    take: number;
+    pages: number[];
+}
+export interface PageReply {
+    take: number;
+    pages: { page: number; data: Int16Array }[];
+}
+
+/** The tape as it was at the time of a report */
+export interface TapeStatus {
+    /** Where the head was, how fast it moved, in cells per sample, and where this pass began */
+    head: number;
+    speed: number;
+    passFrom: number;
+    recording: boolean;
+    /** Samples since the head last jumped, and whether that was the loop going round */
+    sinceJump: number;
+    looped: boolean;
+    seek: number;
+    atEnd: boolean;
+    full: boolean;
+    /** Empty pages waiting, and pages with sound on them */
+    spare: number;
+    used: number;
+    /** Tracks whose pattern rests because the tape plays, one bit each */
+    covered: number;
+}
 
 export type FromEngine =
     /** Sent about 45 times a second. "time" is the audio clock when "beat" was true */
-    | { type: 'status'; time: number; beat: number; levels: number[]; load: number; voices: number; limiter: number; run: number }
+    | { type: 'status'; time: number; beat: number; levels: number[]; load: number; voices: number; limiter: number; run: number; tape: TapeStatus }
     /** A step began. "played" has one bit for each track that sounded */
-    | { type: 'step'; position: number; played: number; run: number };
+    | { type: 'step'; position: number; played: number; run: number }
+    /** A pass was recorded: one take number for each track, or 0 */
+    | { type: 'takes'; from: number; to: number; takes: number[] };

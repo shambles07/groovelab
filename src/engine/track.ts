@@ -140,8 +140,9 @@ export class Track {
 
     /* ---------- Sound ---------- */
 
-    /** Fills left and right with n samples. progress is how far the current step has come, 0 to 1 */
-    render(n: number, progress: number): void {
+    /** Fills left and right with n samples of what this track plays by itself, before the fader.
+        progress is how far the current step has come, 0 to 1 */
+    renderNotes(n: number, progress: number): void {
         const { left, right, now, voices } = this;
         for (let i = 0; i < this.lockCount; i++) if (this.lockGlides[i]) this.target[this.lockSetting[i]] = mix(this.lockFrom[i], this.lockTo[i], progress);
         this.snapJumps();
@@ -150,6 +151,11 @@ export class Track {
         right.fill(0);
         for (const voice of voices) if (voice.active) voice.render(left, right, n, now, this.knobs, this.amp, this.mod);
         if (now[P.driveAfter]) this.driveWholeTrack(n);
+    }
+
+    /** Fader, pan, mute and sends, for the notes and the tape together */
+    finish(n: number): void {
+        const { now } = this;
         this.applyMix(n);
         this.sends[0] = now[P.send1] ** 2;
         this.sends[1] = now[P.send2] ** 2;

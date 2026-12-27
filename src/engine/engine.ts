@@ -11,6 +11,7 @@ import type { Step, ToEngine } from './messages.ts';
 import { Track } from './track.ts';
 import { EffectSlot } from './effects.ts';
 import { Limiter } from './limiter.ts';
+import { Tape } from './tape.ts';
 import { conditionMet, stepBeat, STEPS_IN_BEAT } from './sequencer.ts';
 
 const EFFECT_SLOTS = 2;
@@ -62,6 +63,7 @@ class Agenda {
 export class Engine {
     readonly tracks: Track[];
     readonly limiter: Limiter;
+    readonly tape: Tape;
     /** Samples since the engine started */
     clock = 0;
     beat = 0;
@@ -98,6 +100,7 @@ export class Engine {
         this.tracks = Array.from({ length: TRACKS }, (_, i) => new Track(sampleRate, i + 1));
         this.slots = Array.from({ length: EFFECT_SLOTS }, () => new EffectSlot(sampleRate));
         this.limiter = new Limiter(sampleRate);
+        this.tape = new Tape(sampleRate);
     }
 
     get beatsPerSample(): number {
@@ -116,6 +119,7 @@ export class Engine {
             case 'effect': this.slots[message.slot].change(message.settings); break;
             case 'tempo':
                 this.bpm = message.bpm;
+                this.tape.setTempo(message.bpm);
                 this.swing = message.swing;
                 this.beatsInBar = message.beatsInBar;
                 if (message.click && !this.clicking) this.nextClickBeat = Math.ceil(this.beat);
@@ -126,6 +130,7 @@ export class Engine {
             case 'transport':
                 this.run = message.run;
                 this.setTransport(message.clock, message.pattern, message.recording, message.restart);
+                this.tape.change(message.tape, message.pattern && !message.restart ? this.beat : -1);
                 break;
             case 'noteOn': this.agenda.add(this.clock + Math.round(message.delay * this.sampleRate), LIVE_NOTE_ON, message.track, message.note, message.velocity, 0); break;
             case 'noteOff':
@@ -135,6 +140,10 @@ export class Engine {
             case 'allNotesOff':
                 this.agenda.clear(LIVE_NOTE_ON);
                 for (const track of this.tracks) track.releaseAll(true);
+                break;
+            case 'clips': this.tape.setClips(message.track, message.clips, message.heard); break;
+            case 'pages': this.tape.addPages(message.pages); break;
+            case 'forget': this.tape.forget(message.takes);
         }
     }
 
@@ -143,7 +152,7 @@ export class Engine {
         const length = outLeft.length;
         for (let at = 0; at < length;) {
             this.runDue();
-            const n = Math.min(CHUNK, length - at, this.samplesToNext());
+            const n = Math.min(CHUNK, length - at, this.samplesToNext(), this.tape.samplesToTurn());
             this.renderChunk(n);
             for (let i = 0; i < n; i++) {
                 outLeft[at + i] = this.mixLeft[i];
@@ -151,6 +160,7 @@ export class Engine {
             }
             at += n;
             this.clock += n;
+            this.tape.advance(n);
             if (this.counting) this.beat += n * this.beatsPerSample;
         }
     }
@@ -223,6 +233,8 @@ export class Engine {
             if (!count) continue;
             const step = track.steps[position % count];
             track.enterStep(step);
+            /* Where a track has tape, the tape plays it. Otherwise every loop would double the pattern */
+            if (this.tape.covers(i)) continue;
             if (!step.notes.length || !conditionMet(step.condition, Math.floor(position / count)) || (this.dice.next() + 1) / 2 >= step.chance) continue;
             played |= 1 << i;
             this.playStep(i, step, samples);
@@ -253,8 +265,11 @@ export class Engine {
         const { mixLeft, mixRight, slots } = this, progress = this.position < 0 ? 0 : (this.beat - this.stepStartBeat) / (this.nextStepBeat - this.stepStartBeat);
         mixLeft.fill(0);
         mixRight.fill(0);
-        for (const track of this.tracks) {
-            track.render(n, Math.min(1, progress));
+        for (let t = 0; t < TRACKS; t++) {
+            const track = this.tracks[t];
+            track.renderNotes(n, Math.min(1, progress));
+            this.tape.render(t, track.left, track.right, n);
+            track.finish(n);
             for (let i = 0; i < n; i++) {
                 mixLeft[i] += track.left[i];
                 mixRight[i] += track.right[i];

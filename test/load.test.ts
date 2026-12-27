@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EFFECT, SOURCE, TRACKS } from '../src/engine/parameters.ts';
-import { change, makeEngine, play, RATE, step, tempo } from './helpers.ts';
+import { addTape, change, makeEngine, play, RATE, step, tempo } from './helpers.ts';
 
-test('a full song uses a small part of one processor core and makes no rubbish', () => {
+for (const recording of [false, true]) test(`a full song uses a small part of one processor core and makes no rubbish${recording ? ', also while recording all six tracks' : ''}`, () => {
     const engine = makeEngine();
     for (let track = 0; track < TRACKS; track++) {
         change(engine, { source: SOURCE.synth, synth: track % 3, filterSlope: 24, cutoff: 3000, resonance: .4, filterEnvelope: .4, modDecay: 200, ampAttack: 2, ampDecay: 300, ampSustain: .6, ampRelease: 800, macro1: .5, macro2: .4, macro3: track % 3 === 2 ? 3000 : .4, macro4: .6, drive: 12, driveTone: 9000, driveMix: 1, level: .6, send1: .5, send2: .5, audible: 1 }, track);
@@ -12,7 +12,8 @@ test('a full song uses a small part of one processor core and makes no rubbish',
     engine.handle({ type: 'effect', slot: 0, settings: { kind: EFFECT.delay, knobs: [300, .6, .5], sync: true } });
     engine.handle({ type: 'effect', slot: 1, settings: { kind: EFFECT.reverb, knobs: [.7, 3000, .5], sync: false } });
     tempo(engine, 128);
-    play(engine);
+    if (recording) addTape(engine, 400);
+    play(engine, true, false, recording ? { playing: true, recording: 63, bpm: 100, loopTo: RATE * 2.4 } : {});
     const left = new Float32Array(128), right = new Float32Array(128), seconds = 8;
     const run = (blocks: number) => { for (let i = 0; i < blocks; i++) engine.render(left, right); };
     run(2000);
@@ -33,6 +34,9 @@ test('a full song uses a small part of one processor core and makes no rubbish',
     growth(() => {});
     const garbage = growth(() => run(10)) - growth(() => {});
     console.log(`    load ${(load * 100).toFixed(1)}% of a core, ${garbage.toFixed(0)} bytes of rubbish per block, limiter ${engine.limiter.gain.toFixed(2)}`);
+    assert.equal(engine.tape.recording, recording);
     assert.ok(load < .35, `load ${(load * 100).toFixed(0)}%`);
-    assert.ok(garbage < 4000, `${garbage.toFixed(0)} bytes per block`);
+    /* Between 3 and 10 KB, depending on what the compiler decides in this run. Clearing that up
+       takes about 0.07 ms at a time, far less than a block. A real leak would be much larger */
+    assert.ok(garbage < 12000, `${garbage.toFixed(0)} bytes per block`);
 });

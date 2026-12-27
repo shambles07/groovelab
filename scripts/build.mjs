@@ -15,7 +15,7 @@ await mkdir('dist');
 await copyPage();
 
 const builder = await context({
-    entryPoints: { engine: 'src/engine/worklet.ts', sound: 'src/sound/sound.ts' },
+    entryPoints: { engine: 'src/engine/worklet.ts', sound: 'src/sound/sound.ts', mixdown: 'src/sound/mixdown-worker.ts' },
     outdir: 'dist',
     bundle: true,
     format: 'iife',
