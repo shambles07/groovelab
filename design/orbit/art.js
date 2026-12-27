@@ -1,0 +1,129 @@
+'use strict';
+/* Drawings and icons, all original. Placeholder pictures: the layout is what is being judged.
+   Every picture is drawn round 0,0 and stays inside a radius of 140. Colour n belongs to knob n. */
+const TAU = Math.PI * 2;
+const range = n => [...Array(n).keys()];
+const r1 = x => Math.round(x * 10) / 10;
+const C = i => `var(--c${i})`;
+
+const line = (n, point) => range(n + 1).map(i => { const [x, y] = point(i / n); return `${i ? 'L' : 'M'}${r1(x)} ${r1(y)}`; }).join('');
+const circle = (x, y, r, fill, more = '') => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(Math.max(0, r))}" fill="${fill}" ${more}/>`;
+const rect = (x, y, w, h, fill, more = '') => `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(Math.max(0, w))}" height="${r1(Math.max(0, h))}" fill="${fill}" ${more}/>`;
+const stroke = (d, colour, width, more = '') => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${more}/>`;
+const polar = (r, turn) => [r * Math.cos(turn * TAU - TAU / 4), r * Math.sin(turn * TAU - TAU / 4)];
+const arc = (r, from, to, n = 32) => line(n, k => polar(r, mix(from, to, k)));
+const loop = (n, radius) => `${line(n, k => polar(radius(k), k))}Z`;
+const wedge = (inner, outer, from, to, n = 12) => `${arc(outer, from, to, n)}${arc(inner, to, from, n).replace('M', 'L')}Z`;
+
+const wave = (x, shape) => {
+    const f = x - Math.floor(x), sine = Math.sin(TAU * f), saw = 1 - 2 * f, square = Math.tanh(7 * sine);
+    return shape < .5 ? mix(sine, saw, shape * 2) : mix(saw, square, shape * 2 - 1);
+};
+/* Envelope stage: how far along (0..1) after k of its time. 0 linear, 1 exponential, 2 logarithmic */
+const bend = (k, kind) => kind === 1 ? k ** 3 : kind === 2 ? 1 - (1 - k) ** 3 : k;
+/* Falling stages use the usual meaning: exponential drops fast and then settles */
+const fall = (k, kind) => bend(k, kind === 1 ? 2 : kind === 2 ? 1 : 0);
+
+const ears = (width, e) => [.25, .75].map(a => stroke(arc(140 + e * 4, a - .01 - width * .12, a + .01 + width * .12), C(3), 6)).join('');
+const BOX = [-122, -80, 244, 150];
+
+/* v: four values 0..1, alt: states of the small buttons, e: note energy, t: phase, x: extra state */
+const ART = {
+    analog([shape, detune, sub, width], alt, e, t) {
+        const ring = (offset, r, depth) => loop(240, k => r + depth * wave(k * 6 + offset + t * .05, shape));
+        return `<path d="${ring(.06 + detune * .5, 96, 20)}" fill="${C(1)}"/><path d="${ring(0, 86, 18 + e * 10)}" fill="${C(0)}"/>${circle(0, 0, 12 + sub * 48 + e * 5, C(2))}${ears(width, e)}`;
+    },
+    fm([ratio, depth, feedback, width], alt, e, t) {
+        const petals = Math.max(2, Math.round(2 + ratio * 12)), size = 12 + depth * 56 + e * 8;
+        const bloom = scale => loop(300, k => { const a = k * TAU * petals + t; return scale * (54 + size * (.5 + .5 * Math.sin(a + feedback * 1.6 * Math.sin(a)))); });
+        return `<path d="${bloom(1)}" fill="${C(0)}"/>${stroke(bloom(.78), C(1), 2 + depth * 6)}${circle(0, 0, 46, 'var(--screen)')}${stroke(line(90, k => polar(k * 40, k * (.4 + feedback * 3.4))), C(2), 4)}${ears(width, e)}`;
+    },
+    string([pluck, bright, decay, width], alt, e, t) {
+        const dent = k => { const d = Math.abs(((k - pluck + 1.5) % 1) - .5) * TAU; return Math.exp(-d * d * 5); };
+        return range(1 + Math.round(decay * 7)).map(i => stroke(loop(90, k => 86 - i * 10 + dent(k) * (18 - i * 2)), C(2), 2.5, `opacity="${r1(1 - i * .1)}"`)).join('')
+            + stroke(loop(260, k => 98 + dent(k) * 20 + (2 + bright * 5 + e * 5) * Math.sin(k * TAU * (3 + Math.round(bright * 30)))), C(1), 3)
+            + circle(...polar(121 + e * 8 * Math.cos(t * 30), pluck), 8 + e * 3, C(0)) + ears(width, e);
+    },
+    drum([pitch, decay, tone, punch], alt, e, t, { variant }) {
+        const sides = 3 + variant.index % 6, body = 46 + (1 - pitch) * 44;
+        const skin = r => loop(sides * 20, k => { const a = ((k * sides) % 1 - .5) * TAU / sides; return r * mix(Math.cos(Math.PI / sides) / Math.cos(a), 1, 1 - tone); });
+        return range(1 + Math.round(decay * 6)).map(i => stroke(skin(body + 9 + i * 8 + e * 10), C(1), 2, `opacity="${r1(1 - i * .13)}"`)).join('')
+            + `<path d="${skin(body)}" fill="${C(0)}"/><path d="${skin(body * .62)}" fill="${C(2)}"/>${circle(0, 0, 4 + punch * 20 + e * 14, C(3))}`;
+    },
+    filter([cutoff, peak, slope, env], alt, e, t, { variant }) {
+        const [x, y, w, h] = BOX, poles = 1 + Math.round(slope * 3), steep = 5 + poles * 5;
+        const low = k => 1 / Math.sqrt(1 + Math.exp((k - cutoff) * steep * 2)), high = k => low(2 * cutoff - k);
+        const body = { 'Low-pass': low, 'High-pass': high, 'Band-pass': k => Math.min(1, 1.5 * low(k - .08) * high(k + .08)) }[variant.name];
+        const at = k => [x + k * w, y + h - clamp((body(k) + peak * .5 * Math.exp(-(((k - cutoff) * 16) ** 2))) / 1.5) * h];
+        const reach = clamp(cutoff + (alt[3] ? -1 : 1) * env * .35), side = variant.name === 'High-pass' ? -1 : 1, [cx, cy] = at(cutoff);
+        return `<path d="${line(140, at)}L${x + w} ${y + h}L${x} ${y + h}Z" fill="${C(0)}"/>${stroke(line(30, k => at(clamp(cutoff + side * mix(.02, .34 / Math.sqrt(poles), k)))), C(2), 4)}`
+            + stroke(`M${r1(cx)} ${y + 6}H${r1(x + reach * w)}`, C(3), 4) + circle(x + reach * w, y + 6, 6, C(3)) + circle(cx, cy, 5 + peak * 8 + e * 3, C(1), 'stroke="var(--screen)" stroke-width="2"');
+    },
+    envelope([attack, decay, sustain, release], alt, e) {
+        const [x, y, w, h] = BOX, base = y + h, a = .05 + attack * .26, d = .05 + decay * .26, hold = .14, r = .05 + release * .28;
+        const stage = (i, from, len, level) => `<path d="${line(36, k => [x + (from + len * k) * w, base - h * level(k)])}L${r1(x + (from + len) * w)} ${base}L${r1(x + from * w)} ${base}Z" fill="${C(i)}"/>`;
+        return stage(0, 0, a, k => bend(k, alt[0])) + stage(1, a, d, k => 1 - (1 - sustain) * fall(k, alt[1])) + stage(2, a + d, hold, () => sustain) + stage(3, a + d + hold, r, k => sustain * (1 - fall(k, alt[3]))) + circle(x + a * w, y, 3 + e * 6, 'var(--screen-ink)');
+    },
+    delay([time, repeats, tone, wet], alt, e) {
+        const [x, y, w, h] = BOX, gap = w * (.09 + time * .2), floor = y + h * .82, r = h * .19;
+        return rect(x, floor + 4, w, 2 + wet * 20, C(3)) + range(12).filter(i => i * gap < w - r).map(i => {
+            const size = r * (.32 + repeats * .68) ** i, lift = i % 2 ? h * .34 : 0;
+            return i ? circle(x + r + i * gap, floor - size - lift, size, C(1)) + circle(x + r + i * gap, floor - size - lift, size * (.15 + tone * .6), C(2)) : circle(x + r, floor - r - e * h * .2, r, C(0));
+        }).join('');
+    },
+    reverb([size, decay, tone, wet], alt, e) {
+        const [, , w, h] = BOX, walls = 2 + Math.round(decay * 7), s = .4 + size * .6;
+        const room = (k, fill, more) => rect(-w * k / 2, -5 - h * k / 2, w * k, h * k, fill, more);
+        return room(s, C(0)) + range(walls).map(i => room(s * (1 - (i + 1) / (walls + 1.6)), 'none', `stroke="var(--screen)" stroke-width="${r1(1.5 + e * 3)}"`)).join('') + circle(0, -5, h * (.05 + tone * .12) + e * 4, C(2)) + rect(-w * s / 2, -5 + h * s / 2, w * s, 3 + wet * 20, C(3));
+    },
+    chorus([rate, depth, spread, wet], alt, e, t) {
+        const [x, y, w, h] = BOX;
+        return range(4).map(i => stroke(line(90, k => [x + k * w, y + h / 2 + (i - 1.5) * spread * 44 + (6 + depth * 30 + e * 6) * Math.sin(k * TAU * (1 + rate * 5) + i * .9 + t)]), C(i), 3 + (i === 3 ? wet * 5 : 0))).join('');
+    },
+    drive([amount, tone, bias, wet], alt, e) {
+        const [x, y, w, h] = BOX, mid = y + h / 2, shape = k => Math.tanh((k * 2 - 1 + bias * .5) * (1 + amount * 9));
+        return stroke(`M${x} ${mid}H${x + w}M0 ${y}V${y + h}`, 'var(--line)', 1) + rect(x, y - 2, w * wet, 4, C(3)) + stroke(line(120, k => [x + k * w, mid - shape(k) * h * .42]), C(0), 5 + e * 3)
+            + circle(-bias * w * .25, mid, 6, C(2)) + stroke(line(60, k => [x + k * w, mid - shape(k) * h * (.1 + tone * .24)]), C(1), 3);
+    },
+    motion([rate, shape, fade, amount], alt, e, t) {
+        const [x, y, w, h] = BOX, cycles = 1 + Math.round(rate * 11), mid = y + h / 2, size = k => clamp(fade ? k / (fade * .8) : 1) * amount * h * .48;
+        const at = k => [x + k * w, mid - (alt[3] ? -1 : 1) * size(k) * wave(k * cycles, shape)], edge = s => line(20, k => [x + (s < 0 ? 1 - k : k) * w, mid - s * size(s < 0 ? 1 - k : k)]);
+        return `<path d="${edge(1)}${edge(-1).replace('M', 'L')}Z" fill="${C(3)}" opacity=".3"/>${range(cycles + 1).map(i => rect(x + i / cycles * w - 1.5, y + h - 8, 3, 8, C(0))).join('')}${stroke(`M${x} ${mid}h${r1(fade * .8 * w)}`, C(2), 3)}${stroke(line(300, at), C(1), 3)}${circle(...at((t * .12) % 1), 6, C(0))}`;
+    },
+    /* Tape: six rings, one lap is the whole loop. The playhead is a clock hand. */
+    tape([position, speed, start, length], alt, e, t, { levels, selected, tapeTime }) {
+        const head = (position + tapeTime * .06) % 1, end = start + Math.max(.02, length);
+        const clips = [[.02, .48], [.5, .98], [.12, .37], [.62, .87], [.05, .3], [.4, .95]];
+        return (alt[3] ? '' : `<path d="${wedge(34, 144, start, end, 60)}" fill="${C(3)}" opacity=".2"/>${stroke(line(1, k => polar(mix(34, 144, k), start)), C(2), 3)}${stroke(line(1, k => polar(mix(34, 144, k), end)), C(3), 3)}`)
+            + clips.map(([a, b], i) => stroke(arc(44 + i * 18, 0, 1, 60), 'var(--step)', 1.5) + stroke(arc(44 + i * 18, a, b, 50), 'var(--screen-ink)', selected.has(i) ? 11 : 6, `opacity="${r1((selected.has(i) ? .75 : .35) + levels[i] * .25)}" stroke-linecap="butt" style="stroke-linecap:butt"`)).join('')
+            + stroke(line(1, k => polar(mix(24, 148, k), head)), C(0), 3) + circle(0, 0, 12 + Math.abs(speed - .5) * 16, C(1));
+    },
+    /* Mixer: six wedges, length is level, tilt is pan. */
+    mixer(v, alt, e, t, { levels, selected, lead, trackValues }) {
+        return range(6).map(i => {
+            const [level, pan] = trackValues(i), at = i / 6, half = .062, reach = 40 + level * 92;
+            return `<path d="${wedge(34, 134, at - half, at + half)}" fill="var(--step)" opacity=".5"/><path d="${wedge(34, reach, at - half, at + half)}" fill="${i === lead ? C(0) : 'var(--screen-ink)'}" opacity="${selected.has(i) ? 1 : .4}"/><path d="${wedge(34, 34 + (reach - 34) * levels[i], at - half * .3, at + half * .3)}" fill="var(--screen)"/>`
+                + circle(...polar(141, at + (pan - .5) * half * 2), 4, i === lead ? C(1) : 'var(--screen-ink)') + `<text x="${r1(polar(21, at)[0])}" y="${r1(polar(21, at)[1] + 4)}" text-anchor="middle" font-size="12" fill="var(--screen-ink)">${i + 1}</text>`;
+        }).join('');
+    },
+    master([tone, drive, squeeze, ceiling], alt, e, t, { levels }) {
+        const loud = levels.reduce((a, b) => a + b, 0) / 6, limit = 70 + ceiling * 70;
+        return stroke(arc(limit, 0, 1, 60), C(3), 3) + `<path d="${loop(120, k => (40 + loud * 60 * (1 - squeeze * .5)) * (1 + (tone - .5) * .7 * Math.cos(k * TAU)) + drive * 9 * Math.sin(k * TAU * 18))}" fill="${C(1)}"/>` + circle(0, 0, 34 - squeeze * 18, C(2)) + circle(...polar(56, tone - .5), 7, C(0));
+    },
+};
+
+/* ---------- Icons, 24 x 24 ---------- */
+const icon = (body, box = '0 0 24 24') => `<svg viewBox="${box}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const effectIcon = n => icon(`<path d="M3 18V6h7M3 12h6M13 6l8 12M21 6l-8 12"/><path d="${n === 1 ? 'M26 8.500l2-1.500v7' : 'M25.500 8.700c.4-2.200 4.300-2.200 4.300.2 0 1.700-2.800 2.800-4.400 5.100h4.600'}" stroke-width="1.300"/>`, '0 4 32 16').replace('1.6', '1.2');
+const curveIcon = (kind, rising) => icon(`<path d="${line(14, k => [3 + k * 18, rising ? 20 - 16 * bend(k, kind) : 4 + 16 * fall(k, kind)])}"/>`);
+const ICONS = {
+    synth: icon('<path d="M2 12c2.500-9 5-9 7.500 0s5 9 7.500 0 3-5 5-5"/>'),
+    drum: icon('<ellipse cx="12" cy="8" rx="9" ry="4"/><path d="M3 8v8c0 2.200 4 4 9 4s9-1.800 9-4V8M7.500 11.500v8M16.500 11.500v8"/>'),
+    /* A compact cassette, drawn from scratch and tilted like a pick-up */
+    tape: icon('<g transform="rotate(-9 12 12)"><rect x="1.500" y="4.500" width="21" height="15" rx="1.500"/><path d="M5 8h14v6.500H5zM6.500 19.500l1.300-3h8.400l1.300 3"/><circle cx="8.700" cy="11.200" r="1.500"/><circle cx="15.300" cy="11.200" r="1.500"/><path d="M10.200 11.200h3.600"/></g>'),
+    mixer: icon('<path d="M5 3v18M12 3v18M19 3v18"/><path d="M3 8h4M10 15h4M17 10h4" stroke-width="3.500" stroke-linecap="butt"/>'),
+    settings: icon('<path d="M3 5h18M3 12h18M3 19h18"/><path d="M8 3v4M15 10v4M10 17v4" stroke-width="3.500" stroke-linecap="butt"/>'),
+    filter: icon('<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>'), envelope: icon('<path d="M2 20L8 4l4 8h5l5 8"/>'), motion: icon('<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>'),
+    play: icon('<path d="M7 4l13 8-13 8z" fill="currentColor"/>'), stop: icon('<rect x="5" y="5" width="14" height="14" fill="currentColor"/>'), rec: icon('<circle cx="12" cy="12" r="7" fill="currentColor"/>'),
+    left: icon('<path d="M15 5l-7 7 7 7"/>'), right: icon('<path d="M9 5l7 7-7 7"/>'), minus: icon('<path d="M5 12h14"/>'), plus: icon('<path d="M5 12h14M12 5v14"/>'),
+};

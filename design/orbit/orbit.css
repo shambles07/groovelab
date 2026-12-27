@@ -1,0 +1,203 @@
+/* ==========================================================================
+   Styles. Each one is only a set of tokens plus a knob finish, so the layout
+   can never drift between them. --c0 to --c3 are the four knob colours.
+   ========================================================================== */
+body.graphite {
+    --bg: #1a1b1d; --panel: #242629; --line: #3b3e43; --ink: #ececea; --dim: #a3a6ab;
+    --screen: #101113; --screen-ink: #ececea; --step: #2f3236;
+    --key: #d9dad8; --key-ink: #1a1b1d; --key-dark: #101113; --key-gap: #1a1b1d;
+    --r: .35em; --font: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+    --c0: #ff6b4a; --c1: #f2c14e; --c2: #5fd0b5; --c3: #7aa7ff; color-scheme: dark;
+    --own0: #ff6b4a; --own1: #f2c14e; --own2: #5fd0b5; --own3: #7aa7ff;
+}
+body.aluminium {
+    --bg: #d5d7d9; --panel: #e4e5e7; --line: #a9adb1; --ink: #17181a; --dim: #54585d;
+    --screen: #17181a; --screen-ink: #f1f1ef; --step: #b9bcc0;
+    --key: #f7f7f6; --key-ink: #17181a; --key-dark: #232528; --key-gap: #a9adb1;
+    --r: .7em; --font: "Inter Tight", Helvetica, Arial, sans-serif;
+    --c0: #ff7352; --c1: #f2c14e; --c2: #5fd0b5; --c3: #7aa7ff; color-scheme: light;
+    --own0: #ff7352; --own1: #f2c14e; --own2: #5fd0b5; --own3: #7aa7ff;
+}
+body.harbour {
+    --bg: #0d3f47; --panel: #14505a; --line: #2b6b75; --ink: #eaf6f3; --dim: #a9cdca;
+    --screen: #072a31; --screen-ink: #eaf6f3; --step: #1b5a64;
+    --key: #dff1ec; --key-ink: #072a31; --key-dark: #072a31; --key-gap: #0d3f47;
+    --r: .9em; --font: Figtree, system-ui, sans-serif;
+    --c0: #ff8fa3; --c1: #ffe08a; --c2: #7fe0d4; --c3: #c5b4ff; color-scheme: dark;
+    --own0: #ff8fa3; --own1: #ffe08a; --own2: #7fe0d4; --own3: #c5b4ff;
+}
+body.sunset {
+    --bg: #2a1230; --panel: #371a3e; --line: #6b3c70; --ink: #ffeef2; --dim: #d0aecb;
+    --screen: #180a1c; --screen-ink: #ffeef2; --step: #472350;
+    --key: #ffe9e4; --key-ink: #2a1230; --key-dark: #180a1c; --key-gap: #2a1230;
+    --r: 0em; --font: Saira, "Trebuchet MS", sans-serif;
+    --c0: #ff5c8a; --c1: #ffb054; --c2: #4fd6e0; --c3: #c79bff; color-scheme: dark;
+    --own0: #ff5c8a; --own1: #ffb054; --own2: #4fd6e0; --own3: #c79bff;
+}
+/* Colour-vision palettes, chosen by simulating each condition */
+body[data-colours=redgreen]   { --c0: #ffb000; --c1: #ffffff; --c2: #4aa8ff; --c3: #009e73; }
+body[data-colours=blueyellow] { --c0: #e0561b; --c1: #ffb000; --c2: #ffffff; --c3: #56b4e9; }
+body[data-colours=mono]       { --c0: #ffffff; --c1: #cfcfcf; --c2: #9d9d9d; --c3: #777777; }
+
+/* ---------- Page: one screen, never scrolls ---------- */
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+    margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.3 var(--font);
+    overflow: hidden; overscroll-behavior: none; display: flex; flex-direction: column;
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none;
+}
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: none; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+svg { display: block; }
+
+.bar { display: flex; align-items: center; gap: 4px 18px; padding: 4px 16px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.bar strong { font-size: 20px; font-weight: 500; letter-spacing: -.01em; }
+.bar #words { margin-left: auto; font-size: 14px; color: var(--dim); }
+.styles { display: flex; }
+.styles button { height: 36px; padding: 0 12px; font-size: 14px; font-weight: 500; color: var(--dim); border-bottom: 2px solid transparent; }
+.styles [aria-checked=true] { color: var(--ink); border-color: var(--ink); }
+
+#stage { flex: 1; min-height: 0; overflow: hidden; position: relative; display: flex; justify-content: center; align-items: center; }
+
+/* ---------- Device: 1em = device width / 100, set by script ---------- */
+.device { position: relative; flex: none; width: 100em; height: 60em; }
+.tile {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+    display: grid; place-items: center; align-content: center; gap: .45em; position: relative;
+}
+.tile svg { width: max(20px, 2.5em); height: max(20px, 2.5em); }
+.tile small, .label { font-size: max(11px, 1.15em); font-weight: 500; }
+.tile .hint { position: absolute; right: .5em; top: .35em; }
+.hint { font-size: max(9px, .9em); color: var(--dim); font-weight: 500; font-style: normal; line-height: 1; }
+body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
+.tile.active { background: var(--screen); color: var(--screen-ink); border-color: var(--hue); box-shadow: inset 0 -.25em 0 var(--hue); }
+.tile.active svg { color: var(--hue); }
+.play.on, .play.on svg { color: var(--c2); } .aluminium .play.on, .aluminium .rec.on { background: var(--screen); }
+.rec svg { color: #ff5148; } .aluminium .rec svg { color: #d92f26; } .rec.on { border-color: #ff5148; box-shadow: inset 0 0 0 1px #ff5148; color: #ff5148; }
+
+.modes, .transport { position: absolute; top: .5em; width: 8.6em; height: 40em; display: grid; grid-template-rows: repeat(4, 1fr); gap: .8em; }
+.modes { left: 1em; } .transport { right: 1em; }
+
+/* Knobs */
+.enc { position: absolute; width: 16.8em; height: 19.6em; text-align: center; }
+.enc:nth-of-type(1) { left: 11.6em; top: .5em; } .enc:nth-of-type(2) { right: 11.6em; top: .5em; }
+.enc:nth-of-type(3) { left: 11.6em; top: 20.9em; } .enc:nth-of-type(4) { right: 11.6em; top: 20.9em; }
+.knob { width: 11.8em; height: 11.8em; margin: 0 auto; border-radius: 50%; cursor: grab; }
+.knob:active { cursor: grabbing; } .knob svg { width: 100%; height: 100%; }
+.enc .name { display: block; margin-top: -.5em; font-size: max(12px, 1.3em); color: var(--dim); font-weight: 500; line-height: 1.2; }
+.enc.sel .name { color: var(--ink); } .enc.sel .name::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .45em; background: var(--c); border-radius: 50%; vertical-align: .08em; }
+.val { font-size: max(16px, 2.1em); font-weight: 500; line-height: 1.1; min-width: 3em; min-height: 32px; font-variant-numeric: tabular-nums; white-space: nowrap; touch-action: manipulation; }
+.val input { width: 5em; background: transparent; border: 0; border-bottom: 1px solid currentColor; outline: 0; text-align: center; padding: 0; font-size: max(16px, 1em); }
+.enc .hint { position: absolute; left: .6em; top: .3em; }
+/* The small button under a knob: its second job. Always there, lit only when it has one. */
+.alt { margin-top: .35em; min-width: 7em; height: max(28px, 2.7em); border: 1px solid var(--line); border-radius: var(--r); display: inline-flex; align-items: center; justify-content: center; gap: .5em; padding: 0 .7em; }
+.alt svg { width: 1.7em; height: 1.7em; } .alt span { font-size: max(11px, 1.1em); font-weight: 500; }
+.alt.lit { background: var(--screen); color: var(--c); border-color: var(--c); }
+.alt:disabled { opacity: .3; }
+.enc.blank .knob, .enc.blank .name, .enc.blank .val { opacity: .2; pointer-events: none; }
+
+/* Knob finishes: same parts, different treatment */
+.knob .disc { fill: var(--panel); stroke: var(--line); } .knob .track { stroke: var(--step); } .knob .fill { stroke: var(--c); } .knob .mark { stroke: var(--ink); }
+.knob .ticks { stroke: none; }
+.graphite .knob .disc { fill: #2a2c30; } .graphite .knob .track, .graphite .knob .fill { stroke-width: 3; } .graphite .knob .ticks { stroke: #5b5f66; } .graphite .knob .mark { stroke-width: 3; }
+.aluminium .knob .disc { fill: url(#metal); stroke: #8f9397; } .aluminium .knob .track { stroke: #17181a; stroke-width: 11; } .aluminium .knob .fill { stroke-width: 5; } .aluminium .knob .mark { stroke-width: 4; }
+.harbour .knob .disc { fill: var(--c); stroke: none; } .harbour .knob .track, .harbour .knob .fill { stroke-width: 6; } .harbour .knob .mark { stroke: var(--screen); stroke-width: 5; }
+.sunset .knob .disc { fill: none; stroke: var(--c); stroke-width: 1.5; } .sunset .knob .track { stroke-width: 1.5; stroke: var(--line); } .sunset .knob .fill { stroke-width: 6; stroke-linecap: butt; } .sunset .knob .mark { stroke: var(--c); stroke-width: 3; }
+
+/* Picture and step ring */
+.picture { position: absolute; left: 29.6em; top: .3em; width: 40.8em; height: 40.8em; }
+.picture > svg { width: 100%; height: 100%; } .ring path { cursor: pointer; }
+.slot { position: absolute; left: 50%; transform: translateX(-50%); color: var(--screen-ink); display: flex; align-items: center; justify-content: center; }
+.slot.top { top: 4.7em; height: max(32px, 3.2em); }
+.slot.bottom { bottom: 4.3em; font-size: max(12px, 1.2em); color: var(--screen-ink); opacity: .75; }
+.slot .arrow { width: max(32px, 3em); height: max(32px, 3em); display: grid; place-items: center; } .slot .arrow svg { width: 1.5em; }
+.slot .what { font-size: max(14px, 1.6em); font-weight: 500; min-width: 6em; text-align: center; white-space: nowrap; }
+.toggle { display: flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.toggle button { height: max(30px, 2.7em); padding: 0 1.1em; } .toggle button span { font-size: max(12px, 1.25em); font-weight: 500; }
+.toggle .on { background: var(--screen-ink); color: var(--screen); }
+
+/* The row between picture and keyboard */
+.row { position: absolute; left: 1em; right: 1em; top: 41.9em; height: 6.2em; display: grid; grid-template-columns: 27em 1fr 27em; gap: 1em; }
+.pages { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8em; }
+.fx { padding: 0; display: grid; grid-template: 60% 40% / 1fr 1fr; gap: 0; overflow: hidden; }
+.fx button { width: 100%; height: 100%; display: grid; place-items: center; position: relative; }
+.fx button:nth-child(1) { border-right: 1px solid var(--line); } .fx button:nth-child(3) { grid-column: span 2; border-top: 1px solid var(--line); font-size: 1em; }
+.fx svg { width: max(26px, 3.1em); height: max(17px, 2.1em); } .fx button.on { background: var(--hue); color: #111; } .fx.active { box-shadow: none; } .fx.active button.on svg { color: #111; } .fx.active svg { color: inherit; }
+.fx small { font-size: max(10px, 1em); }
+.tracks { display: grid; grid-template-columns: repeat(6, 1fr); padding: 0 .8em; }
+.tracks button { height: 100%; width: 100%; display: grid; justify-items: center; align-content: center; gap: .35em; }
+.tracks i { width: 1.9em; height: 1.9em; border-radius: calc(var(--r) * .4); background: var(--screen); position: relative; overflow: hidden; }
+.tracks i::before { content: ""; position: absolute; inset: 0; background: var(--hue); opacity: var(--level, 0); }
+.tracks span { font-size: max(11px, 1.1em); color: var(--dim); font-weight: 500; }
+.tracks .on i { outline: .18em solid var(--ink); outline-offset: .18em; } .tracks .on span { color: var(--ink); }
+.tempo { grid-template-columns: auto auto 1fr; padding: 0 1.2em; justify-items: start; align-items: center; cursor: ns-resize; }
+.tempo b { font-size: max(20px, 3em); font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; } .tempo .beats { display: flex; gap: .45em; justify-self: end; }
+.tempo .beats i { width: .8em; height: .8em; border-radius: calc(var(--r) * .3); background: var(--step); } .tempo .beats .on { background: var(--ink); }
+
+/* Keyboard. What a key prints is what it does, by finger or by computer key. */
+.lower { position: absolute; left: 1em; right: 1em; bottom: 0; height: 11.1em; display: grid; grid-template-columns: 1fr 12em; gap: 1em; }
+.side { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: .8em; } .side .switch { grid-column: span 2; display: flex; padding: 0; overflow: hidden; gap: 0; }
+.switch button { flex: 1; height: 100%; } .switch button + button { border-left: 1px solid var(--line); } .switch .on { background: var(--ink); color: var(--bg); }
+.side .tile svg { width: 1.6em; height: 1.6em; }
+.keys { position: relative; }
+.key { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .3em; cursor: pointer; }
+.key b { font-size: max(11px, 1.25em); font-weight: 600; line-height: 1; } .key span { font-size: max(10px, 1em); opacity: .72; line-height: 1; white-space: nowrap; }
+.white { top: 0; bottom: 0; width: 10%; background: var(--key); color: var(--key-ink); border: 1px solid var(--key-gap); border-radius: 0 0 var(--r) var(--r); padding-bottom: .8em; }
+.black { top: 0; height: 58%; width: 6.4%; background: var(--key-dark); color: #fff; z-index: 1; border-radius: 0 0 var(--r) var(--r); padding-bottom: .6em; border: 1px solid var(--key-gap); border-top: 0; }
+.key.down { filter: brightness(.8); } .black.down { filter: brightness(1.9); }
+.pads { display: grid; grid-template: 1fr 1fr / repeat(8, 1fr); gap: .5em; height: 100%; }
+.pads .key { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); flex-direction: row; justify-content: space-between; align-items: end; padding: .6em .8em; }
+.pads .key:nth-child(4n+1):not(:nth-child(8n+1)) { margin-left: .5em; }
+.pads .key.lit { background: var(--screen); color: var(--screen-ink); border-color: var(--hue); box-shadow: inset 0 0 0 1px var(--hue); } .pads .key.now { background: var(--ink); color: var(--bg); }
+.pads .key.down { background: var(--hue); color: #111; filter: none; }
+body.touch:not(.hints) .key .letter { display: none; }
+
+/* Drawers slide over the knobs next to their button. Nothing underneath moves. */
+.drawer { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--ink); border-radius: var(--r); padding: 1.3em 1.5em; visibility: hidden; opacity: 0; transition: transform .16s ease-out, opacity .16s, visibility .16s; font-size: 1em; }
+.drawer.open { visibility: visible; opacity: 1; transform: none; }
+.drawer h2 { font-size: max(14px, 1.5em); font-weight: 600; margin: 0 0 .6em; }
+.drawer.settings { right: 10.4em; top: .5em; width: max(300px, 31em); transform: translateX(1.5em); }
+.drawer.speed { right: 1em; bottom: 18.9em; width: max(270px, 27em); transform: translateY(1em); }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: max(36px, 3.9em); border-top: 1px solid var(--line); font-size: 1em; }
+.line > span { font-size: max(13px, 1.25em); } .line .dim { color: var(--dim); font-size: max(12px, 1.15em); }
+.line .toggle button { height: max(30px, 2.8em); } .line .toggle .on { background: var(--ink); color: var(--bg); }
+.swatches { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; padding-bottom: 1em; }
+.swatches button { display: flex; align-items: center; gap: .7em; min-height: max(40px, 3.8em); padding: 0 .7em; border: 1px solid var(--line); border-radius: var(--r); text-align: left; font-size: max(12px, 1.15em); line-height: 1.1; }
+.swatches [aria-checked=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } .swatches i { flex: none; width: 1.9em; height: 1.9em; border: 2px solid #17181a; }
+
+/* Number pad, for touch */
+.pad { position: absolute; left: 50%; top: 20.6em; transform: translate(-50%, -50%); width: max(232px, 25em); z-index: 6; background: var(--panel); border: 1px solid var(--ink); border-radius: var(--r); padding: 1em; display: none; }
+.pad.open { display: block; }
+.pad output { display: flex; justify-content: space-between; align-items: baseline; font-size: max(22px, 2.6em); font-weight: 500; font-variant-numeric: tabular-nums; min-height: 1.3em; } .pad output small { font-size: max(12px, .5em); color: var(--dim); font-weight: 400; }
+.pad .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: .5em; }
+.pad button { height: max(44px, 4.7em); border: 1px solid var(--line); border-radius: var(--r); font-size: max(16px, 1.6em); font-weight: 500; } .pad .word { font-size: max(12px, 1.15em); } .pad .enter { background: var(--ink); color: var(--bg); grid-row: span 2; height: auto; }
+
+/* Tooltip */
+.tip { position: fixed; z-index: 20; left: 0; top: 0; max-width: 250px; padding: 7px 10px; background: var(--ink); color: var(--bg); font-size: 13px; line-height: 1.35; border-radius: min(var(--r), 5px); pointer-events: none; opacity: 0; transition: opacity .1s; }
+.tip.show { opacity: 1; } .tip b { font-weight: 600; } .tip kbd { font: inherit; font-weight: 600; float: right; margin-left: 12px; opacity: .75; }
+
+/* Debug pane: docks beside the device, or under it on tall windows */
+.debug { display: none; }
+body.debugging .debug { display: flex; flex-direction: column; gap: 10px; flex: none; width: 300px; align-self: stretch; padding: 12px 14px; border-left: 1px solid var(--line); background: var(--screen); color: var(--screen-ink); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; overflow: hidden; }
+.debug h2 { font: 600 14px/1.2 var(--font); margin: 0; } .debug pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; } .debug #log { flex: 1; min-height: 0; overflow: hidden; opacity: .85; border-top: 1px solid var(--line); padding-top: 8px; }
+body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debug { width: 100%; height: 190px; flex-direction: row; border-left: 0; border-top: 1px solid var(--line); } .tall .debug > * { flex: 1; } .tall .debug #log { border: 0; padding: 0; }
+
+/* ---------- Phone: the same parts in the same order, stacked ---------- */
+.narrow .device { width: 50em; height: 103em; }
+.narrow .modes { left: 0; top: .5em; width: 50em; height: 6.6em; grid-template: 1fr / repeat(4, 1fr); }
+.narrow .picture { left: 4.600em; top: 7.600em; }
+.narrow .enc, .narrow .enc:nth-of-type(n) { width: 12.2em; height: 16em; top: 49em; right: auto; } .narrow .enc:nth-of-type(1) { left: 0; } .narrow .enc:nth-of-type(2) { left: 12.6em; } .narrow .enc:nth-of-type(3) { left: 25.2em; } .narrow .enc:nth-of-type(4) { left: 37.8em; }
+.narrow .knob { width: 6.6em; height: 6.6em; } .narrow .val { font-size: 14px; min-height: 22px; line-height: 1; } .narrow .alt { min-width: 0; width: 100%; padding: 0; } 
+.narrow .row { left: 0; right: 0; top: 66.5em; height: 13.4em; grid-template: 1fr 1fr / 1fr 1fr; gap: .8em; } .narrow .pages { grid-column: span 2; order: -1; }
+.narrow .tracks { padding: 0 .2em; } .narrow .tempo { padding: 0 .8em; }
+.narrow .transport { right: 0; top: 80.7em; width: 50em; height: 6em; grid-template: 1fr / repeat(4, 1fr); }
+.narrow .lower { left: 0; right: 0; height: 15.4em; grid-template: 4.6em 1fr / 1fr; gap: .6em; } .narrow .side { order: -1; grid-template: 1fr / 2fr 1fr 1fr; } .narrow .side .switch { grid-column: auto; }
+.narrow .drawer.settings { right: 0; top: auto; bottom: 23em; } .narrow .drawer.speed { right: 0; bottom: 30em; } .narrow .pad { top: 28em; }
+.narrow .modes .tile, .narrow .transport .tile { gap: .1em; } .narrow .bar { padding: 2px 10px; gap: 6px; } .narrow .bar #words { display: none; } .narrow .styles button { padding: 0 7px; font-size: 13px; }
+.compact #words { display: none; } .compact .slot.bottom { bottom: 3.3em; }
+.compact:not(.narrow) .knob { width: 8.6em; height: 8.6em; } .compact:not(.narrow) .val { min-height: 24px; line-height: 1; } .compact:not(.narrow) .alt { height: 26px; margin-top: 0; }
+.pads .key span { font-size: max(11px, 1.2em); opacity: .85; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
