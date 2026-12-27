@@ -46,7 +46,7 @@ The page owns all settings. The engine keeps a flat list of numbers per track (`
 ## Milestone 1, in three slices
 
 1. **Playable engine (this one).** Three synths, 16 synthesized drums, filters, drives, envelopes, delay, reverb, and the sequencer with swing, repeats, chance, conditions and parameter locks.
-2. **Tape.** Recording on all six tracks, playback with varispeed, WAV download, and MIDI in.
+2. **Tape.** Done. Recording on all six tracks, playback with varispeed, WAV download, and MIDI in. See below.
 3. **Running it anywhere.** Docker and Compose with HTTPS, `changie`, and the rest of the README.
 
 ## Risks
@@ -56,7 +56,7 @@ The page owns all settings. The engine keeps a flat list of numbers per track (`
 | iPad may be too slow for 48 voices | Measure on the real device first. Then fewer voices, or move the busiest parts to WebAssembly |
 | Safari has a history of crackles and of silent AudioWorklets | Use the device's own sample rate, start sound on the first tap, and check on the iPad |
 | The silent switch of an iPhone or iPad mutes web pages | Ask for a "playback" audio session (iOS 16.4 and later) |
-| Six long stereo tapes do not fit in memory | Slice 2 writes to disk in pieces (OPFS) and sets a maximum length |
+| Six long stereo tapes do not fit in memory | 16-bit pages, silent pages cost nothing, at most 6 minutes and 400 MB. Saving to disk comes with projects |
 | JavaScript cleans up memory when it wants | The engine creates no objects while playing. What the browser itself leaves behind is cleaned up in about 0.07 ms, roughly once a second. A test watches this |
 
 ## Later engines
@@ -72,3 +72,24 @@ Mutable Instruments' Plaits is open source. All 111 files of its sound code carr
 - [Silent AudioWorklet on iOS, Apple forum](https://developer.apple.com/forums/thread/768347)
 - [Crackles in Safari, WebKit bug 221334](https://bugs.webkit.org/show_bug.cgi?id=221334)
 - [Plaits source and licence](https://pichenette.readthedocs.io/en/latest/modules/plaits/open_source/)
+
+## How the tape works
+
+- **What is recorded:** the track's own sound, after its filter and drive but before its fader, pan and
+  sends. You can still mix it afterwards.
+- **Layers, not overwriting.** Each pass over the loop is a new take that plays along with the earlier ones.
+  Nothing writes into an old recording, so undo only has to leave a take out. A pass in which nothing
+  sounded is thrown away.
+- **Tape and pattern on one track.** Where a track has tape under the head, its pattern rests. Otherwise
+  a recorded pattern would play twice from the second round on. Notes you play by hand always sound.
+- **Speed:** the head moves faster or slower through the samples, so pitch follows, as on a real tape. The
+  song's tempo counts too. Slow playback draws a curve through four samples; fast playback averages the
+  samples it passes, or high notes would come back as false low ones.
+- **No clicks:** when the head jumps, the old sound fades out within 1.5 ms *under* the new one, which starts at full
+  strength. The first drum of a loop keeps its punch.
+- **Memory:** 16-bit stereo, 0.19 MB a second for each track at 48 kHz. The page makes empty tape ahead of time and
+  hands it to the audio thread. The limit is 6 minutes, and 400 MB with all layers.
+- **Files:** a second engine in a worker plays the song again as fast as it can, so the file sounds like what you
+  hear. For a loop it keeps the second round, whose start already holds the echoes of its end.
+
+Recordings are lost when the page closes; the page asks first. Projects (later) will save them.

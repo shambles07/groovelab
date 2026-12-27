@@ -14,6 +14,12 @@ Then open http://localhost:4860 (`make dev PORT=5000` picks another port). Brows
 
 Sound needs a secure page. `localhost` counts as one; to open humdrum on another device it has to be served over HTTPS, which comes with the Docker setup.
 
+## Record and save
+
+Choose one or more tracks and press the red button of the tape (Shift Enter). Each round of the loop adds a layer; Undo takes the last one away. On the Tape page, the bin erases the chosen tracks and the arrow saves WAV files. Recordings are not kept when you close the page yet, so save what you like.
+
+MIDI keyboards: Settings, MIDI keyboard, Connect. This works in Chrome and its relatives. Safari has no MIDI, so neither does any browser on an iPad.
+
 ## Where things are
 
 | Folder | What is in it |
