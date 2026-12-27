@@ -3,18 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>humdrum design</title>
-<meta name="claude:search" content="The humdrum groovebox design on one fixed screen: a round picture with the pattern running round it, four reusable knobs, six tape track lights, tempo and an on-screen keyboard. Switch between four visual styles, open the tempo and settings drawers, turn knobs, type values and watch the debug log. A silent interface mock-up of a browser synth, drum and tape instrument.">
+<meta name="claude:search" content="The humdrum groovebox design on one fixed screen: four reusable knobs over a small round picture, a large step sequencer, six live track lights, a swinging metronome, separate tape and pattern transports, and an on-screen keyboard. Browse sound engines as a list or as icons, hold a step to lock knob settings, and record to tape lanes. A silent interface mock-up of a browser synth, drum and tape instrument.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&family=Figtree:wght@400;500;600&family=Inter+Tight:wght@400;500;600&family=Saira:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&family=Figtree:wght@400;500;600&family=Saira:wght@300;400;500;600&display=swap">
 <link rel="stylesheet" href="orbit.css">
 </head>
-<body class="graphite">
-<header class="bar">
-    <strong>humdrum</strong>
-    <div class="styles" id="styles" role="radiogroup" aria-label="Visual style"></div>
-    <span id="words"></span>
-</header>
+<body class="aluminium">
+<header class="bar" id="bar"></header>
 <main id="stage">
     <div class="device" id="device"></div>
     <aside class="debug" id="debug" aria-label="Debug information"></aside>

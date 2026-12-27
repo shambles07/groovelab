@@ -44,6 +44,28 @@ const ART = {
             + stroke(loop(260, k => 98 + dent(k) * 20 + (2 + bright * 5 + e * 5) * Math.sin(k * TAU * (3 + Math.round(bright * 30)))), C(1), 3)
             + circle(...polar(121 + e * 8 * Math.cos(t * 30), pluck), 8 + e * 3, C(0)) + ears(width, e);
     },
+    shaper([fold, shape, bias, width], alt, e, t) {
+        const folded = k => Math.sin((wave(k * 5, shape * .5) + bias * .6) * (1 + fold * 6) + e);
+        return `<path d="${loop(300, k => 88 + 24 * folded(k))}" fill="${C(0)}"/>${stroke(loop(200, k => 62 + 12 * wave(k * 5, shape)), C(1), 5)}${circle(bias * 26, 0, 24 + e * 6, C(2))}${ears(width, e)}`;
+    },
+    wavetable([position, warp, detune, width], alt, e, t) {
+        return range(7).map(i => { const near = 1 - Math.min(1, Math.abs(i / 6 - position) * 3); return stroke(line(60, k => [-92 + k * 184, -58 + i * 20 - (8 + near * 16 + e * 5) * wave((k + warp * k * k) * 3 + i * detune * .2, i / 6)]), near > .3 ? C(0) : C(i % 2 + 1), 3 + near * 5, `opacity="${r1(.5 + near / 2)}"`); }).join('') + ears(width, e);
+    },
+    chord([notes, spread, shape, width], alt, e) {
+        const count = 2 + Math.round(notes * 4);
+        return range(count).map(i => { const [x, y] = polar(20 + spread * 56, i / count); return `<path d="${loop(80, k => 34 + e * 5 + 7 * wave(k * 5, shape))}" transform="translate(${r1(x)} ${r1(y)})" fill="${C(i % 3)}" opacity=".88"/>`; }).join('') + ears(width, e);
+    },
+    modal([material, bright, decay, width], alt, e, t) {
+        const sides = 3 + Math.round(material * 7), plate = r => loop(sides * 12, k => { const a = ((k * sides) % 1 - .5) * TAU / sides; return r * Math.cos(Math.PI / sides) / Math.cos(a); });
+        return range(2 + Math.round(decay * 5)).map(i => stroke(plate(110 - i * 10 + e * 5 * Math.cos(t * 30)), C(2), 3, `opacity="${r1(1 - i * .12)}"`)).join('') + `<path d="${plate(56)}" fill="${C(0)}"/>${range(2 + Math.round(bright * 8)).map((i, _, all) => circle(...polar(34, i / all.length), 5, C(1))).join('')}${ears(width, e)}`;
+    },
+    speech([vowel, throat, breath, width], alt, e) {
+        const w = 104 - vowel * 50, h = 18 + vowel * 62 + e * 14;
+        return `<ellipse rx="${r1(w)}" ry="${r1(h + 14)}" fill="${C(0)}"/><ellipse rx="${r1(w - 18)}" ry="${r1(h)}" fill="var(--screen)"/><ellipse cy="${r1(h * .45)}" rx="${r1((w - 18) * (.3 + throat * .45))}" ry="${r1(h * .42)}" fill="${C(1)}"/>${range(Math.round(breath * 9)).map(i => circle(-70 + i * 17, -h - 28 - i % 2 * 8, 4, C(2))).join('')}${ears(width, e)}`;
+    },
+    noise([density, colour, resonance, width], alt, e, t) {
+        return range(20 + Math.round(density * 130)).map(i => { const r = 112 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1) ** (.3 + colour * .5), size = 2.5 + resonance * 5 * ((i * 7) % 5) / 4 + e * 2; return circle(...polar(r, i * .381 + t * .02), size, C(i % 3)); }).join('') + ears(width, e);
+    },
     drum([pitch, decay, tone, punch], alt, e, t, { variant }) {
         const sides = 3 + variant.index % 6, body = 46 + (1 - pitch) * 44;
         const skin = r => loop(sides * 20, k => { const a = ((k * sides) % 1 - .5) * TAU / sides; return r * mix(Math.cos(Math.PI / sides) / Math.cos(a), 1, 1 - tone); });
@@ -91,18 +113,17 @@ const ART = {
         return `<path d="${edge(1)}${edge(-1).replace('M', 'L')}Z" fill="${C(3)}" opacity=".3"/>${range(cycles + 1).map(i => rect(x + i / cycles * w - 1.5, y + h - 8, 3, 8, C(0))).join('')}${stroke(`M${x} ${mid}h${r1(fade * .8 * w)}`, C(2), 3)}${stroke(line(300, at), C(1), 3)}${circle(...at((t * .12) % 1), 6, C(0))}`;
     },
     /* Tape: six rings, one lap is the whole loop. The playhead is a clock hand. */
-    tape([position, speed, start, length], alt, e, t, { levels, selected, tapeTime }) {
-        const head = (position + tapeTime * .06) % 1, end = start + Math.max(.02, length);
-        const clips = [[.02, .48], [.5, .98], [.12, .37], [.62, .87], [.05, .3], [.4, .95]];
+    tape([position, speed, start, length], alt, e, t, { levels, selected, clips }) {
+        const head = position, end = start + Math.max(.02, length);
         return (alt[3] ? '' : `<path d="${wedge(34, 144, start, end, 60)}" fill="${C(3)}" opacity=".2"/>${stroke(line(1, k => polar(mix(34, 144, k), start)), C(2), 3)}${stroke(line(1, k => polar(mix(34, 144, k), end)), C(3), 3)}`)
-            + clips.map(([a, b], i) => stroke(arc(44 + i * 18, 0, 1, 60), 'var(--step)', 1.5) + stroke(arc(44 + i * 18, a, b, 50), 'var(--screen-ink)', selected.has(i) ? 11 : 6, `opacity="${r1((selected.has(i) ? .75 : .35) + levels[i] * .25)}" stroke-linecap="butt" style="stroke-linecap:butt"`)).join('')
-            + stroke(line(1, k => polar(mix(24, 148, k), head)), C(0), 3) + circle(0, 0, 12 + Math.abs(speed - .5) * 16, C(1));
+            + clips.map((lane, i) => stroke(arc(44 + i * 18, 0, 1, 60), '#4b4f55', 1.5) + lane.map(({ a, b }) => stroke(arc(44 + i * 18, a, b, 50), 'var(--screen-ink)', selected.has(i) ? 11 : 6, `opacity="${r1((selected.has(i) ? .75 : .35) + levels[i] * .25)}" style="stroke-linecap:butt"`)).join('')).join('')
+            + stroke(line(1, k => polar(mix(24, 148, k), head)), C(0), 3) + circle(0, 0, 8 + speed * 14, C(1));
     },
     /* Mixer: six wedges, length is level, tilt is pan. */
     mixer(v, alt, e, t, { levels, selected, lead, trackValues }) {
         return range(6).map(i => {
             const [level, pan] = trackValues(i), at = i / 6, half = .062, reach = 40 + level * 92;
-            return `<path d="${wedge(34, 134, at - half, at + half)}" fill="var(--step)" opacity=".5"/><path d="${wedge(34, reach, at - half, at + half)}" fill="${i === lead ? C(0) : 'var(--screen-ink)'}" opacity="${selected.has(i) ? 1 : .4}"/><path d="${wedge(34, 34 + (reach - 34) * levels[i], at - half * .3, at + half * .3)}" fill="var(--screen)"/>`
+            return `<path d="${wedge(34, 134, at - half, at + half)}" fill="#4b4f55" opacity=".5"/><path d="${wedge(34, reach, at - half, at + half)}" fill="${i === lead ? C(0) : 'var(--screen-ink)'}" opacity="${selected.has(i) ? 1 : .4}"/><path d="${wedge(34, 34 + (reach - 34) * levels[i], at - half * .3, at + half * .3)}" fill="var(--screen)"/>`
                 + circle(...polar(141, at + (pan - .5) * half * 2), 4, i === lead ? C(1) : 'var(--screen-ink)') + `<text x="${r1(polar(21, at)[0])}" y="${r1(polar(21, at)[1] + 4)}" text-anchor="middle" font-size="12" fill="var(--screen-ink)">${i + 1}</text>`;
         }).join('');
     },
@@ -124,6 +145,10 @@ const ICONS = {
     mixer: icon('<path d="M5 3v18M12 3v18M19 3v18"/><path d="M3 8h4M10 15h4M17 10h4" stroke-width="3.500" stroke-linecap="butt"/>'),
     settings: icon('<path d="M3 5h18M3 12h18M3 19h18"/><path d="M8 3v4M15 10v4M10 17v4" stroke-width="3.500" stroke-linecap="butt"/>'),
     filter: icon('<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>'), envelope: icon('<path d="M2 20L8 4l4 8h5l5 8"/>'), motion: icon('<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>'),
+    undo: icon('<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8"/>'), close: icon('<path d="M6 6l12 12M18 6L6 18"/>'), down: icon('<path d="M6 9l6 6 6-6"/>'),
+    steps: icon('<path d="M3 14h3v5H3zM8.500 8h3v11h-3zM14 11h3v8h-3zM19.500 5h2v14h-2z"/>'),
+    link: icon('<path d="M9.500 14.500l5-5M8 11l-2.500 2.500a3.500 3.500 0 0 0 5 5L13 16M16 13l2.500-2.500a3.500 3.500 0 0 0-5-5L11 8"/>'),
+    list: icon('<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>'), grid: icon('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>'),
     play: icon('<path d="M7 4l13 8-13 8z" fill="currentColor"/>'), stop: icon('<rect x="5" y="5" width="14" height="14" fill="currentColor"/>'), rec: icon('<circle cx="12" cy="12" r="7" fill="currentColor"/>'),
     left: icon('<path d="M15 5l-7 7 7 7"/>'), right: icon('<path d="M9 5l7 7-7 7"/>'), minus: icon('<path d="M5 12h14"/>'), plus: icon('<path d="M5 12h14M12 5v14"/>'),
 };

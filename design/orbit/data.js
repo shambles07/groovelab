@@ -14,6 +14,8 @@ const CURVES = ['Linear', 'Exp', 'Log'];
 const curve = param => withAlt(param, 'Curve of this stage', ...CURVES);
 const sync = param => withAlt(param, 'Run free or follow the tempo', 'Free', 'Sync');
 
+const TAPE_SPAN = 60;          /* seconds of tape shown at once in this mock-up */
+
 /* ---------- Pages. "variants" fill the slot at the top of the picture ---------- */
 const PAGES = {
     synth: {
@@ -21,6 +23,12 @@ const PAGES = {
             analog: { name: 'Analog', params: [percent('Shape', .3), percent('Detune', .35), percent('Sub', .4), percent('Width', .55)] },
             fm: { name: 'Two-op', params: [stepped('Ratio', .5, 8, .5, ':1', .4), percent('Depth', .5), percent('Feedback', .3), percent('Width', .5)] },
             string: { name: 'String', params: [percent('Pluck', .28), percent('Bright', .5), logScale('Decay', 100, 8000, 'ms', .6), percent('Width', .5)] },
+            shaper: { name: 'Shaper', params: [percent('Fold', .55), percent('Shape', .3), percent('Bias', .2), percent('Width', .5)] },
+            wavetable: { name: 'Wavetable', params: [percent('Position', .4), percent('Warp', .3), percent('Detune', .25), percent('Width', .6)] },
+            chord: { name: 'Chord', params: [stepped('Notes', 2, 6, 1, 'notes', .5), percent('Spread', .5), percent('Shape', .3), percent('Width', .6)] },
+            modal: { name: 'Modal', params: [percent('Material', .4), percent('Bright', .5), logScale('Decay', 100, 8000, 'ms', .55), percent('Width', .5)] },
+            speech: { name: 'Speech', params: [percent('Vowel', .5), percent('Throat', .5), percent('Breath', .25), percent('Width', .4)] },
+            noise: { name: 'Noise', params: [percent('Density', .5), percent('Colour', .5), percent('Resonance', .3), percent('Width', .7)] },
         },
     },
     drum: { name: 'Kit', about: 'Drum', variants: {} },
@@ -42,7 +50,7 @@ const PAGES = {
             name: `LFO ${n}`, kind: 'motion', params: [sync(logScale('Rate', .05, 1100, 'Hz', n === 1 ? .4 : .25)), percent('Shape', n === 1 ? .1 : .8), percent('Fade in', .3), withAlt(percent('Amount', .6), 'Flip the direction', 'Up', 'Down')],
         }])),
     },
-    tape: { name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [percent('Position', .3), withAlt(signed('Speed', '%', 200, .75), 'Tape direction', 'Forward', 'Reverse'), percent('Loop start', .12), withAlt(percent('Loop length', .5), 'Loop on or off', 'Loop on', 'Loop off')] } } },
+    tape: { name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [{ name: 'Position', lo: 0, hi: TAPE_SPAN, unit: 's', start: 0 }, withAlt(logScale('Speed', 25, 200, '%', 2 / 3), 'Tape direction', 'Forward', 'Reverse'), percent('Loop start', .12), withAlt(percent('Loop length', .5), 'Loop on or off', 'Loop on', 'Loop off')] } } },
     mixer: { name: 'Mixer', about: 'Track or master', toggle: true, variants: {} },
 };
 const EFFECTS = {
@@ -83,7 +91,7 @@ function parse(p, text) {
 /* ---------- Visual styles on offer ---------- */
 const STYLES = {
     graphite: { name: 'Graphite', words: 'Technical, matte, hairline, condensed' },
-    aluminium: { name: 'Aluminium', words: 'Industrial, Swiss, machined, neutral' },
+    aluminium: { name: 'Aluminium', words: 'Industrial, Swiss, machined, condensed' },
     harbour: { name: 'Harbour', words: 'Soft-modern, flat, calm, tonal' },
     sunset: { name: 'Sunset', words: 'Retro-futurist, neon-noir, angular, thin' },
 };
