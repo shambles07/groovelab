@@ -22,6 +22,21 @@ Tap a step to switch it on or off, or hold it and turn a knob to change that kno
 - Drag up or down in a lane to change a step, and on sideways to copy the value along. Tap to pick from a list or type a number.
 - The arrows or the mouse wheel scroll the lanes. Drag a lane's name to move it, or tap the name to swap it for another. Page up and Page down do the same as the arrows.
 
+## Patterns
+
+There are 16 patterns. Each holds the steps of all six tracks; the sounds are shared. The **Pattern** button beside the steps shows them all: dark ones have steps in them, light ones are empty.
+
+- Tap an empty one, or **New**, to start from nothing.
+- **Copy**, then tap where the copy goes. **Clear** empties the pattern you are in. Undo takes back both.
+- While the music plays, the pattern you choose starts when the longest track reaches its end. Tap the current one to stay after all.
+- Shift [ and Shift ] go to the previous and next pattern.
+
+Patterns, sounds and tempo are saved in your browser as you work. Settings, **Start over** brings back the example.
+
+## Mixer
+
+Each track has two rows of lights, left and right, with 3 to 6 dB between them. The two needles show how loud the whole mix sounds, one for each side: 0 on the dial is -18 dBFS. Their red light means the limiter is holding back peaks.
+
 ## Record and save
 
 Choose one or more tracks and press the red button of the tape (Shift Enter). Each round of the loop adds a layer; Undo takes the last one away. On the Tape page, the bin erases the chosen tracks and the arrow saves WAV files. Recordings are not kept when you close the page yet, so save what you like.

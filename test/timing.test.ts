@@ -15,7 +15,7 @@ function stepTimes(engine: Engine, seconds: number, eachBlock?: (block: number) 
 
 test('steps land on the exact sample, with no drift over two minutes', () => {
     const engine = makeEngine();
-    engine.handle({ type: 'pattern', track: 0, steps: [step()] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step()] });
     tempo(engine, 137);
     play(engine);
     const times = stepTimes(engine, 120), length = RATE * 60 / 137 / 4;
@@ -26,7 +26,7 @@ test('steps land on the exact sample, with no drift over two minutes', () => {
 
 for (const percent of [20, 50, 67, 80]) test(`${percent}% swing puts the off-beat at ${percent}% of the pair`, () => {
     const engine = makeEngine();
-    engine.handle({ type: 'pattern', track: 0, steps: [step()] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step()] });
     tempo(engine, 120, percent / 100);
     play(engine);
     const times = stepTimes(engine, 2), pair = RATE / 4;
@@ -38,7 +38,7 @@ for (const percent of [20, 50, 67, 80]) test(`${percent}% swing puts the off-bea
 
 test('changing the tempo while playing keeps the beat: no step is lost or doubled', () => {
     const engine = makeEngine();
-    engine.handle({ type: 'pattern', track: 0, steps: [step()] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step()] });
     tempo(engine, 60);
     play(engine);
     const times = stepTimes(engine, 4, block => { if (block === 750) tempo(engine, 240); });
@@ -49,7 +49,7 @@ test('changing the tempo while playing keeps the beat: no step is lost or double
 
 test('a pattern note sounds from its own sample, not from the next block', () => {
     const engine = makeEngine();
-    engine.handle({ type: 'pattern', track: 0, steps: [step(), step(60), ...Array.from({ length: 14 }, () => step())] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(), step(60), ...Array.from({ length: 14 }, () => step())] });
     tempo(engine, 133);
     play(engine);
     const { left } = render(engine, .3), at = Math.round(RATE * 60 / 133 / 4), limiterDelay = 32;
@@ -60,7 +60,7 @@ test('a pattern note sounds from its own sample, not from the next block', () =>
 
 test('repeats split a step into equal parts', () => {
     const engine = makeEngine({ ampSustain: 0, ampDecay: 10 });
-    engine.handle({ type: 'pattern', track: 0, steps: [step(72, { repeats: 4 }), ...Array.from({ length: 15 }, () => step())] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(72, { repeats: 4 }), ...Array.from({ length: 15 }, () => step())] });
     tempo(engine, 60);
     play(engine);
     const { left } = render(engine, .3), part = RATE / 16, energy = (from: number) => loudest(left.subarray(from, from + 400));
@@ -77,7 +77,7 @@ test('conditions and chance', () => {
     assert.deepEqual(passes.filter(p => conditionMet({ every: 0, on: 1 }, p)), [0]);
     assert.deepEqual(passes.filter(p => conditionMet({ every: 0, on: 0 }, p)), [1, 2, 3, 4, 5]);
     const engine = makeEngine();
-    engine.handle({ type: 'pattern', track: 0, steps: [step(60, { chance: .3 })] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(60, { chance: .3 })] });
     tempo(engine, 300);
     play(engine);
     let played = 0, all = 0;
@@ -108,12 +108,12 @@ test('a note being recorded is not heard twice', () => {
     const count = (recording: boolean): number => {
         const engine = makeEngine({ ampRelease: 400 });
         tempo(engine, 120);
-        engine.handle({ type: 'pattern', track: 0, steps: [step(), step(), step(), step()] });
+        engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(), step(), step(), step()] });
         play(engine, true, recording);
         render(engine, .22);
         /* Just before the third step: the interface puts it on that step */
         press(engine, 60);
-        engine.handle({ type: 'pattern', track: 0, steps: [step(), step(), step(60), step()] });
+        engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(), step(), step(60), step()] });
         render(engine, .06);
         return engine.tracks[0].soundingVoices;
     };
@@ -125,7 +125,7 @@ test('locks hold for one step; gliding ones slide there', () => {
     const engine = makeEngine({ level: 0 }), track = engine.tracks[0] as unknown as { target: Float64Array };
     change(engine, { macro1: .2 });
     const macro1 = 20, silent = (locks: Parameters<typeof step>[1]) => step([], locks);
-    engine.handle({ type: 'pattern', track: 0, steps: [silent({}), silent({ locks: [{ setting: macro1, value: .8, glide: true }] }), silent({ locks: [{ setting: macro1, value: .5, glide: false }] }), silent({})] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [silent({}), silent({ locks: [{ setting: macro1, value: .8, glide: true }] }), silent({ locks: [{ setting: macro1, value: .5, glide: false }] }), silent({})] });
     tempo(engine, 60);
     play(engine);
     const seen: number[] = [];
@@ -135,7 +135,7 @@ test('locks hold for one step; gliding ones slide there', () => {
 
 test('stopping silences the pattern but not the keys', () => {
     const engine = makeEngine();
-    engine.handle({ type: 'pattern', track: 0, steps: [step(60, { repeats: 8 })] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(60, { repeats: 8 })] });
     tempo(engine, 60);
     play(engine);
     press(engine, 72);

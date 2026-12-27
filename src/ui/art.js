@@ -5,6 +5,8 @@ const TAU = Math.PI * 2;
 const range = n => [...Array(n).keys()];
 const r1 = x => Math.round(x * 10) / 10;
 const C = i => `var(--c${i})`;
+/* In greyscale the first two shades are too alike to tell synth from drum, so drums take the darkest */
+const trackColour = source => C(source === 'drum' && state.colours === 'mono' ? 3 : HUES[source]);
 
 const line = (n, point) => range(n + 1).map(i => { const [x, y] = point(i / n); return `${i ? 'L' : 'M'}${r1(x)} ${r1(y)}`; }).join('');
 const circle = (x, y, r, fill, more = '') => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(Math.max(0, r))}" fill="${fill}" ${more}/>`;

@@ -38,6 +38,8 @@ const state = {
     tracks: [newTrack('synth', 'analog', ['0.7.3..a0.7.3..5', '0.7.3..a0.c.7.53']), newTrack('drum', 'analog', ['0.3.1.3.0.301.33']), newTrack('synth', 'analog', ['...4...4...4..4.']), newTrack('synth', 'string', ['7.......5.......', 'c.......a.......']), newTrack('synth', 'fm', ['0.0...0.3.....3.', '5.5...5.7.....7.'], 36), newTrack('synth', 'fm', ['................'])],
     selected: new Set([0]), lead: 0, sheet: 0, cursor: 0, edit: null, glide: false, lastNotes: [60],
     pattern: { playing: false, recording: false }, tape: { playing: false, recording: false }, link: true,
+    /* Patterns at rest, which one is open, and the one that waits for the end of the loop; see patterns.js */
+    patterns: Array(PATTERNS).fill(null), patternAt: 0, nextPattern: null,
     clips: Array.from({ length: TRACKS }, () => []), saveWhat: 'mix', savePart: 'loop', saveDepth: '24',
     bpm: 104, tapeBpm: 104, lastOf: { synth: 0, drum: 1 }, signature: [4, 4], swing: .5, click: false, mixerView: 'track',
     /* Used by all tracks: the tape, the master and the two send effects */
@@ -58,6 +60,9 @@ state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.
     state.tracks[1].steps.forEach((step, i) => step.notes.forEach(n => { n.velocity = i % 4 ? .45 + i % 3 * .15 : 1; n.length = .5; })); state.tracks[1].steps[7].ratchet = 2; state.tracks[1].steps[15].chance = 50;
     state.tracks[2].steps.forEach((step, i) => { if (step.notes.length) step.notes = newStep(...[[57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65], [60, 64, 67, 74]][i >> 2]).notes; });
 }
+/* Everything that belongs to the music and not to the screen */
+const PROJECT = ['tracks', 'shared', 'patterns', 'patternAt', 'bpm', 'tapeBpm', 'signature', 'swing', 'lastOf', 'clips'];
+const FIRST_PROJECT = structuredClone(Object.fromEntries(PROJECT.map(key => [key, state[key]])));
 const PREFS = ['tapeStep', 'saveDepth', 'light', 'palette', 'colours', 'browse', 'buttons', 'lanes', 'screen', 'zoom', 'mini'];
 try { const saved = JSON.parse(localStorage.getItem('humdrum-look')) || {}; PREFS.forEach(key => { if (key in saved) state[key] = saved[key]; }); } catch { /* private window: start from the defaults */ }
 state.lanes = cleanLanes(state.lanes);
@@ -97,7 +102,7 @@ function shownValue(i) {
     const base = values()[i], steps = track().steps;
     if (editing()) return lockOf(editing(), i)?.v ?? base;
     if (!slot(i).lock || !state.pattern.playing || live.position < 0) return base;
-    const now = live.position % steps.length, lock = lockOf(steps[now], i);
+    const now = stepAt(live.position, steps.length), lock = lockOf(steps[now], i);
     if (!lock) return base;
     return lock.glide ? mix(lockOf(steps[(now + steps.length - 1) % steps.length], i)?.v ?? base, lock.v, live.progress) : lock.v;
 }
@@ -107,11 +112,11 @@ function setLock(i, v, step = editing()) {
 }
 const allLocks = step => Object.values(step.locks).flat().filter(Boolean);
 
-const live = { held: new Map(), glow: new Map(), fires: [], subs: [], progress: 0, elapsed: 0, seq: { notes: [], until: 0 }, chord: null, chordKey: '', shift: { latch: false, held: false }, speed: null, levels: Array(TRACKS).fill(0), lamps: Array(TRACKS).fill(0), loudest: Array(TRACKS).fill(0), energy: 0, phase: 0, beats: 0, position: -1, shown: [0, 0, 0, 0], shownFor: '', press: null };
+const live = { held: new Map(), glow: new Map(), fires: [], subs: [], progress: 0, elapsed: 0, seq: { notes: [], until: 0 }, chord: null, chordKey: '', shift: { latch: false, held: false }, speed: null, levels: Array(TRACKS).fill(0), lamps: Array(TRACKS).fill(0), loudest: Array(TRACKS).fill(0), energy: 0, phase: 0, beats: 0, position: -1, start: 0, shown: [0, 0, 0, 0], shownFor: '', press: null };
 const running = () => state.pattern.playing || state.tape.playing;
 const ticking = () => running() || state.click;
 const undoStack = [];
-const remember = () => { undoStack.push(structuredClone({ tracks: state.tracks, shared: state.shared, bpm: state.bpm, tapeBpm: state.tapeBpm, signature: state.signature, swing: state.swing, clips: state.clips })); if (undoStack.length > 60) undoStack.shift(); };
+const remember = () => { undoStack.push({ ...structuredClone({ tracks: state.tracks, shared: state.shared, bpm: state.bpm, tapeBpm: state.tapeBpm, signature: state.signature, swing: state.swing, clips: state.clips }), patterns: state.patterns, patternAt: state.patternAt }); if (undoStack.length > 60) undoStack.shift(); };
 
 /* ======================================================================
    Commands: the one shared layer. Mouse, touch and
@@ -226,13 +231,13 @@ const commands = {
     },
     swing(unit) { state.swing = clamp(unit); },
     click() { state.click = !state.click; },
-    ...stepCommands,
-    undo() { const last = undoStack.pop(); if (last) { Object.assign(state, last); if (state.mode in SOURCES) state.mode = track().source; } },
+    ...stepCommands, ...patternCommands, ...saveCommands,
+    undo() { const last = undoStack.pop(); if (last) { const moved = last.patternAt !== state.patternAt; Object.assign(state, last); if (moved) settlePattern(); state.sheet = Math.min(state.sheet, sheetCount() - 1); if (state.mode in SOURCES) state.mode = track().source; } },
     light(id) { state.light = id; }, dayNight() { state.light = isNight() ? 'day' : 'night'; }, palette(id) { state.palette = id; },  colours(id) { state.colours = id; }, hints(on) { state.hints = on; }, debug(on) { state.debug = on; },
     drawer(id, pinned) { drawer = drawer.id === id && (drawer.pinned || !pinned) ? { id: '' } : { id, pinned }; },
 };
 let taps = [], drawer = { id: '' }, via = 'start';
-function run(name, ...args) { commands[name](...args); log(name, args); savePrefs(); refresh(); }
+function run(name, ...args) { commands[name](...args); log(name, args); savePrefs(); saveSoon(); refresh(); }
 
 let savedPrefs = '';
 function savePrefs() {
@@ -261,11 +266,11 @@ function toast(text) { const el = $('#toast'); el.textContent = text; el.classLi
 /* A fresh start puts the shared clock back on the first beat */
 function start(which, on) {
     const deck = state[which]; if (deck.playing === on) return;
-    if (on && !running()) { live.beats = 0; live.position = -1; }
-    if (on && which === 'pattern') { live.beats = 0; live.position = -1; live.elapsed = 0; live.follow = true; }
+    if (on && !running()) { live.beats = 0; live.position = -1; live.start = 0; }
+    if (on && which === 'pattern') { live.beats = 0; live.position = -1; live.start = 0; live.elapsed = 0; live.follow = true; }
     if (on && which === 'tape') cueTape();
     deck.playing = on;
-    if (!on) { deck.recording = false; if (which === 'pattern') { live.position = -1; live.elapsed = 0; live.fires = []; } }
+    if (!on) { deck.recording = false; if (which === 'pattern') { live.position = -1; live.elapsed = 0; live.fires = []; live.start = 0; if (state.nextPattern) { putBack(state.nextPattern.at); } settlePattern(); } }
 }
 /* ---------- Playing. A key can sound several notes when chord mode is on ---------- */
 function chordSetup() {
@@ -290,9 +295,9 @@ function noteOn(key, velocity = .8, midi = null) {
     order.forEach((n, i) => { const wait = i * (chord?.strum || 0) * 60000 / state.bpm; sound.noteOn(state.lead, n, velocity, wait / 1000); if (wait) setTimeout(() => { if (live.held.get(key) === notes) { light(n); wake(); } }, wait); else light(n); });
     /* Live recording: the notes land on the nearest step */
     if (state.pattern.recording && state.pattern.playing) {
-        const steps = track().steps, step = steps[Math.round(live.beats * 4) % steps.length];
+        const steps = track().steps, step = steps[stepAt(Math.round(live.beats * 4), steps.length)];
         notes.forEach(n => { if (!step.notes.some(have => have.note === n)) step.notes.push(...newStep(n).notes.map(note => ({ ...note, velocity }))); });
-        sound.sync(); log('recordNote', notes.map(midiName));
+        sound.sync(); saveSoon(); log('recordNote', notes.map(midiName));
     }
     if (drums) { track().variant.drum = `drum-${pad}`; refresh(); }
     log('noteOn', notes.map(midiName)); wake();
@@ -320,7 +325,7 @@ function paintDebug() {
         `Picture   ${stats.fps} fps (rests when nothing moves), ${stats.draw.toFixed(1)} ms per draw`,
         `Audio     ${sound.describe()}`,
         `Page      ${state.mode} / ${pageId()} / ${variantId()}`,
-        `Pattern   ${deckWords(state.pattern)}, step ${live.position < 0 ? '-' : live.position % t.steps.length + 1} of ${t.steps.length}`,
+        `Pattern   ${deckWords(state.pattern)}, step ${live.position < 0 ? '-' : stepAt(live.position, t.steps.length) + 1} of ${t.steps.length}`,
         `Tape      ${deckWords(state.tape)}, ${clockText(headSeconds())}${state.link ? ', linked' : ''}`,
         `Clock     beat ${live.beats.toFixed(2)} at ${state.bpm} BPM, ${state.signature.join('/')}`,
         `Sounding  ${sounding().map(midiName).join(' ') || '-'}`,
@@ -405,13 +410,14 @@ function build() {
             <div class="line"><span>Show all key hints</span>${toggle('hints', [['false', 'Off'], ['true', 'On']])}</div>
             <div class="line"><span>Debug information</span>${toggle('debug', [['false', 'Off'], ['true', 'On']])}</div>
             <div class="line"><span>MIDI keyboard</span><span class="dim" id="midistatus"></span><button class="alt" data-do="midi" id="midibutton"><span>Connect</span></button></div>
-            <div class="line"><span>Microphone, projects</span><span class="dim">Not built yet</span></div></section>
+            <div class="line"><span>Project</span><span class="dim">Saved on this device</span><button class="alt" data-do="startOver" ${tipFor('Start over', 'Back to the example it came with. Undo brings your work back', '')}><span>Start over</span></button></div></section>
         <section class="drawer download" data-drawer="download" aria-label="Download"><h2>Download</h2>
             <div class="line"><span>Save</span>${toggle('saveWhat', SAVE_WHAT)}</div>
             <div class="line"><span>Length</span>${toggle('savePart', SAVE_PART)}</div>
             <div class="line"><span>Quality</span>${toggle('saveDepth', SAVE_DEPTH)}</div>
             <button class="save" id="save" data-do="download"><span></span></button>
             <p class="dim">What you hear: the tape, and the pattern where a track has no tape.${window.parent === window ? '' : ' This preview cannot save files; run humdrum on your own computer for that.'}</p></section>
+        <section class="drawer patterns" data-drawer="patterns" aria-label="Patterns">${patternsHtml()}</section>
         <section class="drawer speed" data-drawer="tempo" aria-label="Tempo"><h2>Tempo</h2>
             <div class="line"><span>Speed</span><button class="val" data-entry="tempo"></button><button class="alt" data-do="tap"><span>Tap</span></button></div>
             <div class="line"><div class="swing" id="drawerswing">${swing('drawer')}</div></div>
@@ -506,15 +512,14 @@ function refresh() {
     if (!$('input', tempoVal)) tempoVal.textContent = `${state.bpm} BPM`;
     paintSwing($('#drawerswing'), toReal(SWING, state.swing));
     $$('[data-track]').forEach((b, i) => { const drum = state.tracks[i].source === 'drum'; b.classList.toggle('on', state.selected.has(i)); b.setAttribute('aria-pressed', state.selected.has(i)); b.dataset.title = `Track ${i + 1}, ${drum ? 'drums' : 'synth'}`; b.setAttribute('aria-label', b.dataset.title); b.dataset.kind = drum ? 'drum' : 'synth'; 
-        /* In greyscale the first two shades are too alike to tell synth from drum, so drums take the darkest */
-        b.style.setProperty('--led', C(drum && state.colours === 'mono' ? 3 : HUES[b.dataset.kind]));
+        b.style.setProperty('--led', trackColour(b.dataset.kind));
     });
     $$('[data-input]').forEach(b => { b.classList.toggle('on', b.dataset.input === state.input); });
     $$('[data-set]').forEach(b => { const [name, id] = b.dataset.set.split(':'), on = String(state[name]) === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
     $$('[data-code]').forEach(el => { el.textContent = keyLabel(el.dataset.code); });
     paintSaving(); $('#midistatus').textContent = midiStatus(); $('#midibutton').hidden = !!midi.access || !navigator.requestMIDIAccess;
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); fit(); paintBrowser(); paintSteps(); paintClocks(); paintNotes(true); if (state.debug) paintDebug(); sound.sync(); wake();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); fit(); paintBrowser(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); if (state.debug) paintDebug(); sound.sync(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.
@@ -602,7 +607,7 @@ function paintMetronome() {
     svg.style.setProperty('--flare', flare.toFixed(2)); svg.classList.toggle('first', beat % count === 0);
     $$('#beats .led').forEach((el, i) => el.style.setProperty('--level', on && beat % count === i ? Math.max(.25, flare).toFixed(2) : 0));
     /* The page you look at stays lit; the page that is playing blinks */
-    const playing = live.position < 0 ? -1 : Math.floor(live.position % track().steps.length / STEPS);
+    const playing = live.position < 0 ? -1 : Math.floor(stepAt(live.position, track().steps.length) / STEPS);
     $$('.sheet .led').forEach((el, i) => el.style.setProperty('--level', i === state.sheet ? 1 : i === playing ? (.2 + .7 * flare).toFixed(2) : 0));
 }
 /* 1em = 1% of the device width. The whole device always fits the window. */
@@ -622,8 +627,9 @@ function advancePattern() {
     live.progress = clamp(second ? (sixteenths - pair * 2 - late) / (2 - late) : (sixteenths - pair * 2) / late);
     if (position !== live.position) {
         live.position = position; live.subs = [];
-        live.fires = state.tracks.map((t, i) => { const step = t.steps[position % t.steps.length], played = sound.played(position, i); if (played !== null) return played && step.notes.length && audible(i) ? step : null; return step.notes.length && audible(i) && conditionMet(step.condition, Math.floor(position / t.steps.length)) && Math.random() * 100 < step.chance ? step : null; });
-        const now = position % track().steps.length;
+        if (followPattern(position)) refresh();
+        live.fires = state.tracks.map((t, i) => { const step = t.steps[stepAt(position, t.steps.length)], played = sound.played(position, i); if (played !== null) return played && step.notes.length && audible(i) ? step : null; return step.notes.length && audible(i) && conditionMet(step.condition, Math.floor((position - live.start) / t.steps.length)) && Math.random() * 100 < step.chance ? step : null; });
+        const now = stepAt(position, track().steps.length);
         if (live.follow && state.edit === null && Math.floor(now / STEPS) !== state.sheet) { state.sheet = Math.floor(now / STEPS); buildSteps(); }
         else if (state.pattern.recording) buildSteps();
         paintSteps(); if (state.debug) paintDebug();
@@ -850,6 +856,7 @@ addEventListener('click', event => {
     else if (d.track && keyed) run('track', +d.track, shifted(event));
     else if (d.set) { const [name, id] = d.set.split(':'); if (name === 'click') { if (String(state.click) !== id) run('click'); } else run(name, /^(true|false)$/.test(id) ? id === 'true' : id); }
     else if (d.sheet) run('sheet', +d.sheet);
+    else if (d.slot) run('pattern', +d.slot);
     else if (d.tapestep) run('tapeStep', d.tapestep);
     else if (d.glide) run('glide', d.glide === '1');
     else if (d.entry && !t.matches('.val')) editValue(t);
@@ -920,7 +927,7 @@ const nudge = e => { const p = variant().params[state.knob]; return p?.step ? p.
 const KEYS = {
     Space: e => run('play', e.shiftKey ? 'tape' : 'pattern'), Enter: e => run('record', e.shiftKey ? 'tape' : 'pattern'), Backspace: () => run('undo'), Escape: () => $('#menu').classList.contains('open') ? closeMenu() : padEntry ? closePad() : drawer.id ? run('drawer', drawer.id) : state.edit !== null ? run('editStep', null) : run('stopAll'),
     Backquote: e => run(e.shiftKey ? 'mini' : 'input'), IntlBackslash: () => run('input'), KeyZ: () => run('octave', -1), KeyX: () => run('octave', 1), Minus: () => run('zoom', -.1), Equal: () => run('zoom', .1),
-    BracketLeft: () => run('nextSheet', -1), BracketRight: () => run('nextSheet', 1), Backslash: () => { if (track().source !== 'drum') run('page', 'chord'); },
+    BracketLeft: e => run(e.shiftKey ? 'patternBy' : 'nextSheet', -1), BracketRight: e => run(e.shiftKey ? 'patternBy' : 'nextSheet', 1), Backslash: () => { if (track().source !== 'drum') run('page', 'chord'); },
     ArrowUp: e => speedKnob() ? run('speedTo', stepSpeed(1)) : run('turn', state.knob, nudge(e)), ArrowDown: e => speedKnob() ? run('speedTo', stepSpeed(-1)) : run('turn', state.knob, -nudge(e)), ArrowLeft: () => run('variant', -1), ArrowRight: () => run('variant', 1),
     PageUp: () => run('laneScroll', -1), PageDown: () => run('laneScroll', 1),
     Comma: () => run('cursor', -1), Period: () => run('cursor', 1), Slash: e => e.shiftKey ? run('hints', !state.hints) : run('step', state.sheet * STEPS + state.cursor),
@@ -967,7 +974,7 @@ function lookFromAddress() {
     const [palette, light] = location.hash.slice(1).split('-');
     if (PALETTES[palette]) { state.palette = palette; state.light = light === 'night' ? 'night' : light === 'day' ? 'day' : state.light; }
 }
-lookFromAddress(); addEventListener('hashchange', () => { lookFromAddress(); refresh(); }); darkDevice.addEventListener('change', () => refresh());
+openSaved(); lookFromAddress(); addEventListener('hashchange', () => { lookFromAddress(); refresh(); }); darkDevice.addEventListener('change', () => refresh());
 build(); fit(); refresh(); reconnectMidi();
 document.fonts?.ready.then(() => paintNotes(true));
 navigator.keyboard?.getLayoutMap?.().then(map => { labels = Object.fromEntries(map); refresh(); }).catch(() => {});

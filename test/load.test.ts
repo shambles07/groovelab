@@ -7,7 +7,7 @@ for (const recording of [false, true]) test(`a full song uses a small part of on
     const engine = makeEngine();
     for (let track = 0; track < TRACKS; track++) {
         change(engine, { source: SOURCE.synth, synth: track % 3, filterSlope: 24, cutoff: 3000, resonance: .4, filterEnvelope: .4, modDecay: 200, ampAttack: 2, ampDecay: 300, ampSustain: .6, ampRelease: 800, macro1: .5, macro2: .4, macro3: track % 3 === 2 ? 3000 : .4, macro4: .6, drive: 12, driveTone: 9000, driveMix: 1, level: .6, send1: .5, send2: .5, audible: 1 }, track);
-        engine.handle({ type: 'pattern', track, steps: [step([48, 55, 60, 64]), step(), step([50, 57]), step()] });
+        engine.handle({ type: 'pattern', track, number: 0, steps: [step([48, 55, 60, 64]), step(), step([50, 57]), step()] });
     }
     engine.handle({ type: 'effect', slot: 0, settings: { kind: EFFECT.delay, knobs: [300, .6, .5], sync: true } });
     engine.handle({ type: 'effect', slot: 1, settings: { kind: EFFECT.reverb, knobs: [.7, 3000, .5], sync: false } });

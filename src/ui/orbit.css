@@ -181,7 +181,7 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .lanescroll { display: grid; grid-template-columns: 1fr 1fr; gap: .35em; } .lanescroll button, .lanename, .seqtools > button, .lengths > button, .seqtools .toggle { background: var(--panel); border: var(--edge); border-radius: var(--r); min-height: 0; height: auto; }
 .lanescroll button { display: grid; place-items: center; } .lanescroll svg { width: max(16px, 1.8em); height: max(16px, 1.8em); } .lanescroll button:disabled svg { opacity: .25; }
 .lanename { padding: 0 .7em; text-align: left; cursor: grab; border-left-width: .45em; overflow: hidden; } .lanename.tinted { border-left-color: var(--hue); } .lanename span { font-size: max(12px, 1.25em); font-weight: 600; white-space: nowrap; }
-.seqtools { display: grid; grid-template-rows: 1.45fr 2fr 1fr; gap: .35em; min-height: 0; height: 100%; } .seqtools.editing { grid-template-rows: 1.45fr repeat(3, 1fr); }
+.seqtools { display: grid; grid-template-rows: 1fr 1fr 1.5fr 1fr; gap: .35em; min-height: 0; height: 100%; } .seqtools.editing { grid-template-rows: 1.45fr repeat(3, 1fr); }
 .field, .plain { padding: 0 .7em; border: var(--edge); border-radius: var(--r); background: var(--panel); display: grid; place-items: center; align-content: center; gap: .15em; line-height: 1.1; white-space: nowrap; } .plain span { font-size: max(12px, 1.2em); font-weight: 500; } .plain svg { width: 1.8em; height: 1.8em; } .plain.on { background: var(--ink); color: var(--face); }
 .turn, .seqtools .title { display: grid; place-items: center; align-content: center; gap: .15em; line-height: 1.1; } .seqtools small, .count { font-size: max(11px, 1.1em); color: var(--dim); } .seqtools b { font-size: max(12px, 1.35em); font-weight: 600; font-variant-numeric: tabular-nums; }
 .seqtools .field { display: flex; justify-content: space-between; align-items: center; }
@@ -200,7 +200,7 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 
 /* ---------- Mixer: six strips between two VU meters ---------- */
 .strips { grid-template: minmax(0, 1fr) / 1.45fr repeat(6, minmax(0, 1fr)) 1.45fr; gap: .5em; }
-.strip6 { background: var(--panel); border: var(--edge); border-radius: var(--r); display: grid; grid-template: auto minmax(0, 1fr) 2.8em auto / 1.75em 1fr 1fr 1.75em; gap: .45em .4em; padding: .5em .4em; min-height: 0; } .strip6.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.strip6 { background: var(--panel); border: var(--edge); border-radius: var(--r); display: grid; grid-template: auto minmax(0, 1fr) max(26px, 2.8em) auto / 1.75em 1fr 1fr 1.75em; gap: .45em .4em; padding: .5em .4em; min-height: 0; } .strip6.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .strip6 b { grid-column: 2 / 4; text-align: center; font-size: max(11px, 1.15em); line-height: 1.2; font-weight: 600; white-space: nowrap; overflow: hidden; }
 .fader { grid-column: 2 / 4; justify-self: center; width: 4.4em; position: relative; background: var(--screen); border: var(--edge); border-radius: calc(var(--r) * .6); overflow: hidden; cursor: ns-resize; } .fader i { position: absolute; left: 0; right: 0; bottom: 0; background: #5b6068; border-top: .3em solid var(--screen-ink); }
 .strip6 button { border: var(--edge); border-radius: var(--r); font-size: 1em; font-weight: 500; min-width: 0; padding: 0; } .strip6 button span { font-size: max(11px, 1.1em); } .strip6 button.on { background: var(--ink); color: var(--face); }
@@ -310,6 +310,14 @@ body.debugging .debug { display: flex; flex-direction: column; gap: 10px; flex: 
 .debug pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; } .debug #log { flex: 1; min-height: 0; overflow: hidden; border-top: 1px solid #55585d; padding-top: 8px; }
 body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debug { width: 100%; height: 190px; flex-direction: row; border-left: 0; border-top: 1px solid var(--line); } .tall .debug > * { flex: 1; } .tall .debug #log { border: 0; padding: 0; }
 
+/* ---------- Patterns: sixteen slots, opened above their button ---------- */
+.seqtools .waiting b { color: #d92f26; } [data-light=night] .seqtools .waiting b { color: #ff7a70; } .waiting i { font-style: normal; }
+.drawer.patterns { right: 1.6em; bottom: calc(100% - 26.8em); width: 27em; padding: .8em; display: grid; gap: .6em; }
+.slots { display: grid; grid-template: repeat(4, max(44px, 4.4em)) / repeat(4, 1fr); gap: .4em; }
+.slots button { background: var(--screen); color: var(--screen-ink); border: var(--edge); border-radius: var(--r); padding: .3em .45em .4em; display: grid; grid-template-rows: auto 1fr; justify-items: start; min-width: 0; } .slots b { font-size: max(11px, 1.15em); font-weight: 600; line-height: 1.1; } .slots svg { width: 100%; height: 100%; min-height: 0; }
+.slots .empty { background: var(--panel); color: var(--ink); } .slots .on { box-shadow: 0 0 0 .2em var(--ink); } .slots .next { box-shadow: 0 0 0 .2em #ff5148; animation: wait .5s steps(2) infinite; } @keyframes wait { 50% { box-shadow: none; } }
+.slottools { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4em; } .slottools .plain { height: max(34px, 3em); }
+
 /* ---------- Small tablets ---------- */
 .compact:not(.narrow) .val { min-height: 22px; line-height: 1; } .compact:not(.narrow) .alt { height: 20px; min-width: 5em; padding: 0 .3em; } .compact:not(.narrow) .enc { grid-template-rows: 16px 20px 21px; } .compact:not(.narrow) .toggle.stack span { font-size: 10px; } .compact:not(.narrow) .where b, .compact:not(.narrow) .what span { font-size: 11px; } .compact:not(.narrow) .where span, .compact:not(.narrow) .what small { font-size: 10px; } .compact:not(.narrow) .step .name { font-size: 10px; } .compact:not(.narrow) .bpm small { display: none; }
 
@@ -319,7 +327,7 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 .narrow .enc { grid-template: auto / 1fr; justify-items: center; align-content: center; padding: .3em; } .narrow .knob { grid-row: auto; width: calc(13em - 58px); height: calc(13em - 58px); } .narrow .enc .name { line-height: 1.1; font-size: 11px; } .narrow .val { font-size: 14px; min-height: 18px; line-height: 1; text-align: center; } .narrow .alt { min-width: 0; width: 100%; height: 22px; padding: 0; }
 .narrow .strip { grid-template: 8.4em 1fr / 32em 1fr; gap: .7em; } .narrow .engine { grid-column: span 2; order: -1; } .narrow .lcd:not(.notes) { padding: .3em .7em; } .narrow .clocks div { grid-template-columns: 1fr; } .narrow .clocks { padding: 0 .5em; } .narrow .clocks svg { display: none; } .narrow .decks { grid-template-columns: 1fr 14.6em 4.2em; gap: .4em; } 
 /* Steps 1 to 8 with their lanes, then 9 to 16 */
-.narrow .bay { padding: .4em; } .narrow .seq { grid-template: 4.6em 1fr / 7.4em 1fr; gap: .4em; } .narrow .seqtools { order: -1; grid-column: span 2; grid-template: 1fr / 7.4em 1fr 14em; } .narrow .seqtools.editing { grid-template: 1fr / repeat(4, 1fr); }
+.narrow .bay { padding: .4em; } .narrow .seq { grid-template: 4.6em 1fr / 7.4em 1fr; gap: .4em; } .narrow .seqtools { order: -1; grid-column: span 2; grid-template: 1fr / 11em 9em 1fr 11em; } .narrow .seqtools .field { padding: 0 .5em; } .narrow .drawer.patterns { right: 1em; left: 1em; width: auto; bottom: calc(100% - 50.3em); } .narrow .seqtools.editing { grid-template: 1fr / repeat(4, 1fr); }
 .narrow .steps, .narrow .lanenames { grid-template-rows: var(--tall) repeat(var(--lanes), 1fr) var(--tall) repeat(var(--lanes), 1fr); } .narrow .steps { --half-of: round(down, var(--col) / 8, 1); grid-template-columns: repeat(4, 1fr) .25em repeat(4, 1fr); }
 .narrow :is(.step, .cell) { --below: round(down, var(--col) / 8, 1); --in: calc(var(--col) - 8 * var(--below)); grid-column: calc(var(--in) + 1 + round(down, var(--in) / 4, 1)); grid-row: calc(var(--below) * (var(--lanes) + 1) + var(--row) + 1); }
 .half { display: grid; place-items: center; font-size: max(10px, 1.2em); color: var(--dim); } .narrow .lanename { padding: 0 .4em; border-left-width: 3px; } .narrow .lanename span { font-size: 11px; } .narrow .lamps, .narrow .lamps.two { grid-template: 1fr / repeat(8, 1fr); } .narrow .step .name { font-size: 10px; }

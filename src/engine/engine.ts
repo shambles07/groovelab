@@ -69,6 +69,10 @@ export class Engine {
     beat = 0;
     /** Which start of the transport this is, see messages.ts */
     run = 0;
+    /** Which pattern is playing, see messages.ts */
+    patternNumber = 0;
+    /** The position where it began */
+    patternStart = 0;
     /** What the VU meters read: the sum of the finished mix without its sign, side by side, and how many samples went in */
     loudLeft = 0;
     loudRight = 0;
@@ -91,6 +95,8 @@ export class Engine {
     private patternOn = false;
     private recording = false;
     private position = -1;
+    /** The pattern that comes next */
+    private waiting: Extract<ToEngine, { type: 'nextPattern' }> | null = null;
     private nextStepBeat = 0;
     private stepStartBeat = 0;
     private nextClickBeat = 0;
@@ -119,7 +125,13 @@ export class Engine {
                 track.settle();
                 break;
             }
-            case 'pattern': this.tracks[message.track].steps = message.steps; break;
+            case 'pattern':
+                if (message.number < this.patternNumber) break;
+                this.patternNumber = message.number;
+                if (this.waiting && this.waiting.number <= message.number) this.waiting = null;
+                this.tracks[message.track].steps = message.steps;
+                break;
+            case 'nextPattern': this.waiting = message.tracks.length && message.number > this.patternNumber ? message : null; break;
             case 'effect': this.slots[message.slot].change(message.settings); break;
             case 'tempo':
                 this.bpm = message.bpm;
@@ -184,6 +196,7 @@ export class Engine {
         if (restart) {
             this.beat = this.nextStepBeat = this.nextClickBeat = 0;
             this.position = -1;
+            this.patternStart = 0;
         }
         this.patternOn = pattern;
     }
@@ -232,19 +245,36 @@ export class Engine {
         this.nextStepBeat = stepBeat(position + 1, this.swing);
         const samples = (this.nextStepBeat - this.stepStartBeat) / this.beatsPerSample;
         let played = 0;
+        if (this.waiting && this.atLoopEnd(position)) this.changePattern(this.waiting, position);
+        const place = position - this.patternStart;
         for (let i = 0; i < TRACKS; i++) {
             const track = this.tracks[i], count = track.steps.length;
             if (!count) continue;
-            const step = track.steps[position % count];
+            const step = track.steps[place % count];
             track.enterStep(step);
             /* Where a track has tape, the tape plays it. Otherwise every loop would double the pattern */
             if (this.tape.covers(i)) continue;
-            if (!step.notes.length || !conditionMet(step.condition, Math.floor(position / count)) || (this.dice.next() + 1) / 2 >= step.chance) continue;
+            if (!step.notes.length || !conditionMet(step.condition, Math.floor(place / count)) || (this.dice.next() + 1) / 2 >= step.chance) continue;
             played |= 1 << i;
             this.playStep(i, step, samples);
         }
         this.onStep(position, this.clock, played);
         if (this.agenda.next <= this.clock) this.runAgenda();
+    }
+
+    /** The longest track decides how long the loop is */
+    private atLoopEnd(position: number): boolean {
+        let longest = 1;
+        for (const { steps } of this.tracks) longest = Math.max(longest, steps.length);
+        const place = position - this.patternStart;
+        return place > 0 && place % longest === 0;
+    }
+
+    private changePattern({ number, tracks }: Extract<ToEngine, { type: 'nextPattern' }>, position: number): void {
+        for (let i = 0; i < TRACKS; i++) this.tracks[i].steps = tracks[i];
+        this.patternNumber = number;
+        this.patternStart = position;
+        this.waiting = null;
     }
 
     /** Repeats split the step into equal parts, each with its own notes */

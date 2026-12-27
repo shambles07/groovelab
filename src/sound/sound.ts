@@ -41,8 +41,11 @@ interface UiState {
     tapeBpm: number;
     clips: Clip[][];
     selected: Set<number>;
+    nextPattern: { number: number; at: number } | null;
 }
 declare const state: UiState;
+declare const change: { number: number };
+declare function waitingSteps(): UiStep[][] | null;
 declare const PAGES: Record<string, { variants: Record<string, { params: (UiParameter | null)[] }> }>;
 declare const SWING: UiParameter;
 declare function toReal(parameter: UiParameter, unit: number): number;
@@ -157,6 +160,8 @@ class Sound {
     /** What the VU meters read, left and right, and how far the limiter turns the mix down (1 is not at all) */
     loudness: number[] = [0, 0];
     limiter = 1;
+    /** The newest pattern the engine went to, and the position where it began */
+    arrived: { number: number; start: number } | null = null;
 
     private context: AudioContext | null = null;
     private port: MessagePort | null = null;
@@ -229,6 +234,7 @@ class Sound {
             if (message.run !== this.run) return;
             this.stepAt[message.position % REMEMBERED_STEPS] = message.position;
             this.stepPlayed[message.position % REMEMBERED_STEPS] = message.played;
+            if (message.number !== this.arrived?.number || message.start !== this.arrived.start) this.arrived = { number: message.number, start: message.start };
             return;
         }
         if (message.type === 'takes') {
@@ -255,6 +261,8 @@ class Sound {
     sync(): void {
         if (!this.port) return;
         state.tracks.forEach((track, index) => this.syncTrack(track, index));
+        const waiting = waitingSteps();
+        this.tell('nextPattern', { type: 'nextPattern', number: state.nextPattern?.number ?? 0, tracks: waiting ? waiting.map((steps, i) => steps.map(step => stepOf(state.tracks[i], step))) : [] });
         (['fx1', 'fx2'] as const).forEach((page, slot) => {
             const { variant, values, alts } = state.shared, id = variant[page], kind = EFFECT[id.split('-')[1] as keyof typeof EFFECT] ?? EFFECT.none;
             const knobs: [number, number, number] = [valueOf(id, 0, values[id][0]), valueOf(id, 1, values[id][1]), valueOf(id, 2, values[id][2])];
@@ -271,13 +279,16 @@ class Sound {
         now.forEach((value, setting) => { if (value !== before[setting]) changes.push([setting, value]); });
         if (changes.length) this.send({ type: 'settings', track: index, changes });
         this.toldSettings[index] = now;
-        this.tell(`pattern ${index}`, { type: 'pattern', track: index, steps: track.steps.map(step => stepOf(track, step)) });
+        this.tell(`pattern ${index}`, { type: 'pattern', track: index, number: change.number, steps: track.steps.map(step => stepOf(track, step)) });
     }
 
     private syncTransport(): void {
         const pattern = state.pattern.playing, clock = pattern || state.tape.playing || state.click;
         const restart = (pattern && !this.wasPlaying) || (clock && !this.wasCounting);
-        if (restart) this.run++;
+        if (restart) {
+            this.run++;
+            this.arrived = null;
+        }
         this.wasPlaying = pattern;
         this.wasCounting = clock;
         this.tell('transport', { type: 'transport', clock, pattern, recording: pattern && state.pattern.recording, restart, run: this.run, tape: this.tapeSettings() });
@@ -392,7 +403,7 @@ class Sound {
         this.cancelMixdown();
         this.sync();
         const { rate, port } = this, { port1, port2 } = new MessageChannel(), settings = this.toldSettings.map((all, track): ToEngine => ({ type: 'settings', track, changes: [...all].map((value, i): [number, number] => [i, value]) }));
-        const messages = [...settings, ...[...this.current].filter(([subject]) => subject !== 'transport').map(([, message]) => message)];
+        const messages = [...settings, ...[...this.current].filter(([subject]) => subject !== 'transport' && subject !== 'nextPattern').map(([, message]) => message)];
         const lastClip = Math.max(0, ...state.clips.flat().map(clip => clip.to)), loop = loopSeconds() ?? [0, TAPE_SECONDS];
         const [from, to] = part === 'loop' || !lastClip ? loop.map(seconds => seconds * rate) : [0, lastClip];
         const worker = this.worker = new Worker('mixdown.js');

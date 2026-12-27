@@ -21,7 +21,7 @@ function song(more: ToEngine[] = []): ToEngine[] {
     engine.handle = hear;
     for (const track of [0, 1]) change(engine, { ...PLAIN, ampSustain: 0, ampDecay: 80 }, track);
     tempo(engine, 120);
-    hear({ type: 'pattern', track: 0, steps: [step(48), rest(), step(60), rest()] });
+    hear({ type: 'pattern', track: 0, number: 0, steps: [step(48), rest(), step(60), rest()] });
     return [...messages, ...more];
 }
 const job = (changes: Partial<MixdownJob>): MixdownJob => ({ rate: RATE, depth: 16, files: [{ name: 'mix.wav', track: -1 }], messages: song(), from: 0, to: BAR, loop: true, bpm: 120, tapeBpm: 120, speed: 1, library: null as unknown as MessagePort, ...changes });
@@ -34,7 +34,7 @@ async function sound(changes: Partial<MixdownJob>, track = -1, library = nothing
 test('a loop file has exactly the length of the loop, and matches what you hear', async () => {
     const { left } = await sound({}), live = makeEngine({ ampSustain: 0, ampDecay: 80 });
     tempo(live, 120);
-    live.handle({ type: 'pattern', track: 0, steps: [step(48), rest(), step(60), rest()] });
+    live.handle({ type: 'pattern', track: 0, number: 0, steps: [step(48), rest(), step(60), rest()] });
     render(live, 12288 / RATE);
     play(live);
     const heard = render(live, 4.1).left.subarray(BAR + 32);

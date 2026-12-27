@@ -94,6 +94,14 @@ Mutable Instruments' Plaits is open source. All 111 files of its sound code carr
 
 Recordings are lost when the page closes; the page asks first. Projects (later) will save them.
 
+## Patterns
+
+- **The engine changes patterns, not the page.** The page sends the next pattern ahead of time. The engine
+  swaps the steps when the longest track reaches its end, on the exact sample, however busy the page is.
+- **Every change has a number.** Steps the page sent for the old pattern, just before the change, arrive too
+  late and are left out.
+- **A new pattern starts at its own first step**, and its rounds (1:2 and the like) count from there.
+
 ## Drums
 
 - **Kicks and toms** share one machine with different settings: a tone that falls in pitch, plus a short stick sound. The whole drum fades first and is squashed afterwards, so it starts thick and ends clean. Kicks start almost four times above their pitch and drop within 40 ms, which is the punch. Toms start 1.6 times above it, glide a little slower, and have a second skin tone and more stick noise.

@@ -65,7 +65,10 @@ export interface TapeSettings {
 
 export type ToEngine =
     | { type: 'settings'; track: number; changes: [setting: number, value: number][] }
-    | { type: 'pattern'; track: number; steps: Step[] }
+    /** "number" counts pattern changes. Steps that belong to an older one come too late and are left out */
+    | { type: 'pattern'; track: number; number: number; steps: Step[] }
+    /** The pattern to go to when the longest track reaches its end: the steps of every track. No tracks takes it back */
+    | { type: 'nextPattern'; number: number; tracks: Step[][] }
     | { type: 'effect'; slot: number; settings: EffectSettings }
     | { type: 'tempo'; bpm: number; swing: number; beatsInBar: number; click: boolean }
     /** "clock" counts beats. The pattern plays only while "pattern" is on. "restart" goes back to the
@@ -117,7 +120,8 @@ export type FromEngine =
     /** Sent about 45 times a second. "time" is the audio clock when "beat" was true. "levels" are the
         peaks of each track, left then right. "loudness" is the average of the finished mix, left and right */
     | { type: 'status'; time: number; beat: number; levels: number[]; loudness: number[]; load: number; voices: number; limiter: number; run: number; tape: TapeStatus }
-    /** A step began. "played" has one bit for each track that sounded */
-    | { type: 'step'; position: number; played: number; run: number }
+    /** A step began. "played" has one bit for each track that sounded. "number" is the pattern it is from,
+        and "start" the position where that pattern began */
+    | { type: 'step'; position: number; played: number; number: number; start: number; run: number }
     /** A pass was recorded: one take number for each track, or 0 */
     | { type: 'takes'; from: number; to: number; takes: number[] };

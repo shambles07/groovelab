@@ -20,7 +20,7 @@ test('a loop plays back exactly what was recorded, and the pattern does not doub
     const engine = makeEngine({ ampSustain: 0, ampDecay: 60, macro2: .4 }), clips = listen(engine);
     addTape(engine, 12);
     tempo(engine, 120);
-    engine.handle({ type: 'pattern', track: 0, steps: [step(48), rest(), step(60), rest(), step(55), step(67), rest(), rest()] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(48), rest(), step(60), rest(), step(55), step(67), rest(), rest()] });
     render(engine, .1);
     play(engine, true, false, { playing: true, recording: 1, loopTo: bar(120) });
     const { left } = render(engine, 6.2), length = bar(120), pass = (i: number) => left.slice(LIMITER_DELAY + i * length, LIMITER_DELAY + (i + 1) * length);
@@ -34,7 +34,7 @@ test('tape and pattern stay together for minutes at an awkward tempo', () => {
     const engine = makeEngine();
     addTape(engine, 6);
     tempo(engine, 137);
-    engine.handle({ type: 'pattern', track: 0, steps: [rest()] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [rest()] });
     play(engine, true, false, { playing: true, bpm: 137, loopTo: bar(137) });
     let worst = 0, rounds = 0;
     engine.onStep = position => {
@@ -51,7 +51,7 @@ test('playing along adds a layer; leaving it out is an undo', () => {
     const engine = makeEngine({ ampSustain: 0, ampDecay: 60 }), clips = listen(engine);
     addTape(engine, 12);
     tempo(engine, 120);
-    engine.handle({ type: 'pattern', track: 0, steps: [step(48), rest(), rest(), rest()] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(48), rest(), rest(), rest()] });
     const tape = { playing: true, recording: 1, loopTo: bar(120) };
     play(engine, true, false, tape);
     render(engine, 2.5);
@@ -156,7 +156,7 @@ test('the first drum of a loop keeps its punch', () => {
     const engine = makeEngine({ ampSustain: 0, ampDecay: 40, ampAttack: 1 });
     addTape(engine, 12);
     tempo(engine, 120);
-    engine.handle({ type: 'pattern', track: 0, steps: [step(48), ...Array.from({ length: 7 }, rest)] });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(48), ...Array.from({ length: 7 }, rest)] });
     play(engine, true, false, { playing: true, recording: 1, loopTo: bar(120) / 2 });
     const { left } = render(engine, 2.1), attack = (i: number) => loudest(left.subarray(i * bar(120) / 2 + LIMITER_DELAY, i * bar(120) / 2 + LIMITER_DELAY + 240));
     assert.ok(Math.abs(attack(1) / attack(0) - 1) < .02);

@@ -176,13 +176,13 @@ function paintStepTools() {
         ? `<div class="title"><b>Step ${state.edit + 1}</b><span class="count">${allLocks(edit).length} locked</span></div>
             <div class="toggle" role="radiogroup" aria-label="How locks move">${choice(false, 'Jump', 'The locked setting changes at once', 'jump')}${choice(true, 'Glide', 'Slides there from the step before, or from the sound&#39;s own setting', 'glide')}</div>
             <button class="plain" data-do="clearLocks" ${tipFor('Clear locks', 'Takes every locked knob off this step', '')}><span>Clear</span></button><button class="plain" data-do="editStep:none"><span>Done</span></button>`
-        : `<button class="turn" data-do="nextSheet" ${tipFor('Page', 'Next page of 16 steps', 'BracketRight')}><small>Page</small><b>${state.sheet + 1}:${pages}</b></button>
+        : `${patternButton()}<button class="field turn" data-do="nextSheet" ${tipFor('Page', 'Next page of 16 steps', 'BracketRight')}><small>Page</small><b>${state.sheet + 1}:${pages}</b></button>
             <div class="lamps ${pages > 4 ? 'two' : ''}">${range(pages).map(i => `<button class="sheet" data-sheet="${i}" aria-current="${i === state.sheet}" aria-label="Page ${i + 1} of ${pages}" data-title="Page ${i + 1} of ${pages}" data-about="Steps ${i * STEPS + 1} to ${Math.min(steps.length, (i + 1) * STEPS)}">${led()}</button>`).join('')}</div>
             <div class="lengths"><button class="field" data-entry="length" ${tipFor('Length', 'How many steps this track has, up to 128', '')}><small>Length</small><b>${steps.length}</b></button>${live.onTape ? `<button class="plain on" data-do="mode:tape" data-title="The tape plays this track" data-about="Its steps rest meanwhile. Erase the tape to hear them again">${ICONS.tape}</button>` : ''}</div>`;
 }
 /* The column that is playing now */
 function paintSteps() {
-    const now = live.position < 0 ? -1 : live.position % track().steps.length - state.sheet * STEPS;
+    const now = live.position < 0 ? -1 : stepAt(live.position, track().steps.length) - state.sheet * STEPS;
     $$('.step').forEach((el, i) => el.classList.toggle('now', now === i));
     $$('.cell').forEach(el => el.classList.toggle('now', now === +el.dataset.col));
 }

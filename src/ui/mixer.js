@@ -56,7 +56,7 @@ function paintStrips() {
     if (state.mode !== 'mixer') return;
     $$('.strip6').forEach((el, i) => {
         const t = state.tracks[i], name = `${i + 1} ${t.source === 'drum' ? 'Drums' : PAGES.synth.variants[t.variant.synth].name}`;
-        el.classList.toggle('on', state.selected.has(i)); el.style.setProperty('--led', `var(--c${HUES[t.source]})`);
+        el.classList.toggle('on', state.selected.has(i)); el.style.setProperty('--led', trackColour(t.source));
         $('b', el).textContent = name;
         $('.fader i', el).style.height = `${t.values.track[0] * 100}%`;
         $$('.sends i', el).forEach((bar, n) => bar.style.setProperty('--send', t.values.track[2 + n].toFixed(3)));
