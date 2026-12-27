@@ -176,3 +176,39 @@ const ICONS = {
     play: icon('<path d="M7 4l13 8-13 8z" fill="currentColor"/>'), stop: icon('<rect x="5" y="5" width="14" height="14" fill="currentColor"/>'), rec: icon('<circle cx="12" cy="12" r="7" fill="currentColor"/>'),
     left: icon('<path d="M15 5l-7 7 7 7"/>'), right: icon('<path d="M9 5l7 7-7 7"/>'), minus: icon('<path d="M5 12h14"/>'), plus: icon('<path d="M5 12h14M12 5v14"/>'),
 };
+
+/* ---------- One icon per drum pad, in the order of DRUMS, drawn in the same line as the rest ---------- */
+const DRUM_ICONS = [
+    /* Kick: a bass drum from the front, on its feet, with the beater mark */
+    '<circle cx="12" cy="11.500" r="8.500"/><circle cx="12" cy="11.500" r="2" fill="currentColor"/><path d="M6 18l-2.500 3.500M18 18l2.500 3.500"/>',
+    /* Snare: a shallow drum with its wires, and two sticks */
+    '<ellipse cx="12" cy="11.500" rx="9" ry="3"/><path d="M3 11.500v6c0 1.700 4 3 9 3s9-1.300 9-3v-6M7 14.500l2.500 5.500 2.500-5.500 2.500 5.500 2.500-5.500M4 3l7 7M20 3l-7 7"/>',
+    /* Clap: two hands meeting */
+    '<path d="M11 20.500c-4.500 0-6.500-3-6.500-6V8.500a1.500 1.500 0 0 1 3 0V5.500a1.500 1.500 0 0 1 3 0V20.500M13.500 20.500c4.500 0 6.500-3 6.500-6V8.500a1.500 1.500 0 0 0-3 0V5.500a1.500 1.500 0 0 0-3 0V20.500M12 .8v1.700M7.500 1.500l.8 1.500M16.500 1.500l-.8 1.500"/>',
+    /* Closed hat: two cymbals pressed together */
+    '<path d="M2.500 10c4 0 6-2.500 9.500-2.500s5.500 2.500 9.500 2.500zM2.500 10c4 0 6 2.500 9.500 2.500s5.500-2.500 9.500-2.500M12 3v4.500M12 12.500V21M8 21.500l4-3.500 4 3.500"/>',
+    /* Open hat: the same two, apart */
+    '<path d="M2.500 7.500c4 0 6-2.500 9.500-2.500s5.500 2.500 9.500 2.500zM2.500 12.500c4 0 6 2.500 9.500 2.500s5.500-2.500 9.500-2.500zM12 1.500V5M12 15v6M8 21.500l4-3.500 4 3.500"/>',
+    /* Low tom: deep, standing on legs */
+    '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v10c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 13l-1.500 9M20 13l1.500 9"/>',
+    /* High tom: small and shallow, tilted on its arm */
+    '<g transform="rotate(-14 12 10)"><ellipse cx="12" cy="7" rx="7" ry="2.700"/><path d="M5 7v5.500c0 1.500 3 2.700 7 2.700s7-1.200 7-2.700V7"/></g><path d="M13 15v6.500M9.500 21.500h7"/>',
+    /* Cymbal: tilted on a stand, ringing */
+    '<g transform="rotate(-18 12 8)"><path d="M2 9c5 0 7-3 10-3s5 3 10 3z"/></g><path d="M12.300 8.500V21M8 21.500l4.300-3.500 4.200 3.500M3 4.500l1.500 1M7 1.800l.7 1.700"/>',
+    /* Deep kick: the bass drum with rings spreading from it */
+    '<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/><path d="M5.300 7a8.400 8.400 0 0 0 0 10M18.700 7a8.400 8.400 0 0 1 0 10M2.500 5a12 12 0 0 0 0 14M21.500 5a12 12 0 0 1 0 14"/>',
+    /* Rim: a stick laid across the edge */
+    '<ellipse cx="12" cy="12" rx="9" ry="3.500"/><path d="M3 12v5c0 1.900 4 3.500 9 3.500s9-1.600 9-3.500v-5M8 13.500L22 4"/>',
+    /* Snap: thumb and finger, and the spark between them */
+    '<path d="M7 21.500v-4.500L4 13V9.500a1.400 1.400 0 0 1 2.800 0V11.500l7-6a1.500 1.500 0 0 1 2 2.200L12 11.500l3.500-1a1.500 1.500 0 0 1 1 2.900L15 14v4l-1.500 3.500M18 2l-.5 2M22 5.500l-2 .8M21.500 10.500l-2-.7"/>',
+    /* Shaker: a maraca */
+    '<ellipse cx="15.500" cy="8" rx="5.300" ry="6" transform="rotate(42 15.500 8)"/><path d="M11 12.500L3.500 20.500M4.500 10l-2-1M8 5L6.500 3.500M14 7h.01M17 9h.01M17 5.500h.01"/>',
+    /* Ride: wide and flat, with its bell, and a stick on it */
+    '<path d="M1.500 11.500h21c-2-1.800-5-2.300-8-2.500 0-1.500-1-2.500-2.500-2.500S9.500 7.500 9.500 9c-3 .2-6 .7-8 2.500zM12 11.500V21M8 21.500l4-3.500 4 3.500M21 2l-4.500 6"/>',
+    /* Conga: tall and barrel-shaped */
+    '<ellipse cx="12" cy="4.500" rx="5.500" ry="2.200"/><path d="M6.500 4.500C4.800 9 5.500 15 8.500 21.500h7c3-6.500 3.700-12.500 2-17M5.700 10.500c3 1.700 9.600 1.700 12.600 0"/>',
+    /* Cowbell */
+    '<path d="M8.500 7h7L20 19.500H4zM10 7V3.500h4V7M4 19.500c0 1.300 16 1.300 16 0"/>',
+    /* Block: a hollow block and its beater */
+    '<path d="M2.500 12h16v8h-16zM2.500 12L5 9h16l-2.500 3M21 9v8l-2.500 3M5.500 16h10M10 5.500l8-3"/><circle cx="9" cy="5.700" r="1.700" fill="currentColor"/>',
+].map(body => icon(body));

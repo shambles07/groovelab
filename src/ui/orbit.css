@@ -195,9 +195,10 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 /* A track wears the same picture and colour as the Synth or Drum button that made it.
    Its lamp is the bar along the top; a chosen track turns dark, like every chosen button */
 .tracks { display: grid; grid-template-columns: repeat(6, 1fr); gap: .4em; }
-.tracks button { --hue: var(--led); position: relative; height: 100%; display: grid; justify-items: center; align-content: center; gap: .15em; padding-top: calc(.4em + max(5px, .6em)); background: var(--panel); border: var(--edge); border-radius: var(--r); } .tracks span { font-size: max(12px, 1.25em); line-height: 1.1; font-weight: 600; }
-.tracks svg { width: max(18px, 2.1em); height: max(18px, 2.1em); } .tracks .led { position: absolute; left: .5em; right: .5em; top: .5em; width: auto; height: max(5px, .6em); border-radius: 99em; }
-.tracks .on { background: var(--screen); color: var(--screen-ink); } .tracks .on svg { color: var(--led); }
+.tracks button { --hue: var(--led); position: relative; height: 100%; display: grid; justify-items: center; align-content: center; gap: .15em; padding-top: calc(.5em + max(9px, 1.05em)); background: var(--panel); border: var(--edge); border-radius: var(--r); } .tracks span { font-size: max(14px, 1.7em); line-height: 1.1; font-weight: 600; }
+/* The colour of the lamp says synth or drum, so it always glows a little; it brightens with the sound */
+.tracks .led { --lit: max(var(--level), .5); position: absolute; left: .5em; right: .5em; top: .5em; width: auto; height: max(9px, 1.05em); border-radius: calc(var(--r) * .5); } .tracks .led::before { opacity: var(--lit); }
+.tracks .on { background: var(--screen); color: var(--screen-ink); }
 .tempo { display: grid; grid-template-columns: auto auto 1fr 7.4em; gap: .9em; padding: 0 .6em 0 1em; align-items: center; }
 .bpm { display: flex; align-items: center; gap: .35em; cursor: ns-resize; height: 100%; } .bpm b { font-size: max(20px, 2.7em); font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; } .bpm small { font-size: max(11px, 1.1em); font-weight: 500; }
 .signature { display: grid; width: max(34px, 2.9em); } .signature button { font-size: max(13px, 1.45em); height: 1.75em; font-weight: 600; line-height: 1; } .signature button + button { border-top: 1px solid var(--ink); }
@@ -222,7 +223,12 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .key::before { content: ""; position: absolute; inset: 0; background: var(--hue); opacity: calc(var(--glow) * .9); } .key > * { position: relative; } .key b { font-size: max(11px, 1.25em); font-weight: 600; line-height: 1; } .key span { font-size: max(10px, 1em); opacity: .85; line-height: 1; white-space: nowrap; } .key em { font: 400 max(9px, .9em)/1 var(--font); opacity: .8; font-variant-numeric: tabular-nums; }
 .white.key { top: 0; bottom: 0; width: 10%; background: var(--key); color: var(--key-ink); border-radius: 0 0 var(--r) var(--r); padding-bottom: .6em; border-inline-width: max(1px, .08em); overflow: hidden; }
 .black.key { top: 0; height: 58%; width: 6.4%; background: var(--key-dark); color: #fff; z-index: 1; border-radius: 0 0 var(--r) var(--r); padding-bottom: .4em; overflow: hidden; }
-.pads { display: grid; grid-template: 1fr 1fr / repeat(8, 1fr); gap: .5em; height: 100%; } .pads .key { position: relative; background: var(--panel); border-radius: var(--r); flex-direction: row; justify-content: space-between; align-items: end; padding: .5em .7em; overflow: hidden; } .pads .key:nth-child(4n+1):not(:nth-child(8n+1)) { margin-left: .2em; }
+.pads { display: grid; grid-template: 1fr 1fr / repeat(8, 1fr); gap: .5em; height: 100%; } .pads .key { position: relative; background: var(--panel); border-radius: var(--r); flex-direction: row; justify-content: space-between; align-items: end; padding: .5em .7em; overflow: hidden; }
+/* A pad: its drum in the middle, letter and MIDI number in the lower corners, name between them.
+   Phones have room for the drum and its short name only */
+.pads .key svg { position: absolute; left: 50%; top: .35em; translate: -50%; width: 2.5em; height: 2.5em; } .pads .short { display: none; } .pads .key { color: color-mix(in srgb, #17181a calc(var(--glow) * 140%), var(--ink)); }
+.narrow .pads .key { flex-direction: column; justify-content: flex-end; align-items: center; padding: .4em 0 .6em; } .narrow .pads .key svg { position: relative; left: auto; top: auto; translate: none; width: 3.2em; height: 3.2em; } .narrow .pads :is(.long, em, .letter) { display: none; } .narrow .pads .short { display: block; }
+.pads .key:nth-child(4n+1):not(:nth-child(8n+1)) { margin-left: .2em; }
 body.touch:not(.hints) .letter { display: none; } body.letters-steps .key .letter, body:not(.letters-steps) .step .letter { display: none; }
 
 /* ---------- Drawers slide over the panel. Nothing underneath moves ---------- */

@@ -389,7 +389,7 @@ function build() {
             <div class="strips">${range(TRACKS).map(i => `<div class="strip6" data-strip="${i}"><b></b><div class="fader" data-fader="${i}" role="slider" aria-label="Track ${i + 1} level"><i></i><u></u></div><button data-trackalt="${i}:0"><span>Mute</span></button><button data-trackalt="${i}:1"><span>Solo</span></button><span class="sends" data-title="Sends" data-about="To FX 1 and FX 2. Set them with the last two knobs"><i></i><i></i></span></div>`).join('')}</div>
         </div>
         <div class="row">
-            <div class="box tracks" id="tracks">${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', '')}>${led()}<i class="kind"></i><span>${i + 1}</span></button>`).join('')}</div>
+            <div class="box tracks" id="tracks">${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', '')}>${led()}<span>${i + 1}</span></button>`).join('')}</div>
             <div class="box pages">${tile('page:filter', 'Filter', 'filter', 'Synths and drums both pass through here', 'Digit5')}${tile('page:drive', 'Drive', 'drive', 'Six kinds of distortion, for this track only', 'Digit6')}
                 <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', '', 'Digit7')}>${effectIcon(1)}</button><button data-do="page:fx2" ${tipFor('FX 2', '', 'Digit8')}>${effectIcon(2)}</button><button data-do="fx" ${tipFor('Effects', 'Back to the effect you used last', '')}><small>Send FX</small></button></div>
                 ${tile('page:envelope', 'Envelope', 'envelope', 'Amp and filter envelopes', 'Digit9')}${tile('page:motion', 'Motion', 'motion', 'Two LFOs that move other settings', 'Digit0')}</div>
@@ -506,7 +506,10 @@ function refresh() {
     const tempoVal = $('.val[data-entry=tempo]');
     if (!$('input', tempoVal)) tempoVal.textContent = `${state.bpm} BPM`;
     paintSwing($('#drawerswing'), toReal(SWING, state.swing));
-    $$('[data-track]').forEach((b, i) => { const drum = state.tracks[i].source === 'drum'; b.classList.toggle('on', state.selected.has(i)); b.setAttribute('aria-pressed', state.selected.has(i)); b.dataset.title = `Track ${i + 1}, ${drum ? 'drums' : 'synth'}`; b.setAttribute('aria-label', b.dataset.title); const kind = drum ? 'drum' : 'synth'; if (b.dataset.kind !== kind) { b.dataset.kind = kind; $('.kind', b).innerHTML = ICONS[kind]; } b.style.setProperty('--led', C(HUES[drum ? 'drum' : 'synth'])); });
+    $$('[data-track]').forEach((b, i) => { const drum = state.tracks[i].source === 'drum'; b.classList.toggle('on', state.selected.has(i)); b.setAttribute('aria-pressed', state.selected.has(i)); b.dataset.title = `Track ${i + 1}, ${drum ? 'drums' : 'synth'}`; b.setAttribute('aria-label', b.dataset.title); b.dataset.kind = drum ? 'drum' : 'synth'; 
+        /* In greyscale the first two shades are too alike to tell synth from drum, so drums take the darkest */
+        b.style.setProperty('--led', C(drum && state.colours === 'mono' ? 3 : HUES[b.dataset.kind]));
+    });
     $$('[data-input]').forEach(b => { b.classList.toggle('on', b.dataset.input === state.input); });
     $$('[data-set]').forEach(b => { const [name, id] = b.dataset.set.split(':'), on = String(state[name]) === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
@@ -526,10 +529,10 @@ function buildKeys() {
     const want = `${face()} ${state.octave} ${Object.keys(labels).length}`;
     if (want === builtFace) return;
     builtFace = want;
-    const inside = (code, midi, text) => `<b class="letter">${keyLabel(code)}</b><span>${text || raised(midiName(midi))}</span><em>${midi}</em>`, midiOf = n => 60 + n + 12 * state.octave;
+    const inside = (code, midi, text) => `<b class="letter">${keyLabel(code)}</b><span class="long">${text || raised(midiName(midi))}</span><em>${midi}</em>`, midiOf = n => 60 + n + 12 * state.octave;
     $('#keys').innerHTML = face() === 'piano'
         ? WHITE.map((n, i) => `<div class="key white" data-note="${n}" data-midi="${midiOf(n)}" style="left:${i * 10}%">${inside(LOWER[i], midiOf(n))}</div>`).join('') + BLACK.map((n, i) => n === null ? '' : `<div class="key black" data-note="${n}" data-midi="${midiOf(n)}" style="left:${i * 10 - 3.2}%">${inside(UPPER[i], midiOf(n))}</div>`).join('')
-        : `<div class="pads">${PADS.map((code, i) => { const n = i < 8 ? i + 8 : i - 8; return `<div class="key" data-note="${n}" data-midi="${DRUM_BASE + n}">${inside(code, DRUM_BASE + n, DRUMS[n])}</div>`; }).join('')}</div>`;
+        : `<div class="pads">${PADS.map((code, i) => { const n = i < 8 ? i + 8 : i - 8; return `<div class="key" data-note="${n}" data-midi="${DRUM_BASE + n}">${DRUM_ICONS[n]}${inside(code, DRUM_BASE + n, DRUMS[n])}<span class="short">${DRUMS_SHORT[n]}</span></div>`; }).join('')}</div>`;
     /* The small keyboard: C1 to C8, or the 16 pads */
     const notes = range(85).map(i => 24 + i), whites = notes.filter(n => ![1, 3, 6, 8, 10].includes(n % 12)), wide = 100 / whites.length;
     $('#mini').innerHTML = face() === 'drums' ? DRUMS.map((name, i) => `<i class="pad16" data-midi="${DRUM_BASE + i}" title="${name}"></i>`).join('')
