@@ -103,13 +103,20 @@ function editText(p, v) { const real = toReal(p, v); return String(+real.toFixed
 const digitsOnly = (p, text) => { const minus = p.signed && text.trim().startsWith('-') ? '-' : ''; return minus + text.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); };
 function parse(p, text) { const clean = digitsOnly(p, text); return /\d/.test(clean) ? toUnit(p, +clean) : null; }
 
-/* ---------- Visual styles on offer ---------- */
-const STYLES = {
-    graphite: { name: 'Graphite', words: 'Technical, matte, hairline, condensed' },
-    aluminium: { name: 'Aluminium', words: 'Industrial, Swiss, machined, condensed' },
-    harbour: { name: 'Harbour', words: 'Soft-modern, flat, calm, tonal' },
-    sunset: { name: 'Sunset', words: 'Retro-futurist, neon-noir, angular, thin' },
+/* ---------- Palettes: face, button and ink for day and for night, then four knob
+   colours. orbit.css mixes everything else from these, so a custom palette is just
+   one more entry here. ---------- */
+const PALETTES = {
+    aluminium: { name: 'Aluminium', day: ['#d6d8da', '#ebecee', '#17181a'], night: ['#34373b', '#44484d', '#f0f0ee'], knobs: ['#ff7352', '#f2c14e', '#5fd0b5', '#7aa7ff'] },
+    graphite: { name: 'Graphite', day: ['#b9bdc2', '#cfd2d6', '#141517'], night: ['#232528', '#313438', '#ececea'], knobs: ['#ff6b4a', '#f2c14e', '#5fd0b5', '#7aa7ff'] },
+    sand: { name: 'Sand', day: ['#ddd0b8', '#efe6d5', '#2a2118'], night: ['#3d352b', '#50463a', '#f6ecdc'], knobs: ['#e8663d', '#f0b429', '#6bbf9c', '#6fa3c7'] },
+    harbour: { name: 'Harbour', day: ['#bcd6d5', '#d9ebe9', '#0a2d34'], night: ['#144751', '#205b66', '#eaf6f3'], knobs: ['#ff8fa3', '#ffe08a', '#7fe0d4', '#c5b4ff'] },
+    moss: { name: 'Moss', day: ['#c6d0b6', '#dfe6d3', '#1c2616'], night: ['#303c2d', '#41503d', '#eef4e6'], knobs: ['#f08a4b', '#f3d250', '#8ed16f', '#7fc4d6'] },
+    sunset: { name: 'Sunset', day: ['#edc9c4', '#f8e1dc', '#34142f'], night: ['#3f1d47', '#54295d', '#ffeef2'], knobs: ['#ff5c8a', '#ffb054', '#4fd6e0', '#c79bff'] },
 };
+/* What a step can show in the detailed view. Each can be switched off */
+const STEP_DETAILS = { locks: 'Locks', note: 'Note', velocity: 'Velocity', length: 'Length', pitch: 'Pitch', repeats: 'Repeats', condition: 'Condition', chance: 'Chance' };
+const DRUMS_SHORT = ['Kick', 'Snare', 'Clap', 'Hat', 'Open', 'Lo tom', 'Hi tom', 'Crash', 'Deep', 'Rim', 'Snap', 'Shaker', 'Ride', 'Conga', 'Bell', 'Block'];
 const COLOURS = {
     standard: { name: 'Standard', swatch: null },
     redgreen: { name: 'Red-green safe', swatch: ['#ffb000', '#ffffff', '#4aa8ff', '#009e73'] },

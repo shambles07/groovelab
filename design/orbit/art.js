@@ -148,6 +148,8 @@ const ICONS = {
     /* A compact cassette, drawn from scratch and tilted like a pick-up */
     tape: icon('<g transform="rotate(-9 12 12)"><rect x="1.500" y="4.500" width="21" height="15" rx="1.500"/><path d="M5 8h14v6.500H5zM6.500 19.500l1.300-3h8.400l1.300 3"/><circle cx="8.700" cy="11.200" r="1.500"/><circle cx="15.300" cy="11.200" r="1.500"/><path d="M10.200 11.200h3.600"/></g>'),
     mixer: icon('<path d="M5 3v18M12 3v18M19 3v18"/><path d="M3 8h4M10 15h4M17 10h4" stroke-width="3.500" stroke-linecap="butt"/>'),
+    day: icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'), night: icon('<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>'),
+    choose: icon('<path d="M11 6h10M11 12h10M11 18h10"/><circle cx="5" cy="6" r="2" fill="currentColor"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="18" r="2" fill="currentColor"/>'),
     settings: icon('<path d="M3 5h18M3 12h18M3 19h18"/><path d="M8 3v4M15 10v4M10 17v4" stroke-width="3.500" stroke-linecap="butt"/>'),
     filter: icon('<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>'), envelope: icon('<path d="M2 20L8 4l4 8h5l5 8"/>'), motion: icon('<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>'),
     piano: icon('<path d="M3 5h18v14H3zM9 5v14M15 5v14"/><path d="M7.500 5h3v7h-3zM13.500 5h3v7h-3z" fill="currentColor"/>'),
