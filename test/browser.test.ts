@@ -179,3 +179,39 @@ test('a MIDI keyboard plays the chosen track, with velocity and pedal', async ()
     assert.deepEqual(await held(), [38]);
     await page.close();
 });
+
+test('patterns: an empty one starts at the end of the loop, and everything survives a reload', async () => {
+    const page = await open(), read = <T>(script: string): Promise<T> => page.evaluate(script) as Promise<T>;
+    await page.evaluate("run('tempo', 300)");
+    await page.click('[data-do="play:pattern"]');
+    await page.waitForFunction('live.position > 2');
+    await page.click('[data-do="drawer:patterns"]');
+    await page.click('[data-slot="1"]');
+    assert.equal(await read('state.patternAt'), 0, 'it waits');
+    await page.waitForFunction('state.patternAt === 1');
+    assert.equal(await read('live.start'), 32);
+    assert.ok(await read('state.tracks.every(track => track.steps.every(step => !step.notes.length))'));
+    await page.click('[data-do="stop:pattern"]');
+    await page.keyboard.press('Escape');
+    await page.locator('.step').nth(4).click();
+    await page.reload();
+    assert.deepEqual(await read('[state.patternAt, state.bpm, state.tracks[0].steps.filter(step => step.notes.length).length]'), [1, 300, 1]);
+    await page.evaluate("run('pattern', 0)");
+    assert.equal(await read('state.tracks[0].steps.length'), 32);
+    await page.close();
+});
+
+test('one tap on a step value opens the number pad and leaves it open', async () => {
+    const context = await browser.newContext({ viewport: { width: 1180, height: 760 }, hasTouch: true }), page = await context.newPage();
+    await page.goto(address);
+    /* Here the pad covers the cell, so the click that follows the tap lands on the pad */
+    await page.evaluate("run('laneScroll', 9); run('knob', 1); run('laneSet', 9, 'lock', 65)");
+    await page.locator('.cell[data-lane=lock][data-col="9"]').tap();
+    await page.waitForTimeout(100);
+    assert.ok(await page.locator('#pad.open').count());
+    await page.locator('[data-pad="4"]').tap();
+    await page.locator('[data-pad="Set"]').tap();
+    assert.equal(await page.locator('#pad.open').count(), 0);
+    assert.ok(Math.abs(await page.evaluate('state.tracks[0].steps[9].locks.analog[1].v') as number - .04) < .001);
+    await context.close();
+});

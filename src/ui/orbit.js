@@ -779,14 +779,15 @@ function openInline(el) {
    Mouse and touch
    ====================================================================== */
 const pointers = new Map();
-let dismissed = null, skipClick = false, holdTimer = 0;
+let dismissed = null, skipClick = false, holdTimer = 0, pressedIn = null;
+const popupOf = el => el.closest('#pad, #menu');
 /* Touch has no hover: hold a button to read its tip */
 function holdForTip(event) {
     clearTimeout(holdTimer); const el = event.target.closest('.items button, .tile[data-do], .fx button, .plain, .toggle [data-title]');
     if (el?.dataset.title) holdTimer = setTimeout(() => { skipClick = true; showTip(el, event.clientX, event.clientY); }, 480);
 }
 addEventListener('pointerdown', event => {
-    via = event.pointerType; body.classList.toggle('touch', event.pointerType === 'touch'); hideTip();
+    via = event.pointerType; body.classList.toggle('touch', event.pointerType === 'touch'); hideTip(); pressedIn = popupOf(event.target);
     const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), cell = t.closest('.cell'), lane = t.closest('.lanename'), fader = t.closest('[data-fader]'), lanes = t.closest('.reel'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
     /* The first press outside something open only closes it */
     dismissed = null;
@@ -843,6 +844,9 @@ addEventListener('wheel', event => {
 }, { passive: false });
 for (const type of ['contextmenu', 'gesturestart']) addEventListener(type, event => event.preventDefault());
 
+/* On a touch screen the browser sends a click after the finger lifts, to whatever is there by then. When the tap
+   has just opened the number pad or a list, that click would press a button in it. So it only counts where it began */
+addEventListener('click', event => { if (event.detail && popupOf(event.target) !== pressedIn) event.stopImmediatePropagation(); }, true);
 addEventListener('click', event => {
     const t = event.target.closest('button'); if (!t || t.closest('#menu')) return;
     const d = t.dataset, keyed = event.detail === 0;
