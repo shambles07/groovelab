@@ -63,19 +63,21 @@ const PAGES = {
     tape: { name: 'Tape', about: '', variants: { tape: { name: 'Loop', params: [{ name: 'Position', lo: 0, hi: TAPE_SPAN, unit: 's', start: 0, clock: true }, withAlt(logScale('Speed', 25, 200, '%', 2 / 3), 'Tape direction', 'Forward', 'Reverse'), percent('Loop start', .12), withAlt(percent('Loop length', .5), 'Loop on or off', 'Loop on', 'Loop off')] } } },
     mixer: { name: 'Mixer', about: 'Track or master', toggle: true, variants: {} },
 };
+/* The two effects are sends: one of each, shared by every track. Three knobs shape
+   the effect for everyone; the fourth is how much of the chosen track goes into it. */
 const EFFECTS = {
-    delay: { name: 'Delay', about: 'Repeats that fade away', params: [sync(logScale('Time', 20, 1500, 'ms', .65)), percent('Repeats', .55), percent('Tone', .5), percent('Mix', .4)] },
-    reverb: { name: 'Reverb', about: 'The sound of a room or hall', params: [percent('Size', .7), logScale('Decay', 400, 6000, 'ms', .55), percent('Tone', .45), percent('Mix', .35)] },
-    chorus: { name: 'Chorus', about: 'Slightly detuned copies. Wider and softer', params: [logScale('Rate', .05, 10, 'Hz', .5), percent('Depth', .5), percent('Spread', .6), percent('Mix', .5)] },
-    drive: { name: 'Drive', about: 'Warm to harsh distortion', params: [percent('Amount', .5), percent('Tone', .5), percent('Bias', .2), percent('Mix', .8)] },
+    delay: { name: 'Delay', about: 'Repeats that fade away', params: [sync(logScale('Time', 20, 1500, 'ms', .65)), percent('Repeats', .55), percent('Tone', .5)] },
+    reverb: { name: 'Reverb', about: 'The sound of a room or hall', params: [percent('Size', .7), logScale('Decay', 400, 6000, 'ms', .55), percent('Tone', .45)] },
+    chorus: { name: 'Chorus', about: 'Slightly detuned copies. Wider and softer', params: [logScale('Rate', .05, 10, 'Hz', .5), percent('Depth', .5), percent('Spread', .6)] },
+    drive: { name: 'Drive', about: 'Warm to harsh distortion', params: [percent('Amount', .5), percent('Tone', .5), percent('Bias', .2)] },
 };
-for (const slot of ['fx1', 'fx2']) for (const [id, fx] of Object.entries(EFFECTS)) PAGES[slot].variants[`${slot}-${id}`] = { ...fx, kind: id };
+for (const slot of ['fx1', 'fx2']) for (const [id, fx] of Object.entries(EFFECTS)) PAGES[slot].variants[`${slot}-${id}`] = { ...fx, params: [...fx.params, { ...percent('Send', 0), send: true }], kind: id };
 
 const DRUM_BASE = 36;          /* MIDI note of the first pad */
 const DRUMS = ['Kick', 'Snare', 'Clap', 'Closed hat', 'Open hat', 'Low tom', 'High tom', 'Cymbal', 'Deep kick', 'Rim', 'Snap', 'Shaker', 'Ride', 'Conga', 'Cowbell', 'Block'];
 DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', .3 + (i * 7 % 10) / 20), percent('Tone', .3 + (i * 3 % 7) / 12), percent('Punch', .5)] }; });
 const TRACKS = 6;
-PAGES.mixer.variants.track = { name: 'Track', kind: 'mixer', perTrack: true, params: [withAlt({ ...percent('Level', .7) }, 'Silence this track', 'Mute', 'Muted'), withAlt(signed('Pan', '%', 100), 'Hear only this track', 'Solo', 'Soloed'), null, null] };
+PAGES.mixer.variants.track = { name: 'Track', kind: 'mixer', perTrack: true, params: [withAlt({ ...percent('Level', .7) }, 'Silence this track', 'Mute', 'Muted'), withAlt(signed('Pan', '%', 100), 'Hear only this track', 'Solo', 'Soloed'), percent('Send to FX 1', 0), percent('Send to FX 2', 0)] };
 PAGES.mixer.variants.master = { name: 'Master', kind: 'master', params: [signed('Tone', 'dB', 12), percent('Drive', .2), percent('Squeeze', .35), signed('Ceiling', 'dB', 12, .48)] };
 
 const MODES = ['synth', 'drum', 'tape', 'mixer'];

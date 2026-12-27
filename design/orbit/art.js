@@ -127,9 +127,9 @@ const ART = {
     /* Mixer: six wedges, length is level, tilt is pan. */
     mixer(v, alt, e, t, { levels, selected, lead, trackValues }) {
         return range(6).map(i => {
-            const [level, pan] = trackValues(i), at = i / 6, half = .062, reach = 40 + level * 92;
+            const [level, pan, one, two] = trackValues(i), at = i / 6, half = .062, reach = 40 + level * 92;
             return `<path d="${wedge(34, 134, at - half, at + half)}" fill="#4b4f55" opacity=".5"/><path d="${wedge(34, reach, at - half, at + half)}" fill="${i === lead ? C(0) : 'var(--screen-ink)'}" opacity="${selected.has(i) ? 1 : .4}"/><path d="${wedge(34, 34 + (reach - 34) * levels[i], at - half * .3, at + half * .3)}" fill="var(--screen)"/>`
-                + circle(...polar(141, at + (pan - .5) * half * 2), 4, i === lead ? C(1) : 'var(--screen-ink)') + `<text x="${r1(polar(21, at)[0])}" y="${r1(polar(21, at)[1] + 4)}" text-anchor="middle" font-size="12" fill="var(--screen-ink)">${i + 1}</text>`;
+                + circle(...polar(141, at + (pan - .5) * half * 2), 4, i === lead ? C(1) : 'var(--screen-ink)') + circle(...polar(155, at - half * .45), one * 7, C(2)) + circle(...polar(155, at + half * .45), two * 7, C(3)) + `<text x="${r1(polar(21, at)[0])}" y="${r1(polar(21, at)[1] + 4)}" text-anchor="middle" font-size="12" fill="var(--screen-ink)">${i + 1}</text>`;
         }).join('');
     },
     master([tone, drive, squeeze, ceiling], alt, e, t, { levels }) {

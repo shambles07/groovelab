@@ -19,7 +19,7 @@ const newStep = (...midi) => ({ notes: midi.map(note => ({ note, velocity: .8, l
 function newTrack(source, engine, bars) {
     return {
         source,
-        variant: { synth: engine, drum: 'drum-0', filter: 'filter-Low-pass', envelope: 'env-amp', fx1: 'fx1-delay', fx2: 'fx2-reverb', motion: 'lfo-1', chord: 'chord-off' },
+        variant: { synth: engine, drum: 'drum-0', filter: 'filter-Low-pass', envelope: 'env-amp', motion: 'lfo-1', chord: 'chord-off' },
         values: Object.fromEntries(allVariants.map(([id, v]) => [id, v.params.map(p => p ? p.start : 0)])),
         alts: Object.fromEntries(allVariants.map(([id]) => [id, [0, 0, 0, 0]])),
         /* One character per step: a dot is empty, 0-9 and a-f are notes */
@@ -33,12 +33,14 @@ const state = {
     selected: new Set([0]), lead: 0, sheet: 0, cursor: 0, edit: null, glide: false, lastNotes: [60],
     pattern: { playing: false, recording: false }, tape: { playing: false, recording: false }, link: true,
     clips: [[{ a: .02, b: .3 }, { a: .36, b: .62 }], [{ a: .02, b: .7 }], [{ a: .14, b: .4 }], [{ a: .3, b: .7 }], [], []],
-    bpm: 104, signature: [4, 4], swing: .16, click: false, mixerView: 'track', shared: { values: {}, alts: {} },
+    bpm: 104, signature: [4, 4], swing: .16, click: false, mixerView: 'track',
+    /* Used by all tracks: the tape, the master and the two send effects */
+    shared: { variant: { fx1: 'fx1-delay', fx2: 'fx2-reverb' }, values: {}, alts: {} },
     /* How it looks, remembered between visits */
     browse: { view: 'list', sizes: { list: 2.4, icons: 6 } }, buttons: 'icons', stepView: 'detail', zoom: 1, mini: false,
 };
-for (const id of ['tape', 'master']) { state.shared.values[id] = PAGES[id === 'tape' ? 'tape' : 'mixer'].variants[id].params.map(p => p.start); state.shared.alts[id] = [0, 0, 0, 0]; }
-state.tracks.forEach((track, i) => { track.values.track = [[.8, .5], [.74, .5], [.5, .25], [.6, .72], [.42, .6], [.7, .5]][i].concat(0, 0); });
+for (const [id, v] of allVariants) if (/^(tape|master|fx[12]-.*)$/.test(id)) { state.shared.values[id] = v.params.map(p => p.start); state.shared.alts[id] = [0, 0, 0, 0]; }
+state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.74, .5, 0, .1], [.5, .25, .15, .5], [.6, .72, .3, .6], [.42, .6, .5, .25], [.7, .5, 0, .4]][i];      /* level, pan, two sends */ });
 /* A few steps that show what a step can hold */
 {
     const steps = state.tracks[0].steps, lock = (v, glide = false) => ({ v, glide });
@@ -61,28 +63,36 @@ const SWING = { name: 'Swing', lo: 50, hi: 75, unit: '%', start: 0 };
 
 const track = () => state.tracks[state.lead];
 const pageId = () => state.mode === 'tape' || state.mode === 'mixer' ? state.mode : state.page === 'sound' ? state.mode : state.page;
-const variantId = () => state.mode === 'tape' ? 'tape' : state.mode === 'mixer' ? state.mixerView : track().variant[pageId()];
+const loaded = page => state.shared.variant[page] ?? track().variant[page];
+const variantId = () => state.mode === 'tape' ? 'tape' : state.mode === 'mixer' ? state.mixerView : loaded(pageId());
 const variant = () => PAGES[pageId()].variants[variantId()];
 const store = () => state.shared.values[variantId()] ? state.shared : track();
-const values = () => store().values[variantId()];
+/* Where knob i keeps its value. A send belongs to the track, even on the page of a shared
+   effect. "lock" names the setting inside a step, or is null if a step cannot hold it. */
+function slot(i) {
+    const page = pageId(), id = variantId();
+    if (variant().params[i]?.send) { const at = page === 'fx1' ? 2 : 3; return { list: track().values.track, at, lock: ['track', at] }; }
+    return { list: store().values[id], at: i, lock: store() === track() && !variant().perTrack && page !== 'chord' ? [id, i] : null };
+}
+const values = () => range(4).map(i => { const { list, at } = slot(i); return list[at]; });
 const alts = () => store().alts[variantId()];
-const canLock = () => store() === track() && !variant().perTrack && pageId() !== 'chord';
 
 /* A locked step wins over the knob, while you edit it and while it plays.
    A lock either jumps to its value or glides there from the step before. */
-const lockOf = (step, i) => step?.locks[variantId()]?.[i] ?? null;
-const editing = () => state.edit !== null && canLock() ? track().steps[state.edit] : null;
+const lockOf = (step, i) => { const { lock } = slot(i); return lock && step?.locks[lock[0]]?.[lock[1]] || null; };
+const editing = () => state.edit === null ? null : track().steps[state.edit];
+const locking = i => editing() && slot(i).lock;
 function shownValue(i) {
     const base = values()[i], steps = track().steps;
     if (editing()) return lockOf(editing(), i)?.v ?? base;
-    if (!canLock() || !state.pattern.playing || live.position < 0) return base;
+    if (!slot(i).lock || !state.pattern.playing || live.position < 0) return base;
     const now = live.position % steps.length, lock = lockOf(steps[now], i);
     if (!lock) return base;
     return lock.glide ? mix(lockOf(steps[(now + steps.length - 1) % steps.length], i)?.v ?? base, lock.v, live.progress) : lock.v;
 }
 function setLock(i, v) {
-    const locks = editing().locks[variantId()] ??= [null, null, null, null];
-    locks[i] = { v: clamp(v), glide: locks[i]?.glide ?? state.glide };
+    const [id, at] = slot(i).lock, locks = editing().locks[id] ??= [null, null, null, null];
+    locks[at] = { v: clamp(v), glide: locks[at]?.glide ?? state.glide };
 }
 const allLocks = step => Object.values(step.locks).flat().filter(Boolean);
 
@@ -104,21 +114,21 @@ const commands = {
         const ids = Object.keys(PAGES[pageId()].variants), next = ids[(ids.indexOf(variantId()) + by + ids.length) % ids.length];
         commands.variantTo(next);
     },
-    variantTo(id) { if (state.mode === 'mixer') state.mixerView = id; else if (state.mode !== 'tape') track().variant[pageId()] = id; },
+    variantTo(id) { if (state.mode === 'mixer') state.mixerView = id; else if (state.mode !== 'tape') (pageId() in state.shared.variant ? state.shared : track()).variant[pageId()] = id; },
     knob(i) { state.knob = (i + 4) % 4; },
     turn(i, by) {
         if (!variant().params[i]) return;
         state.knob = i;
-        if (editing()) {
+        if (locking(i)) {
             setLock(i, (lockOf(editing(), i)?.v ?? values()[i]) + by);
             if (live.press) live.press.used = true;
             return;
         }
-        /* In the mixer, every selected track moves together */
-        const targets = variant().perTrack ? [...state.selected].map(n => state.tracks[n].values.track) : [values()];
-        targets.forEach(v => { v[i] = clamp(v[i] + by); });
+        /* Mixer knobs and sends move every selected track together */
+        const { list, at } = slot(i), targets = variant().perTrack || variant().params[i].send ? [...state.selected].map(n => state.tracks[n].values.track) : [list];
+        targets.forEach(v => { v[at] = clamp(v[at] + by); });
     },
-    set(i, value) { if (value !== null) { remember(); state.knob = i; if (editing()) setLock(i, value); else values()[i] = value; } },
+    set(i, value) { if (value !== null) { remember(); state.knob = i; if (locking(i)) setLock(i, value); else { const { list, at } = slot(i); list[at] = value; } } },
     reset(i) { if (variant().params[i]) commands.set(i, variant().params[i].start); },
     alt(i) { const p = variant().params[i]; if (p?.alt) { remember(); alts()[i] = (alts()[i] + 1) % p.alt.states.length; state.knob = i; } },
     track(i, add) {
@@ -256,7 +266,7 @@ function log(name, args) {
 }
 const deckWords = deck => (deck.playing ? 'playing' : 'stopped') + (deck.recording ? ', recording' : '');
 function paintDebug() {
-    const t = track(), at = id => t.variant[id], value = (id, i) => print(PAGES[id].variants[at(id)].params[i], t.values[at(id)][i]);
+    const t = track(), at = loaded, value = (id, i) => print(PAGES[id].variants[at(id)].params[i], t.values[at(id)][i]), send = i => print(PAGES.mixer.variants.track.params[i], t.values.track[i]);
     $('#facts').textContent = [
         `Picture   ${stats.fps} fps (rests when nothing moves), ${stats.draw.toFixed(1)} ms per draw`,
         `Audio     engine not built yet`,
@@ -270,9 +280,9 @@ function paintDebug() {
         `  ${t.source} ${PAGES[t.source].variants[at(t.source)].name}`,
         `  > ${PAGES.filter.variants[at('filter')].name} ${value('filter', 0)}`,
         `  > amp ${value('envelope', 0)} / ${value('envelope', 1)}`,
-        `  > FX 1 ${PAGES.fx1.variants[at('fx1')].name}, ${value('fx1', 3)}`,
-        `  > FX 2 ${PAGES.fx2.variants[at('fx2')].name}, ${value('fx2', 3)}`,
         `  > tape ${state.lead + 1} > mixer > master`,
+        `  send ${send(2)} > FX 1 ${PAGES.fx1.variants[at('fx1')].name} > master`,
+        `  send ${send(3)} > FX 2 ${PAGES.fx2.variants[at('fx2')].name} > master`,
     ].join('\n');
     $('#log').textContent = entries.slice(-60).reverse().map(e => `${(e.at / 1000).toFixed(2).padStart(7)} ${e.text}${e.count > 1 ? ` x${e.count}` : ''}  [${e.via}]`).join('\n');
 }
@@ -305,13 +315,13 @@ function build() {
         <div class="bay" id="bay">
             <div class="seq"><header id="seqhead"></header><div class="steps">${range(STEPS).map(i => `<div class="step" data-step="${i}" role="button" aria-label="Step ${i + 1}"></div>`).join('')}</div></div>
             <div class="lanes" id="lanes"></div>
-            <div class="strips">${range(TRACKS).map(i => `<div class="strip6" data-strip="${i}"><b></b><div class="fader" data-fader="${i}" role="slider" aria-label="Track ${i + 1} level"><i></i><u></u></div><button data-trackalt="${i}:0">Mute</button><button data-trackalt="${i}:1">Solo</button></div>`).join('')}</div>
+            <div class="strips">${range(TRACKS).map(i => `<div class="strip6" data-strip="${i}"><b></b><div class="fader" data-fader="${i}" role="slider" aria-label="Track ${i + 1} level"><i></i><u></u></div><button data-trackalt="${i}:0">Mute</button><button data-trackalt="${i}:1">Solo</button><span class="sends" data-title="Sends" data-about="To FX 1 and FX 2. Set them with the last two knobs"><i></i><i></i></span></div>`).join('')}</div>
         </div>
         <div class="transport">${[['tape', 'Tape', 'tape', 'Space', 'Enter'], ['pattern', 'Pattern', 'steps', 'Space', 'Enter']].map(([id, name, mark, play, rec], n) => { const shift = n ? '' : 'Shift+'; return `${n ? `<button class="tile link" data-do="link" ${tipFor('Link', 'Linked: either Play starts tape and pattern together', '')}>${ICONS.link}<small>Link</small></button>` : ''}<section class="deck" aria-label="${name}"><h2>${ICONS[mark]}<span id="${id}name">${name}</span></h2>${tile(`play:${id}`, 'Play', 'play', n ? 'Start or stop the pattern' : 'Start or stop the tape', shift + play, 'play')}${tile(`stop:${id}`, 'Stop', 'stop', n ? 'Stop the pattern' : 'Stop the tape. Press again to rewind', '', 'stop')}${tile(`record:${id}`, 'Rec', 'rec', n ? 'Play along and the notes land on the steps' : 'Record the selected tracks to tape', shift + rec, 'rec')}</section>`; }).join('')}</div>
         <div class="row">
             <div class="tile tracks" id="tracks">${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', '')}>${led()}<span>${i + 1}</span></button>`).join('')}</div>
             <div class="pages">${tile('page:filter', 'Filter', 'filter', 'Synths and drums both pass through here', 'Digit5')}${tile('page:envelope', 'Envelope', 'envelope', 'Amp and filter envelopes', 'Digit6')}
-                <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', 'First effect', 'Digit7')}>${effectIcon(1)}</button><button data-do="page:fx2" ${tipFor('FX 2', 'Second effect, after FX 1', 'Digit8')}>${effectIcon(2)}</button><button data-do="fx" ${tipFor('Effects', 'Back to the effect you used last', '')}><small>Send FX</small></button></div>
+                <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', '', 'Digit7')}>${effectIcon(1)}</button><button data-do="page:fx2" ${tipFor('FX 2', '', 'Digit8')}>${effectIcon(2)}</button><button data-do="fx" ${tipFor('Effects', 'Back to the effect you used last', '')}><small>Send FX</small></button></div>
                 ${tile('page:motion', 'Motion', 'motion', 'Two LFOs that move other settings', 'Digit9')}</div>
             <div class="tile tempo" id="tempo">
                 <button class="bpm" data-entry="tempo" ${tipFor('Tempo', 'Drag up or down, or click to type', 'KeyM')}><b id="bpm"></b><small>BPM</small></button>
@@ -367,7 +377,7 @@ function refresh() {
         if (/^(mode|page|play|record|link)$/.test(what)) b.setAttribute('aria-pressed', b.matches('.active, .on'));
     });
     $('.fx').classList.toggle('active', sound && state.page.startsWith('fx'));
-    for (const id of ['fx1', 'fx2']) $(`[data-do="page:${id}"]`).dataset.about = `${PAGES[id].variants[track().variant[id]].name} is loaded`;
+    for (const id of ['fx1', 'fx2']) $(`[data-do="page:${id}"]`).dataset.about = `${PAGES[id].variants[loaded(id)].name}, shared by all tracks`;
     $('#notes').classList.toggle('active', sound && state.page === 'chord'); $('#notes').disabled = track().source === 'drum';
     $('#zoomtext').textContent = `${Math.round(state.zoom * 100)}%`; $('#minibutton').innerHTML = state.mini ? ICONS.grow : ICONS.shrink;
 
@@ -376,17 +386,18 @@ function refresh() {
     $('#slot').innerHTML = ids.length === 1 ? `<span class="what plain">${now.name}</span>`
         : page.toggle ? `<div class="toggle" role="radiogroup" aria-label="${page.about}">${ids.map(id => `<button role="radio" aria-checked="${id === variantId()}" class="${id === variantId() ? 'on' : ''}" data-variant="${id}" data-title="${page.variants[id].about ? page.variants[id].name : ''}" data-about="${page.variants[id].about || ''}"><span>${page.variants[id].name}</span></button>`).join('')}</div>`
         : `<button class="arrow" data-by="-1" aria-label="Previous ${page.about.toLowerCase()}">${ICONS.left}</button><button class="what ${drawer.id === 'browse' ? 'on' : ''}" data-do="drawer:browse" aria-expanded="${drawer.id === 'browse'}" data-title="${now.name}" data-about="${now.about || ''}"><span>${now.name}</span>${ICONS.down}</button><button class="arrow" data-by="1" aria-label="Next ${page.about.toLowerCase()}">${ICONS.right}</button>`;
-    $('#where').innerHTML = `<b>${page.name}</b><span>${state.selected.size > 1 ? 'Tracks' : 'Track'} ${[...state.selected].sort().map(i => i + 1).join(' ')}</span>`;
+    const everyone = pageId() in state.shared.variant, chosen = state.selected.size > 1 ? `${state.selected.size} tracks` : `Track ${state.lead + 1}`;
+    $('#where').innerHTML = everyone ? `<b>${page.name}</b><span>All tracks</span>` : `<b>${page.name}</b><span>${state.selected.size > 1 ? 'Tracks' : 'Track'} ${[...state.selected].sort().map(i => i + 1).join(' ')}</span>`;
     if (drawer.id === 'browse' && (page.toggle || ids.length < 3)) drawer = { id: '' };
     device.querySelector('.bay').dataset.view = state.mode === 'tape' || state.mode === 'mixer' ? state.mode : 'steps';
 
     $$('.enc').forEach((el, i) => {
         const p = now.params[i], knob = $('.knob', el), val = $('.val', el), alt = $('.alt', el), text = p ? print(p, shownValue(i)) : '';
         el.classList.toggle('sel', i === state.knob); el.classList.toggle('blank', !p); el.classList.toggle('locked', state.edit !== null && lockOf(editing(), i) !== null);
-        $('.name', el).textContent = p ? p.name : 'Not used';
+        const title = p?.send ? `${chosen} send` : p?.name; $('.name', el).textContent = p ? title : 'Not used';
         if (!$('input', val)) val.innerHTML = p ? raised(text) : '-'; val.classList.toggle('long', !!p?.clock || text.length > 8);
-        knob.setAttribute('aria-label', p ? p.name : 'Not used'); knob.setAttribute('aria-valuenow', Math.round((values()[i] || 0) * 100)); knob.setAttribute('aria-valuetext', text);
-        knob.dataset.title = p ? p.name : ''; knob.dataset.about = 'Drag, scroll or use the up and down arrows. Double-click to reset'; knob.dataset.tipkey = KNOB_KEYS[i];
+        knob.setAttribute('aria-label', p ? title : 'Not used'); knob.setAttribute('aria-valuenow', Math.round((values()[i] || 0) * 100)); knob.setAttribute('aria-valuetext', text);
+        knob.dataset.title = p ? title : ''; knob.dataset.about = 'Drag, scroll or use the up and down arrows. Double-click to reset'; knob.dataset.tipkey = KNOB_KEYS[i];
         val.dataset.title = p?.options ? 'Choose' : 'Type a value'; val.dataset.about = p && !p.options ? `From ${printReal(p, p.lo)} to ${printReal(p, p.hi)}` : ''; val.dataset.tipkey = 'Quote';
         const on = p?.alt ? alts()[i] : 0, label = p?.alt?.states[on];
         alt.disabled = !p?.alt; alt.classList.toggle('lit', on > 0);
@@ -505,7 +516,7 @@ function paintStrips() {
     if (state.mode !== 'mixer') return;
     $$('.strip6').forEach((el, i) => {
         const t = state.tracks[i]; el.classList.toggle('on', state.selected.has(i));
-        $('b', el).textContent = `${i + 1} ${t.source === 'drum' ? 'Drums' : PAGES.synth.variants[t.variant.synth].name}`; $('.fader i', el).style.height = `${t.values.track[0] * 100}%`;
+        $('b', el).textContent = `${i + 1} ${t.source === 'drum' ? 'Drums' : PAGES.synth.variants[t.variant.synth].name}`; $('.fader i', el).style.height = `${t.values.track[0] * 100}%`; $$('.sends i', el).forEach((bar, n) => bar.style.setProperty('--send', t.values.track[2 + n].toFixed(3)));
         $$('button', el).forEach((b, n) => { b.classList.toggle('on', !!t.alts.track[n]); b.setAttribute('aria-pressed', !!t.alts.track[n]); });
     });
 }
