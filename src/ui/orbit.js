@@ -702,7 +702,7 @@ function fit() {
     for (const [name, on] of Object.entries({ narrow, tall, compact: innerWidth < 900, large: big })) body.classList.toggle(name, on);
     const h = stage.clientHeight - (state.debug && tall ? 190 : 0) - 14, beside = state.helper && !narrow && !tall, room = stage.clientWidth - (state.debug && !tall ? 300 : 0) - 12;
     const helper = beside ? helperWidth(big ? room * .2 : room - h / 65 * 100 * state.zoom - 16, h) : 0, w = room - (beside ? helper + 16 : 0);
-    $('#helper').style.width = beside ? `${helper}px` : ''; $('#helper').style.fontSize = beside ? `${Math.min(helper / 30, h / 56)}px` : '';
+    $('#helper').style.width = beside ? `${helper}px` : ''; $('#helper').style.fontSize = beside ? `${Math.min(helper / 30, Math.max(9, h / 85))}px` : '';
     device.style.width = big ? `${w}px` : ''; device.style.height = big ? `${h}px` : ''; if (big) { fitDesk(w, h); return; }
     device.style.fontSize = `${state.zoom * (narrow ? Math.min(w / 50, h / 118) : Math.min(w / 100, h / 65))}px`;
 }
