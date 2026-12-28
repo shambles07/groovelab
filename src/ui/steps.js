@@ -164,7 +164,7 @@ const stepCommands = {
 let builtLanes = '';
 /* The cells stay the same elements while a finger drags on them; only what is inside changes */
 function layoutLanes() {
-    const count = lanesShown(), narrow = body.classList.contains('narrow'), key = `${count} ${narrow}`, first = !builtLanes;
+    const count = lanesShown(), narrow = body.classList.contains('narrow'), key = `${count} ${narrow} ${onDrums()}`, first = !builtLanes;
     if (key === builtLanes) return;
     builtLanes = key;
     const edges = narrow ? '' : range(count).map(row => `<i class="edge" data-edge="${row}" style="grid-row:${row + 2}" data-title="Lane size" data-about="Drag to resize this lane. Hold Shift to resize every lane"></i>`).join('');
@@ -174,7 +174,8 @@ function layoutLanes() {
     const names = range(count).map(row => `<button class="lanename" data-place="${row}" ${narrow ? '' : `style="grid-area:${row + 2} / 1"`}></button>`).join('');
     /* A phone shows steps 1 to 8 above 9 to 16, so the names come twice */
     const fold = `<button class="fold" data-do="lanes" aria-expanded="${state.lanesOpen}" ${state.lanesOpen ? tipFor('Hide the lanes', 'The steps take all the room', 'Shift+Backslash') : tipFor('Show the lanes', 'Velocity, repeat, chance and more for every step', 'Shift+Backslash')}>${state.lanesOpen ? ICONS.shrink : ICONS.grow}${state.lanesOpen ? '' : '<span>Lanes</span>'}</button>`;
-    $('.lanenames').innerHTML = !count ? `<div class="lanescroll closed">${fold}</div>${narrow ? '<span class="half"></span>' : ''}` : `<div class="lanescroll">${narrow ? '' : fold}<button data-do="laneScroll:-1" ${tipFor('Lanes above', 'You can also scroll over the steps', 'PageUp')}>${ICONS.up}</button><button data-do="laneScroll:1" ${tipFor('Lanes below', 'You can also scroll over the steps', 'PageDown')}>${ICONS.down}</button></div>${names}${narrow ? `<div class="lanescroll closed">${fold}</div>${names}` : edges}`;
+    const all = onDrums() ? `<button class="opens" data-do="allDrums" ${tipFor('All drums', 'Every drum in its own row, for these 16 steps', 'Alt+Digit4')}>${ICONS.grid}${count ? '' : '<span>All drums</span>'}</button>` : '';
+    $('.lanenames').innerHTML = !count ? `<div class="lanescroll closed">${fold}${all}</div>${narrow ? '<span class="half"></span>' : ''}` : `<div class="lanescroll ${all ? 'four' : ''}">${narrow ? '' : fold + all}<button data-do="laneScroll:-1" ${tipFor('Lanes above', 'You can also scroll over the steps', 'PageUp')}>${ICONS.up}</button><button data-do="laneScroll:1" ${tipFor('Lanes below', 'You can also scroll over the steps', 'PageDown')}>${ICONS.down}</button></div>${names}${narrow ? `<div class="lanescroll closed">${fold}${all}</div>${names}` : edges}`;
     $('.seq').style.setProperty('--lanes', count);
     if (!first) $$('.step, .cell, .lanename').forEach(el => animate(el, UNFOLD));
 }
@@ -280,6 +281,7 @@ function paintSteps() {
     const now = live.position < 0 ? -1 : stepAt(live.position, track().steps.length) - state.sheet * STEPS;
     $$('.step').forEach((el, i) => el.classList.toggle('now', now === i));
     $$('.cell').forEach(el => el.classList.toggle('now', now === +el.dataset.col));
+    paintGridStep();
 }
 
 /* ---------- Pressing a step ---------- */

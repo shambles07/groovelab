@@ -35,7 +35,7 @@ const eachStep = (pattern, change) => pattern && pattern.map(track => Object.fro
 const packPattern = pattern => pattern && eachStep(pattern, packStep);
 const packProject = () => ({
     version: 4, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
-    tracks: state.tracks.map(({ source, variant, values, alts, parked }) => ({ source, variant, values, alts, parked: parked && { values: parked.values, alts: parked.alts } })),
+    tracks: state.tracks.map(({ source, stack, variant, values, alts, parked }) => ({ source, stack, variant, values, alts, parked: parked && { values: parked.values, alts: parked.alts } })),
     sounds: packSounds(), pattern: packPattern(takeOut()),
     waiting: Object.fromEntries(range(PATTERNS).filter(i => state.patterns[i] !== shelf.has[i]).map(i => [i, packPattern(state.patterns[i])])),
 });
@@ -85,7 +85,7 @@ function unpackProject(saved) {
     if (saved.version !== 4 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
     const patterns = shelf.has.map((kept, i) => i in saved.waiting ? eachStep(saved.waiting[i], unpackStep) : kept), patternAt = clamp(saved.patternAt, 0, PATTERNS - 1), now = eachStep(saved.pattern, unpackStep);
     const tracks = first.tracks.map((t, n) => {
-        const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = now?.[n], track = fillSound({ source, variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);
+        const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = now?.[n], track = fillSound({ source, stack: savedStack(from.stack), variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);
         track.values.track = from.values.track; track.alts.track = from.alts.track;
         /* Before each drum had its own sends, all went by the track's */
         if (source === 'drum' && !from.values.pads) track.values.pads = FX_SLOTS.flatMap(fx => Array(PADS_IN_KIT).fill(track.values.track[2 + fx]));

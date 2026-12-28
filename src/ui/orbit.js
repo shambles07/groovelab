@@ -25,7 +25,7 @@ const newSound = source => ({
 });
 function newTrack(source, engine, bars, root = 60) {
     return {
-        source,
+        source, stack: newStack(),
         variant: { synth: engine, drum: 'drum-0', filter: 'filter-Low-pass', drive: 'drive-saturator', envelope: 'env-amp', motion: 'lfo-1', chord: 'chord-off' },
         ...newSound(source),
         /* One character per step: a dot is empty, 0-9 and a-f are notes */
@@ -267,7 +267,7 @@ const commands = {
     },
     swing(unit) { state.swing = clamp(unit); },
     click() { state.click = !state.click; },
-    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands, ...presetCommands, ...displayCommands, ...matrixCommands,
+    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands, ...presetCommands, ...displayCommands, ...matrixCommands, ...voiceCommands, ...hitCommands,
     shimmer(on) { state.shimmer = on; },
     /* How loud one drum is, next to the others */
     padLevel(pad, level) { track().values.padLevels[pad] = clamp(level); toast(`${DRUMS[pad]} ${padDecibels(clamp(level))}`); },
@@ -440,7 +440,7 @@ function build() {
             <div class="sendpage">${sendsHtml}</div>
         </div>
         <div class="row">
-            <div class="box tracks" id="tracks"><canvas id="trackscreen" aria-hidden="true"></canvas><i class="shimmer" aria-hidden="true"></i>${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', `Shift+Digit${i + 1}`)}>${hint(`Shift+Digit${i + 1}`)}</button>`).join('')}</div>
+            <div class="box tracks" id="tracks"><button class="trackmore opens" data-do="trackSettings" ${tipFor('Track settings', 'Voices and unison of this track', 'Alt+Digit3')}>${ICONS.settings}</button><canvas id="trackscreen" aria-hidden="true"></canvas><i class="shimmer" aria-hidden="true"></i>${range(TRACKS).map(i => `<button data-track="${i}" style="--place:${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', `Shift+Digit${i + 1}`)}>${hint(`Shift+Digit${i + 1}`)}</button>`).join('')}</div>
             <div class="box pages">${tile('page:filter', 'Filter', 'filter', 'Synths and drums both pass through here', 'Digit5')}${tile('page:drive', 'Drive', 'drive', 'Six kinds of distortion, for this track only', 'Digit6')}
                 <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', '', 'Digit7')}>${effectIcon(1)}${hint('Digit7')}</button><button data-do="page:fx2" ${tipFor('FX 2', '', 'Digit8')}>${effectIcon(2)}${hint('Digit8')}</button><button data-do="sends" ${tipFor('Sends', 'How much of each track, or of each drum, goes to the two effects', 'Shift+Digit7')}><small>Send FX</small>${hint('Shift+Digit7')}</button></div>
                 ${tile('page:envelope', 'Envelope', 'envelope', 'Amp and filter envelopes', 'Digit9')}${tile('page:motion', 'Motion', 'motion', 'Two LFOs that move other settings', 'Digit0')}</div>
@@ -481,6 +481,8 @@ function build() {
             <div class="line"><div class="swing" id="drawerswing">${swing('drawer')}</div></div>
             <div class="line"><span>Metronome</span>${toggle('click', [['false', 'Off'], ['true', 'On']])}</div></section>
         <section class="drawer presets" data-drawer="presets" aria-label="Presets">${presetsHtml()}</section>
+        <section class="drawer voices" data-drawer="voices" aria-label="Track settings">${voicesHtml()}</section>
+        <section class="drawer drumgrid" data-drawer="drumgrid" aria-label="All drums">${drumGridHtml()}</section>
         <section class="drawer matrixbox" data-drawer="matrix" aria-label="Modulation">${matrixHtml()}</section>
         <section class="drawer browse" data-drawer="browse" aria-label="Browse sounds"><header>${soundTabs('browse')}<h2 id="browsename"></h2>
             <div class="toggle" role="radiogroup" aria-label="View"><button role="radio" data-view="list" ${tipFor('List', '', '')}>${ICONS.list}</button><button role="radio" data-view="icons" ${tipFor('Icons', '', '')}>${ICONS.grid}</button></div>
@@ -565,6 +567,7 @@ function refresh() {
     $('#where').innerHTML = everyone ? `<b>${page.name}</b><span>All tracks</span>` : `<b>${page.name}</b><span>${state.selected.size > 1 ? 'Tracks' : 'Track'} ${[...state.selected].sort().map(i => i + 1).join(' ')}</span>`;
     if (page.later || now.later) $('#where span').textContent = 'No sound yet';
     if (matrixOpen() && !moving) drawer = { id: '' };
+    if (gridOpen() && !onDrums()) drawer = { id: '' };
     if (drawer.id === 'browse' && !browsable || drawer.id === 'presets' && !presetsBelong()) drawer = { id: '' };
     if (guestShown() && HAS_KNOBS_OF_SOUND.test(pageId())) $('#where span').textContent = guestName(editing().sound);
     device.querySelector('.bay').dataset.view = state.mode === 'tape' || state.mode === 'mixer' ? state.mode : state.page === 'sends' ? 'sends' : 'steps';
@@ -597,7 +600,7 @@ function refresh() {
     $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
     $$('[data-code]').forEach(el => { el.textContent = keyText(el.dataset.code); el.classList.toggle('out', el.textContent.length > 3 || !!el.closest('.side, .fx, .tools')); });
     paintSaving(); $('#midistatus').textContent = midiStatus(); $('#midibutton').hidden = !!midi.access || !navigator.requestMIDIAccess;
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); fit(); fitPanel(); paintPanel(); paintPadLevels(); paintMatrix(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); fit(); fitPanel(); paintPanel(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.
@@ -886,19 +889,21 @@ function holdForTip(event) {
 }
 addEventListener('pointerdown', event => {
     via = event.pointerType; body.classList.toggle('touch', event.pointerType === 'touch'); hideTip(); pressedIn = popupOf(event.target);
-    const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), grip = t.closest('.grip'), cell = t.closest('.cell'), lane = t.closest('.lanename'), cross = t.closest('.crossing'), fader = t.closest('[data-fader]'), send = t.closest('[data-send]'), lanes = t.closest('.reel'), edge = t.closest('.edge'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
+    const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), hit = t.closest('.tick'), hitName = t.closest('.hitname'), step = t.closest('.step'), grip = t.closest('.grip'), cell = t.closest('.cell'), lane = t.closest('.lanename'), cross = t.closest('.crossing'), fader = t.closest('[data-fader]'), send = t.closest('[data-send]'), lanes = t.closest('.reel'), edge = t.closest('.edge'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
     /* The first press outside something open only closes it */
     dismissed = null;
-    const opener = t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val');
+    const opener = t.closest('.opens, .what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val');
     if ($('#menu').classList.contains('open') && !t.closest('#menu')) { closeMenu(); dismissed = opener; return; }
     if (padEntry && !t.closest('#pad')) { closePad(); dismissed = opener; return; }
-    const besideGrid = matrixOpen() && t.closest('.knobs, .engine, .keys, .decks, #octaves, #tracks');          /* so that you can turn, play and listen while you connect */
+    const besideGrid = matrixOpen() && t.closest('.knobs, .engine, .keys, .decks, #octaves, #tracks') || drawer.id === 'voices' && t.closest('.keys, .decks, #octaves, #tracks') || gridOpen() && t.closest('.knobs, .engine, .decks');          /* so that you can turn, play and listen while you connect */
     if (drawer.id && !besideGrid && !t.closest('.drawer, #pad, #menu') && !(t.closest('.opener') && !drawer.pinned)) { drawer = { id: '' }; dismissed = opener; refresh(); return; }
     if (event.pointerType === 'touch') holdForTip(event);
-    if (t.id === 'swing-drawer') remember();
+    if (t.id === 'swing-drawer' || t.dataset.stack) remember();
     skipClick = false; const base = { x: event.clientX, y: event.clientY, moved: 0 };
     if (knob) { const i = +knob.parentElement.dataset.enc; remember(); run('knob', i); pointers.set(event.pointerId, { ...base, kind: 'knob', i }); }
     else if (cross) { remember(); run('cross', ...cross.dataset.cross.split(':').map(Number)); pointers.set(event.pointerId, { ...base, kind: 'knob', i: 3 }); }
+    else if (hit) { const held = pressHit(hit, event); if (held) { t.releasePointerCapture?.(event.pointerId); pointers.set(event.pointerId, held); } }
+    else if (hitName) { noteOn(+hitName.dataset.hitname); pointers.set(event.pointerId, { kind: 'audition', note: +hitName.dataset.hitname }); }
     else if (key && face() === 'drums' && shifted(event)) { remember(); if (t.hasPointerCapture?.(event.pointerId)) t.releasePointerCapture(event.pointerId); const pad = +key.dataset.note; pointers.set(event.pointerId, { ...base, kind: 'padlevel', pad }); run('padLevel', pad, track().values.padLevels[pad]); }
     else if (key) { if (t.hasPointerCapture?.(event.pointerId)) t.releasePointerCapture(event.pointerId); noteOn(+key.dataset.note); pointers.set(event.pointerId, { kind: 'key', note: +key.dataset.note }); }
     else if (edge) pointers.set(event.pointerId, pressEdge(edge, event));
@@ -929,6 +934,7 @@ addEventListener('pointermove', event => {
     if (held.kind === 'scrub') scrub(event, held.box, held.width);
     if (held.kind === 'cell') { via = event.pointerType; dragCell(held, event); }
     if (held.kind === 'grip') { via = event.pointerType; dragGrip(held, event); }
+    if (held.kind === 'hit') { via = event.pointerType; dragHit(held, event); }
     if (held.kind === 'lane') dragLane(held, event);
     if (held.kind === 'edge') dragEdge(held, event);
     if (held.kind === 'tempo') { held.moved = Math.max(held.moved, Math.abs(dy)); if (held.moved > 4) { skipClick = true; run('tempo', held.bpm + dy / 3); } }
@@ -940,6 +946,9 @@ addEventListener('pointermove', event => {
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, event => {
     const held = pointers.get(event.pointerId); pointers.delete(event.pointerId); clearTimeout(holdTimer); if (held?.kind === 'skim') releaseSkim(); if (held?.kind === 'edge') delete body.dataset.sizing; if (event.pointerType === 'touch') hideTip();
     if (held?.kind === 'key' && held.note !== null) noteOff(held.note);
+    if (held?.kind === 'audition') noteOff(held.note);
+    /* A drag ends without a click, and the space bar should play, not press this cell again */
+    if (held?.kind === 'hit') document.activeElement?.blur();
     if (held?.kind === 'step') releaseStep();
     if (type === 'pointerup' && held?.kind === 'cell' && !held.moved) typeCell(held);
     if (type === 'pointerup' && held?.kind === 'lane' && !held.moved) pickLane(held.el);
@@ -967,7 +976,7 @@ addEventListener('click', event => { if (event.detail && popupOf(event.target) !
 addEventListener('click', event => {
     const t = event.target.closest('button'); if (!t || t.closest('#menu')) return;
     const d = t.dataset, keyed = event.detail === 0;
-    if (!keyed && (skipClick || (dismissed && dismissed === t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val')))) { skipClick = false; dismissed = null; return; }
+    if (!keyed && (skipClick || (dismissed && dismissed === t.closest('.opens, .what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val')))) { skipClick = false; dismissed = null; return; }
     if (d.pad) pressPad(d.pad);
     else if (d.part) { padEntry.part = +d.part; padText = ''; paintPad(); }
     else if (d.quick) fillPad(d.quick);
@@ -1015,6 +1024,7 @@ addEventListener('dblclick', event => {
 $('#stage').addEventListener('input', event => {
     if (event.target.type !== 'range') return;
     const percent = +event.target.value; via = 'slider';
+    if (event.target.dataset.stack) { run('stack', event.target.dataset.stack, percent); return; }
     if (event.target.dataset.look) { run(event.target.dataset.look, percent); return; }
     if (event.target.id === 'swing-drawer') run('swing', toUnit(SWING, percent)); else { padSwing = percent; paintSwing($('#padswing'), percent); }
 });
@@ -1089,6 +1099,8 @@ addEventListener('keydown', event => {
     }
     const digit = event.shiftKey && event.code.match(/^Digit([1-6])$/);
     if (digit) { event.preventDefault(); if (!event.repeat) run('track', +digit[1] - 1, event.altKey); return; }
+    const opens = event.altKey && { Digit3: 'trackSettings', Digit4: 'allDrums' }[event.code];
+    if (opens) { event.preventDefault(); if (!event.repeat) run(opens); return; }
     const turnInto = event.altKey && { Digit1: 'synth', Digit2: 'drum' }[event.code];
     if (turnInto) { event.preventDefault(); if (!event.repeat) { run('makeTrack', turnInto); run('mode', turnInto); } return; }
     if (event.altKey || (/^(Space|Enter)$/.test(event.code) && event.target.matches('button:focus-visible, [role=button]:focus-visible'))) return;

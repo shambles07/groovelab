@@ -23,7 +23,7 @@ function readColour(css) {
 
 /** Gives every dot a whole number of screen pixels, and puts the display in the middle of its box */
 function fitPanel() {
-    const canvas = $('#trackscreen'), box = canvas.parentElement.getBoundingClientRect(), scale = devicePixelRatio, pitch = clamp(Math.floor(Math.min(box.width * scale / PANEL.wide, box.height * scale / PANEL.high)), 1, 4);
+    const canvas = $('#trackscreen'), { left, top, width, height } = canvas.parentElement.getBoundingClientRect(), box = { left, top, height, width: width - $('.trackmore').offsetWidth }, scale = devicePixelRatio, pitch = clamp(Math.floor(Math.min(box.width * scale / PANEL.wide, box.height * scale / PANEL.high)), 1, 4);
     if (pitch !== panel.pitch) { panel.pitch = pitch; canvas.width = PANEL.wide * pitch; canvas.height = PANEL.high * pitch; panel.shown.fill(-1); }
     const sharp = (from, room, size) => (Math.round(from * scale + (room * scale - size) / 2) - from * scale) / scale;
     const place = { left: sharp(box.left, box.width, canvas.width), top: sharp(box.top, box.height, canvas.height), width: canvas.width / scale, height: canvas.height / scale };

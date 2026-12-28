@@ -36,6 +36,8 @@ interface UiSound {
 }
 interface UiTrack extends UiSound {
     steps: UiStep[];
+    /** Voices, how many of them play each note, cents and percent */
+    stack: { voices: number; unison: number; detune: number; spread: number };
 }
 interface UiState {
     tracks: UiTrack[];
@@ -358,6 +360,8 @@ class Sound {
         now.forEach((value, setting) => { if (value !== before[setting]) changes.push([setting, value]); });
         if (changes.length) this.send({ type: 'settings', track: index, changes });
         this.toldSettings[index] = now;
+        const { voices, unison, detune, spread } = track.stack;
+        this.tell(`voices ${index}`, { type: 'voices', track: index, voices, unison, detune, spread: spread / 100 });
         this.tell(`pattern ${index}`, { type: 'pattern', track: index, number: change.number, steps: track.steps.map(step => stepOf(track, step)) });
     }
 

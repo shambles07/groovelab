@@ -167,6 +167,7 @@ const icon = (body, box = '0 0 24 24') => `<svg viewBox="${box}" fill="none" str
 const effectIcon = n => icon(`<path d="M4 18V8h6M4 13h5M12.500 8l7 10M19.500 8l-7 10"/><path d="${n === 1 ? 'M24 8.200l2-1.400v7' : 'M23.300 8.500c.4-2.200 4.300-2.200 4.300.2 0 1.700-2.800 2.700-4.400 5h4.600'}" stroke-width="1.300"/>`, '0 4 32 17').replace('1.6', '1.3');
 const curveIcon = (kind, rising) => icon(`<path d="${line(14, k => [3 + k * 18, rising ? 20 - 16 * bend(k, kind) : 4 + 16 * fall(k, kind)])}"/>`);
 const ICONS = {
+    grid: icon('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h6v6h-6z" fill="currentColor"/>'),
     synth: icon('<path d="M2 12c2.500-9 5-9 7.500 0s5 9 7.500 0 3-5 5-5"/>'),
     drum: icon('<ellipse cx="12" cy="8" rx="9" ry="4"/><path d="M3 8v8c0 2.200 4 4 9 4s9-1.800 9-4V8M7.500 11.500v8M16.500 11.500v8"/>'),
     /* A compact cassette, drawn from scratch and tilted like a pick-up */

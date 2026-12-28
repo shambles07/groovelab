@@ -39,6 +39,18 @@ Double-click a step to type its length in 16ths: 1 is a 16th, 4 is a beat. For a
 - Drag the edge above a lane to resize that lane. Hold Shift to resize them all: the cursor changes to show which. On a touch screen, drag the edges beside the lane names. On phones the lanes keep their size.
 - Settings, **Steps show** picks what the top row shows: number, note, repeats, chance and locks.
 
+**All drums** (Alt 4) shows every drum in its own row, for the 16 steps of this page. Click to add a hit or take it away, or drag to draw or erase many. Click a name to hear that drum. The knobs and the transport still work while it is open.
+
+## Voices and unison
+
+The sliders beside the track lamps (Alt 3) set how a synth track plays its notes. They belong to the track, so they stay when you load another sound.
+
+- **Voices**: how many can sound at once, 1 to 16. After that, the oldest note makes room.
+- **Unison**: how many voices each note uses. With 16 voices and 4 in unison you can play 4 notes at once.
+- **Detune**: how far the outer voices are from the note. **Spread**: how far they sit to the left and right.
+
+Voices in unison share one filter and one drive, so they distort together as one sound. Each drum has two voices, so a hit rings on under the next one. The hats still cut each other off.
+
 ## Knobs and keys
 
 Choose a knob with C, V, B or N, then turn it with the up and down arrows; Shift makes smaller steps. The keyboard helper (Shift ' or Settings) stands beside the panel. It shows the keys you hold down, and what each key does at that moment, such as the value an arrow would bring. Shift / shows the keys on the buttons themselves.
@@ -48,10 +60,11 @@ Choose a knob with C, V, B or N, then turn it with the up and down arrows; Shift
 | 1 to 4 | Synth, Drum, Tape, Mixer |
 | Shift 1 to Shift 6 | Track 1 to 6. With Alt as well, select several |
 | Alt 1, Alt 2 | Turn this track into a synth, or into drums |
+| Alt 3, Alt 4 | Voices and unison, all drums |
 | 5 to 0 | Filter, Drive, FX 1, FX 2, Envelope, Motion |
 | 0 again | The modulation grid |
 
-On Linux, Chrome keeps Alt 1 and Alt 2 for its tabs. There, hold Shift and click Synth or Drum.
+On Linux, Chrome keeps Alt 1 to Alt 4 for its tabs. There, hold Shift and click Synth or Drum, and use the buttons for the other two.
 
 The colour, slant and boldness of the displays are in Settings. Seven segments cannot draw every word, so long ones are shortened: Minor 7 is MIN7.
 

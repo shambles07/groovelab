@@ -375,3 +375,48 @@ test('a recorded note is as long as its key was held', async () => {
     assert.ok(Math.abs(length - .8 * bpm / 15) < 1.5, `${length}`);
     await page.close();
 });
+
+test('voices and unison reach the engine and stay with the track', async () => {
+    const page = await open();
+    const sides = async (): Promise<number> => {
+        await take(page);
+        await page.keyboard.down('KeyD');
+        await page.waitForTimeout(500);
+        await page.keyboard.up('KeyD');
+        const { left, right } = await take(page);
+        assert.ok(loudest(left) > .01);
+        return loudness(left.map((x, i) => x - right[i])) / loudness(left);
+    };
+    await page.evaluate("track().values.analog[3] = 0; track().values.track[1] = .5; run('knob', 0)");
+    await page.keyboard.press('ShiftLeft');
+    await page.waitForFunction('sound.running');
+    const narrow = await sides();
+    await page.keyboard.press('Alt+Digit3');
+    await page.locator('#stack-voices').fill('16');
+    await page.locator('#stack-unison').fill('4');
+    await page.locator('#stack-spread').fill('100');
+    const wide = await sides();
+    assert.ok(wide > narrow + .2, `${narrow} became ${wide}`);
+    await page.evaluate('saveNow()');
+    await page.reload();
+    assert.deepEqual(await page.evaluate('track().stack'), { voices: 16, unison: 4, detune: 15, spread: 100 });
+    await page.close();
+});
+
+test('all drums: one drag draws a row, one undo takes it away', async () => {
+    const page = await open(), hats = (): Promise<number> => page.evaluate('track().steps.slice(0, 16).filter(step => step.notes.some(({ note }) => note === DRUM_BASE + 9)).length');
+    await page.keyboard.press('Alt+Digit4');
+    await page.waitForTimeout(300);
+    const before = await hats(), from = (await page.locator('[data-hit="9:0"]').boundingBox())!, to = (await page.locator('[data-hit="9:15"]').boundingBox())!;
+    await page.mouse.move(from.x + 5, from.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 5, to.y + 5);
+    await page.mouse.up();
+    assert.equal(await hats(), 16);
+    await page.keyboard.press('Backspace');
+    assert.equal(await hats(), before);
+    /* While it plays, the column that sounds is marked in all 16 rows */
+    await page.keyboard.press('Space');
+    await page.waitForFunction("document.querySelectorAll('.tick.now').length === 16");
+    await page.close();
+});
