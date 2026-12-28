@@ -5,6 +5,16 @@
 
 const PRESSABLE = 'button:not(:disabled), .step, .cell:not(.off), .knob, .sendbar, .lanename, #keys [data-note]';
 
+/* ---------- Small movements that show a change. The browser runs them, so they cost the page nothing while they play ---------- */
+
+const move = (ms, ...frames) => ({ frames, ms });
+const POP = move(230, { scale: .7 }, { scale: 1.08, offset: .55 }, { scale: 1 }), SHRINK = move(170, { scale: 1.06 }, { scale: .86, offset: .5 }, { scale: 1 });
+const HIT = move(170, { scale: 1.07 }, { scale: 1 }), SPRING = move(280, { scale: .7 }, { scale: 1.18, offset: .5 }, { scale: 1 });
+const RUN_IN = move(150, { opacity: .25, translate: '-.5em 0' }, { opacity: 1, translate: '0 0' }), UNFOLD = move(170, { opacity: .2, translate: '0 -.6em' }, { opacity: 1, translate: '0 0' });
+const ARRIVE = move(190, { opacity: 0, scale: .9 }, { opacity: 1, scale: 1 });
+const slideIn = side => move(200, { opacity: 0, translate: `${side * 3}em 0` }, { opacity: 1, translate: '0 0' });
+function animate(el, { frames, ms }, delay = 0) { if (el && !calm.matches) el.animate(frames, { duration: ms, delay, easing: 'ease-out', fill: 'backwards' }); }
+
 /* ---------- The light under the cursor. One element, laid over whatever you point at ---------- */
 
 const shine = { el: $('#shine'), on: null };

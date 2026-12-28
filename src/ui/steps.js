@@ -92,7 +92,8 @@ function pageRange() {
 
 /* ---------- Which lanes you see ---------- */
 
-const lanesShown = () => body.classList.contains('narrow') ? (state.mini ? 2 : 1) : state.mini ? 5 : 3;
+/* Folded away until you open them. Then the steps make room, and nothing else on the panel moves */
+const lanesShown = () => !state.lanesOpen ? 0 : body.classList.contains('narrow') ? (state.mini ? 2 : 1) : state.mini ? 5 : 3;
 const lanesInView = () => state.lanes.slice(laneTop(), laneTop() + lanesShown());
 const laneTop = () => clamp(state.laneTop, 0, state.lanes.length - lanesShown());
 /* A saved order may come from an older or newer version */
@@ -103,11 +104,13 @@ const STEP_DETAILS = [['number', 'Number'], ['note', 'Note'], ['repeats', 'Repea
 
 /* ---------- Lane sizes. The top row gives up what the lanes take, so the whole keeps its height ---------- */
 
-const TOP_ROW = 1.45, SMALLEST_TOP = .9, SMALLEST_LANE = .5;
-const laneSize = id => state.laneSizes[id] ?? 1;
+const TOP_ROW = 1.45, SMALLEST_TOP = .9, SMALLEST_LANE = .5, USUAL_LANE = .65, FINGER_LANE = .8;
+const laneSize = id => state.laneSizes[id] ?? (body.classList.contains('touch') ? FINGER_LANE : USUAL_LANE);
 function paintLaneSizes() {
     const sizes = lanesInView().map(laneSize), top = Math.max(SMALLEST_TOP, TOP_ROW + sizes.length - sizes.reduce((a, b) => a + b, 0));
-    $('.seq').style.setProperty('--rows', body.classList.contains('narrow') ? '' : [top, ...sizes].map(size => `minmax(0, ${size}fr)`).join(' '));
+    const rows = [top, ...sizes].map(size => `minmax(0, ${size}fr)`).join(' ');
+    /* A phone shows two halves, one above the other */
+    $('.seq').style.setProperty('--rows', body.classList.contains('narrow') ? `${rows} ${rows}` : rows);
 }
 function pressEdge(el, event) {
     const rows = [$('.step'), ...range(lanesShown()).map(row => $(`.cell[data-place="${row}"]`))], sizes = Object.fromEntries(lanesInView().map(id => [id, laneSize(id)]));
@@ -123,9 +126,10 @@ function dragEdge(held, event) {
 }
 
 const stepCommands = {
+    lanes(open = !state.lanesOpen) { state.lanesOpen = open; },
     laneResize(sizes) { Object.assign(state.laneSizes, sizes); },
     stepDetail(id) { state.stepHides = state.stepHides.includes(id) ? state.stepHides.filter(other => other !== id) : [...state.stepHides, id]; },
-    laneScroll(by) { state.laneTop = clamp(laneTop() + by, 0, state.lanes.length - lanesShown()); },
+    laneScroll(by) { if (!state.lanesOpen) return; state.laneTop = clamp(laneTop() + by, 0, state.lanes.length - lanesShown()); },
     /* Drag a name: the lane moves there and the others make room */
     laneMove(from, to) { const [id] = state.lanes.splice(from, 1); state.lanes.splice(to, 0, id); },
     /* Pick a lane from the list: it swaps places with the one that was here */
@@ -139,7 +143,7 @@ const stepCommands = {
 let builtLanes = '';
 /* The cells stay the same elements while a finger drags on them; only what is inside changes */
 function layoutLanes() {
-    const count = lanesShown(), narrow = body.classList.contains('narrow'), key = `${count} ${narrow}`;
+    const count = lanesShown(), narrow = body.classList.contains('narrow'), key = `${count} ${narrow}`, first = !builtLanes;
     if (key === builtLanes) return;
     builtLanes = key;
     const edges = narrow ? '' : range(count).map(row => `<i class="edge" data-edge="${row}" style="grid-row:${row + 2}" data-title="Lane size" data-about="Drag to resize this lane. Hold Shift to resize every lane"></i>`).join('');
@@ -148,8 +152,10 @@ function layoutLanes() {
         + range(count).flatMap(row => range(STEPS).map(i => `<div class="cell" data-place="${row}" data-col="${i}" role="slider" ${place(i, row + 1)}></div>`)).join('') + edges;
     const names = range(count).map(row => `<button class="lanename" data-place="${row}" ${narrow ? '' : `style="grid-area:${row + 2} / 1"`}></button>`).join('');
     /* A phone shows steps 1 to 8 above 9 to 16, so the names come twice */
-    $('.lanenames').innerHTML = `<div class="lanescroll"><button data-do="laneScroll:-1" ${tipFor('Lanes above', 'You can also scroll over the steps', 'PageUp')}>${ICONS.up}</button><button data-do="laneScroll:1" ${tipFor('Lanes below', 'You can also scroll over the steps', 'PageDown')}>${ICONS.down}</button></div>${names}${narrow ? `<span class="half"></span>${names}` : edges}`;
+    const fold = `<button class="fold" data-do="lanes" aria-expanded="${state.lanesOpen}" ${state.lanesOpen ? tipFor('Hide the lanes', 'The steps take all the room', 'Shift+Backslash') : tipFor('Show the lanes', 'Velocity, repeat, chance and more for every step', 'Shift+Backslash')}>${state.lanesOpen ? ICONS.shrink : ICONS.grow}${state.lanesOpen ? '' : '<span>Lanes</span>'}</button>`;
+    $('.lanenames').innerHTML = !count ? `<div class="lanescroll closed">${fold}</div>${narrow ? '<span class="half"></span>' : ''}` : `<div class="lanescroll">${narrow ? '' : fold}<button data-do="laneScroll:-1" ${tipFor('Lanes above', 'You can also scroll over the steps', 'PageUp')}>${ICONS.up}</button><button data-do="laneScroll:1" ${tipFor('Lanes below', 'You can also scroll over the steps', 'PageDown')}>${ICONS.down}</button></div>${names}${narrow ? `<div class="lanescroll closed">${fold}</div>${names}` : edges}`;
     $('.seq').style.setProperty('--lanes', count);
+    if (!first) $$('.step, .cell, .lanename').forEach(el => animate(el, UNFOLD));
 }
 
 const sheetCount = () => Math.ceil(track().steps.length / STEPS);
@@ -161,6 +167,16 @@ function stepName({ notes }) {
 }
 /* A second line of words for screen readers: everything the lanes would show */
 const describeStep = (n, step) => [`Step ${n + 1}`, step.notes.length ? step.notes.map(note => midiName(note.note)).join(' ') : 'off', step.ratchet > 1 && `${step.ratchet} repeats`, step.chance < 100 && `${step.chance}% chance`, step.condition !== 'Always' && step.condition, allLocks(step).length && `${allLocks(step).length} locked`].filter(Boolean).join(', ');
+
+/* A step that you, or a recording, switch on or off pops. Another page, pattern or track runs in from the left */
+let stepsBefore = { key: '', on: [] };
+function moveSteps(steps, first) {
+    const key = [state.lead, track().source, state.sheet, state.patternAt].join(), on = range(STEPS).map(i => !!steps[first + i]?.notes.length), before = stepsBefore;
+    stepsBefore = { key, on };
+    if (!before.key) return;
+    if (key === before.key) $$('.step').forEach((el, i) => { if (on[i] !== before.on[i]) animate(el, on[i] ? POP : SHRINK); });
+    else if (!state.pattern.playing) $$('.step').forEach((el, i) => animate(el, RUN_IN, i * 10));
+}
 
 function buildSteps() {
     layoutLanes(); paintLaneSizes(); paintStepTools(); paintLaneNames();
@@ -182,7 +198,7 @@ function buildSteps() {
         el.innerHTML = on ? lane.draw(step, text) : '';
         el.setAttribute('aria-label', `${lane.name}, step ${n + 1}`); el.setAttribute('aria-valuetext', text.replace(/<[^>]*>/g, '') || 'off');
     });
-    paintSteps();
+    paintSteps(); moveSteps(steps, first);
 }
 function paintLaneNames() {
     const shown = lanesInView(), top = laneTop();
@@ -191,7 +207,7 @@ function paintLaneNames() {
         el.innerHTML = `<span>${lane.name}</span>`; el.style.setProperty('--hue', lane.always ? C(state.knob) : 'var(--ink)'); el.classList.toggle('tinted', !!lane.always);
         el.setAttribute('aria-label', `${lane.name} lane. Click to show another`); el.dataset.title = lane.name; el.dataset.about = `${lane.about}. Click to show another lane here, drag to reorder`;
     });
-    const [up, down] = $$('.lanescroll button'); up.disabled = top === 0; down.disabled = top + shown.length >= state.lanes.length;
+    const [up, down] = $$('[data-do^=laneScroll]'); if (up) up.disabled = top === 0; if (down) down.disabled = top + shown.length >= state.lanes.length;
     if ($('.half')) $('.half').textContent = `${state.sheet * STEPS + 9} to ${state.sheet * STEPS + 16}`;
 }
 /* Right of the steps: length and pages, or the tools for the step you are holding open */

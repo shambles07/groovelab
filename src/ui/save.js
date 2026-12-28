@@ -33,7 +33,7 @@ const eachStep = (pattern, change) => pattern && pattern.map(track => Object.fro
 
 const packPattern = pattern => pattern && eachStep(pattern, packStep);
 const packProject = () => ({
-    version: 2, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
+    version: 3, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
     tracks: state.tracks.map(({ source, variant, values, alts, parked }) => ({ source, variant, values, alts, parked: parked && { values: parked.values, alts: parked.alts } })),
     pattern: packPattern(takeOut()),
     waiting: Object.fromEntries(range(PATTERNS).filter(i => state.patterns[i] !== shelf.has[i]).map(i => [i, packPattern(state.patterns[i])])),
@@ -46,6 +46,18 @@ function upgrade(saved) {
     const { patterns, ...rest } = saved;
     return { ...rest, version: 2, pattern: patterns[saved.patternAt], waiting: Object.fromEntries(patterns.map((p, i) => [i, i === saved.patternAt ? null : p])) };
 }
+/* Up to version 2 the Decay knob ended at 4 seconds. The same length now sits lower on the knob */
+const shorterDecay = (id, v) => { const lo = id.startsWith('drum-') ? SHORTEST_DRUM : 1; return v * Math.log(4000 / lo) / Math.log(LONGEST_DECAY / lo); };
+const hasDecay = id => /^(env-|drum-)/.test(id);
+function stretchLocks(step) {
+    for (const [id, locks] of Object.entries(step?.l || {})) if (hasDecay(id) && locks[1]) locks[1].v = shorterDecay(id, locks[1].v);
+    return step;
+}
+function stretchDecay(saved) {
+    for (const sound of saved.tracks.flatMap(t => [t, t.parked])) for (const [id, values] of Object.entries(sound?.values || {})) if (hasDecay(id)) values[1] = shorterDecay(id, values[1]);
+    for (const pattern of [saved.pattern, ...Object.values(saved.waiting)]) eachStep(pattern, stretchLocks);
+    return { ...saved, version: 3 };
+}
 /** Takes known settings from "from" and leaves the rest of "to" alone, so that work from an older version still opens */
 function fill(to, from) {
     for (const [id, was] of Object.entries(to)) if (Array.isArray(from?.[id]) && from[id].length === was.length) to[id] = from[id].map((v, i) => Number.isFinite(v) ? v : was[i]);
@@ -56,7 +68,8 @@ function fillSound(to, from) { fill(to.values, from.values); fill(to.alts, from.
 function unpackProject(saved) {
     const first = structuredClone(FIRST_PROJECT);
     if (saved.version === 1) saved = upgrade(saved);
-    if (saved.version !== 2 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
+    if (saved.version === 2) saved = stretchDecay(saved);
+    if (saved.version !== 3 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
     const patterns = shelf.has.map((kept, i) => i in saved.waiting ? eachStep(saved.waiting[i], unpackStep) : kept), patternAt = clamp(saved.patternAt, 0, PATTERNS - 1), now = eachStep(saved.pattern, unpackStep);
     const tracks = first.tracks.map((t, n) => {
         const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = now?.[n], track = fillSound({ source, variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);
@@ -76,8 +89,12 @@ function unpackProject(saved) {
 const shelf = { base: null, has: Array(PATTERNS).fill(null), busy: false };
 const finished = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 async function openShelf() {
-    const request = indexedDB.open('humdrum', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('patterns');
+    const request = indexedDB.open('humdrum', 2);
+    request.onupgradeneeded = ({ oldVersion }) => {
+        if (oldVersion < 1) { request.result.createObjectStore('patterns'); return; }
+        const walk = request.transaction.objectStore('patterns').openCursor();
+        walk.onsuccess = () => { const at = walk.result; if (at) { at.update(eachStep(at.value, stretchLocks)); at.continue(); } };
+    };
     const base = await finished(request), store = base.transaction('patterns').objectStore('patterns');
     const [places, kept] = await Promise.all([finished(store.getAllKeys()), finished(store.getAll())]);
     places.forEach((place, i) => { shelf.has[place] = eachStep(kept[i], unpackStep); });

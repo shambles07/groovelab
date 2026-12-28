@@ -206,7 +206,7 @@ test('one tap on a step value opens the number pad and leaves it open', async ()
     await page.goto(address);
     await page.waitForFunction('device.childElementCount > 0');
     /* Here the pad covers the cell, so the click that follows the tap lands on the pad */
-    await page.evaluate("run('laneScroll', 9); run('knob', 1); run('laneSet', 9, 'lock', 65)");
+    await page.evaluate("run('lanes', true); run('laneScroll', 9); run('knob', 1); run('laneSet', 9, 'lock', 65)");
     await page.locator('.cell[data-lane=lock][data-col="9"]').tap();
     await page.waitForTimeout(100);
     assert.ok(await page.locator('#pad.open').count());
@@ -239,4 +239,34 @@ test('work saved by the first version still opens: same FM ratios, patterns in b
     await again.waitForFunction('device.childElementCount > 0');
     assert.deepEqual(await read(), [3.5, 2, false, true, 128], 'and only once');
     await later.close();
+});
+
+test('work from before the longer Decay knob keeps its lengths, in the open pattern and in the ones at rest', async () => {
+    const context = await browser.newContext(), page = await context.newPage();
+    await page.goto(address);
+    await page.waitForFunction('device.childElementCount > 0');
+    /* Puts work in both places as version 2 did: every Decay at the very end of its knob, which was 4 seconds */
+    await page.evaluate(`(async () => {
+        const step = { n: [[60, 1, 1]], l: { 'env-amp': [null, { v: 1, glide: false }, null, null], 'drum-3': [null, { v: 1, glide: false }, null, null] } };
+        const old = packProject(), used = () => [{ synth: [step, 0], drum: [0] }, ...Array.from({ length: 5 }, () => ({ synth: [0], drum: [0] }))];
+        old.version = 2; old.pattern = used(); old.waiting = {};
+        for (const track of old.tracks) for (const [id, values] of Object.entries(track.values)) if (/^(env-|drum-)/.test(id)) values[1] = 1;
+        removeEventListener('pagehide', saveNow); saveSoon = saveNow = () => {};
+        shelf.base.close();
+        await new Promise(done => { indexedDB.deleteDatabase('humdrum').onsuccess = done; });
+        await new Promise(done => { const open = indexedDB.open('humdrum', 1); open.onupgradeneeded = () => open.result.createObjectStore('patterns').put(used(), 9); open.onsuccess = () => { open.result.close(); done(); }; });
+        localStorage.setItem('humdrum-project', JSON.stringify(old));
+    })()`);
+    const read = () => page.evaluate(`[
+        ...['env-amp', 'env-filter'].map(id => toReal(PAGES.envelope.variants[id].params[1], state.tracks[0].values[id][1])),
+        toReal(PAGES.drum.variants['drum-3'].params[1], state.tracks[1].values['drum-3'][1]),
+        ...[state.tracks[0].steps, state.patterns[9][0].synth].flatMap(([step]) => [toReal(PAGES.envelope.variants['env-amp'].params[1], step.locks['env-amp'][1].v), toReal(PAGES.drum.variants['drum-3'].params[1], step.locks['drum-3'][1].v)]),
+    ].map(Math.round)`);
+    for (const visit of ['first', 'second']) {
+        await page.reload();
+        await page.waitForFunction('device.childElementCount > 0');
+        assert.deepEqual(await read(), Array(7).fill(4000), `${visit} visit`);
+        await page.waitForTimeout(700);
+    }
+    await context.close();
 });

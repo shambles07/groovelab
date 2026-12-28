@@ -26,13 +26,13 @@ If a device cannot find your computer by name, use its IP address: `make up HUMD
 
 ## Steps
 
-Tap a step to switch it on or off, or hold it and turn a knob to change that knob for one step. The lanes below each hold one setting:
+Tap a step to switch it on or off, or hold it and turn a knob to change that knob for one step. **Lanes** (Shift \) opens the lanes below the steps, and hides them again. Each lane holds one setting:
 
 - **Velocity**, **Repeat** (1 to 8 hits in one step), **Chance** (how often the step plays), **Length**, **Note**, **Plays** (only on some rounds of the loop, 1:2 is every other one), and the knob you touched last.
 - Drag up or down in a lane to change a step, and on sideways to copy the value along. Tap to pick from a list or type a number.
 - Scroll with a mouse wheel or touchpad over a step in the **Repeat** lane to set its number. Anywhere else, scrolling moves through the lanes, as the arrows, Page up and Page down do.
 - Drag a lane's name to move it, or tap the name to swap it for another.
-- Drag the edge above a lane to resize that lane. Hold Shift to resize them all: the cursor changes to show which. On phones the lanes keep their size.
+- Drag the edge above a lane to resize that lane. Hold Shift to resize them all: the cursor changes to show which. On a touch screen, drag the edges beside the lane names. On phones the lanes keep their size.
 - Settings, **Steps show** picks what the top row shows: number, note, repeats, chance and locks.
 
 ## Knobs and keys

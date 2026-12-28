@@ -48,7 +48,7 @@ function helperRows() {
             [['Backquote'], `Letters ${state.input === 'steps' ? 'play notes' : 'work the steps'}`], [['KeyZ', 'KeyX'], 'Octave down, up'],
             [['BracketLeft', 'BracketRight'], 'Page of steps'], [['Shift+BracketLeft', 'Shift+BracketRight'], 'Pattern'],
             state.mode === 'tape' ? [['Comma', 'Period'], `Skim ${state.jump}`] : [['Comma', 'Period', 'Slash'], 'Move along the steps, switch one'],
-            state.mode === 'tape' && [['Shift+Comma', 'Shift+Period'], 'Loop in, loop out'], [['PageUp', 'PageDown'], 'Scroll the lanes'],
+            state.mode === 'tape' && [['Shift+Comma', 'Shift+Period'], 'Loop in, loop out'], [['Shift+Backslash'], `${state.lanesOpen ? 'Hide' : 'Show'} the lanes`], state.lanesOpen && [['PageUp', 'PageDown'], 'Scroll the lanes'],
         ]],
         ['Screen', [
             [['Minus', 'Equal'], 'Zoom'], [['Shift+Backquote'], `${state.mini ? 'Large' : 'Small'} keyboard`], [['Shift+Digit0'], 'Settings'], [['Shift+Slash', 'Shift+Quote'], 'Key hints, this helper'],

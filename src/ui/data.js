@@ -17,6 +17,8 @@ const CURVES = ['Linear', 'Exp', 'Log'];
 const curve = param => withAlt(param, 'Curve of this stage', ...CURVES);
 const sync = param => withAlt(param, 'Run free or follow the tempo', 'Free', 'Sync');
 
+/* The Decay knob of the envelopes and the drums, in milliseconds */
+const LONGEST_DECAY = 10000, SHORTEST_DRUM = 20;
 const TAPE_SECONDS = 360;          /* length of the tape at normal speed */
 const LOOP_LENGTHS = ['1 beat', '2 beats', '1 bar', '2 bars', '3 bars', '4 bars', '6 bars', '8 bars', '12 bars', '16 bars', '24 bars', '32 bars', '64 bars'];
 
@@ -49,8 +51,8 @@ const PAGES = {
     drive: { name: 'Drive', about: 'Drive type', variants: {} },
     envelope: {
         name: 'Envelope', about: 'Which envelope', toggle: true, variants: {
-            'env-amp': { name: 'Amp', kind: 'envelope', alts: [0, 1, 0, 1], params: [curve(logScale('Attack', 1, 4000, 'ms', .2)), curve(logScale('Decay', 1, 4000, 'ms', .6)), percent('Sustain', .5), curve(logScale('Release', 1, 6000, 'ms', .65))] },
-            'env-filter': { name: 'Filter', kind: 'envelope', alts: [0, 1, 0, 1], params: [curve(logScale('Attack', 1, 4000, 'ms', .45)), curve(logScale('Decay', 1, 4000, 'ms', .7)), percent('Sustain', .2), curve(logScale('Release', 1, 6000, 'ms', .5))] },
+            'env-amp': { name: 'Amp', kind: 'envelope', alts: [0, 1, 0, 1], params: [curve(logScale('Attack', 1, 4000, 'ms', .2)), curve(logScale('Decay', 1, LONGEST_DECAY, 'ms', .54)), percent('Sustain', .5), curve(logScale('Release', 1, 6000, 'ms', .65))] },
+            'env-filter': { name: 'Filter', kind: 'envelope', alts: [0, 1, 0, 1], params: [curve(logScale('Attack', 1, 4000, 'ms', .45)), curve(logScale('Decay', 1, LONGEST_DECAY, 'ms', .63)), percent('Sustain', .2), curve(logScale('Release', 1, 6000, 'ms', .5))] },
         },
     },
     fx1: { name: 'FX 1', about: 'Effect', variants: {} },
@@ -109,7 +111,7 @@ const DRUM_LOOKS = [[6, 'skin'], [8, 'wires'], [5, 'wires'], [16, 'metal'], [10,
 const SECOND_DRUMS = { 14: ['Cowbell', 'Clang'] };
 /* On hats, cymbal, ride and cowbell the fourth knob sets how badly their tones fit together. See drums.ts */
 const METAL_DRUMS = new Set([3, 4, 7, 12, 14]);
-DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [SECOND_DRUMS[i] ? withAlt(signed('Pitch', 'st', 24, .5), 'Which drum', ...SECOND_DRUMS[i]) : signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', Math.log(DRUM_DECAYS[i] / 20) / Math.log(200)), percent('Tone', .5), METAL_DRUMS.has(i) ? { ...percent('Inharmonicity', .5), note: 'Low is close to a clear note, 50% is the drum as designed, high is a wild clash' } : percent('Punch', .5)] }; });
+DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [SECOND_DRUMS[i] ? withAlt(signed('Pitch', 'st', 24, .5), 'Which drum', ...SECOND_DRUMS[i]) : signed('Pitch', 'st', 24, .5), logScale('Decay', SHORTEST_DRUM, LONGEST_DECAY, 'ms', Math.log(DRUM_DECAYS[i] / SHORTEST_DRUM) / Math.log(LONGEST_DECAY / SHORTEST_DRUM)), percent('Tone', .5), METAL_DRUMS.has(i) ? { ...percent('Inharmonicity', .5), note: 'Low is close to a clear note, 50% is the drum as designed, high is a wild clash' } : percent('Punch', .5)] }; });
 const TRACKS = 6;
 PAGES.mixer.variants.track = { name: 'Track', kind: 'mixer', perTrack: true, params: [withAlt({ ...percent('Level', .7) }, 'Silence this track', 'Mute', 'Muted'), withAlt(signed('Pan', '%', 100), 'Hear only this track', 'Solo', 'Soloed'), percent('Send to FX 1', 0), percent('Send to FX 2', 0)] };
 PAGES.mixer.variants.master = { later: true, name: 'Master', kind: 'master', params: [signed('Tone', 'dB', 12), percent('Drive', .2), percent('Squeeze', .35), signed('Ceiling', 'dB', 12, .48)] };
@@ -126,7 +128,7 @@ function printReal(p, real) {
     if (p.speed) return `${+real.toFixed(1)}%`;
     if (p.options) return p.options[Math.round(real)];
     if (p.clock) return clockText(real);
-    if (p.unit === 'ms' && real >= 1000) return `${(real / 1000).toFixed(2)} s`;
+    if (p.unit === 'ms' && real >= 1000) return `${(real / 1000).toFixed(real < 9995 ? 2 : 1)} s`;
     if (p.unit === 'Hz' && real >= 1000) return `${(real / 1000).toFixed(1)} kHz`;
     if (p.unit === 'dB' && !p.signed) return `${+real.toFixed(1)} dB`;
     if (p.snap) return `${p.prefix}${real}`;

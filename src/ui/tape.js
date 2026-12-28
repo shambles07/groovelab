@@ -124,9 +124,12 @@ function paintLanes() {
     });
 }
 /* For the round picture: the same window as the lanes, one lap */
+/* Turns of a reel for one second of tape. The reels follow the tape itself, so they slow down, stop and run backwards with it */
+const REEL_TURNS = .4;
+function turnReels() { if (!calm.matches) $$('.modes, .clocks').forEach(el => el.style.setProperty('--reel', `${r1(headSeconds() * REEL_TURNS % 1 * 360)}deg`)); }
 function tapeForArt() {
     const shown = shownBars(), loop = loopSeconds();
-    return { head: onLanes(headSeconds(), shown), loop: loop && loop.map(s => onLanes(s, shown)), lanes: state.clips.map(lane => lane.map(clip => ({ a: onLanes(clip.from / sound.rate, shown), b: onLanes(clip.to / sound.rate, shown) }))) };
+    return { turned: headSeconds() * REEL_TURNS % 1, head: onLanes(headSeconds(), shown), loop: loop && loop.map(s => onLanes(s, shown)), lanes: state.clips.map(lane => lane.map(clip => ({ a: onLanes(clip.from / sound.rate, shown), b: onLanes(clip.to / sound.rate, shown) }))) };
 }
 
 /* ---------- Files ---------- */

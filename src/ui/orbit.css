@@ -104,7 +104,8 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .decks { display: grid; grid-template: 1fr 1fr / 1fr 13.8em 3.2em; gap: .5em; } .decks .clocks, .decks .link { grid-row: 1 / 3; } .decks .link { grid-column: 3; }
 .deck { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4em; } .decks .tile small { display: none; }
 .play.on { background: var(--screen); } .play.on svg { color: var(--c2); }
-.rec svg { color: #d92f26; } [data-light=night] .rec svg, .rec.on svg { color: #ff5148; } .rec.on { background: var(--screen); border-color: #ff5148; }
+.rec svg { color: #d92f26; } [data-light=night] .rec svg, .rec.on svg { color: #ff5148; } .rec.on { background: var(--screen); border-color: #ff5148; box-shadow: 0 0 calc(var(--flare, 0) * 1.2em) #ff5148; } .rec.on svg { scale: calc(1 + var(--flare, 0) * .3); }
+.hub { rotate: var(--reel, 0deg); transform-box: fill-box; transform-origin: center; }
 .link.on { background: var(--ink); color: var(--face); }
 
 /* ---------- Knobs: four equal cells in one box ---------- */
@@ -165,13 +166,14 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .bay > div { display: none; height: 100%; } .bay[data-view=steps] > .seq, .bay[data-view=tape] > .lanes, .bay[data-view=mixer] > .strips, .bay[data-view=sends] > .sendpage { display: grid; }
 .seq { grid-template: minmax(0, 1fr) / 8.35em 1fr 8.35em; gap: .5em; }
 /* The steps are a screen: every cell glows in the colour of the track, or is a dark tint of it when off */
-.steps, .lanenames { --tall: 1.45fr; display: grid; gap: .35em; min-height: 0; min-width: 0; grid-template-rows: var(--rows); }
+.steps, .lanenames { display: grid; gap: .35em; min-height: 0; min-width: 0; grid-template-rows: var(--rows); }
 /* The edge between two lanes. Dragging it resizes the lane below it, or with Shift every lane: the cursor says which */
 .edge { grid-column: 1 / -1; align-self: start; height: max(9px, .9em); margin-top: calc(-.17em - max(4.5px, .45em)); z-index: 2; position: relative; cursor: row-resize; touch-action: none; }
 .edge::after { content: ""; position: absolute; inset: calc(50% - 1px) 0 auto; height: 2px; background: #f1f1ef; opacity: 0; } .lanenames .edge::after { background: var(--ink); } .edge:hover::after, .seq:has(.edge:hover) .edge:hover::after { opacity: 1; } .shifted .seq:has(.edge:hover) .edge::after, [data-sizing=all] .edge::after { opacity: 1; }
 .shifted .edge, body[data-sizing=all], body[data-sizing=all] * { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath id='a' d='M7 11h18M7 16h18M7 21h18M12 6l4-4 4 4M12 26l4 4 4-4M16 3v26'/%3E%3C/g%3E%3Cpath d='M7 11h18M7 16h18M7 21h18M12 6l4-4 4 4M12 26l4 4 4-4M16 3v26' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, ns-resize; }
 body[data-sizing=one], body[data-sizing=one] * { cursor: row-resize; }
-.touch .edge { height: 18px; margin-top: calc(-.17em - 9px); }
+/* A finger would hit the edge instead of the value, so on a touch screen only the names have edges to drag */
+.touch .steps .edge { display: none; } .touch .edge { height: 12px; margin-top: calc(-.17em - 6px); }
 .steps { grid-template-columns: repeat(4, 1fr) .25em repeat(4, 1fr) .25em repeat(4, 1fr) .25em repeat(4, 1fr); padding: .35em; background: var(--screen); border: var(--edge); border-radius: var(--r); }
 .lanenames { grid-template-columns: minmax(0, 1fr); padding-block: calc(.35em + max(1.5px, .15em)); }
 .step, .cell { --off: color-mix(in srgb, var(--hue) 17%, #101113); --half: color-mix(in srgb, var(--hue) 38%, #101113); --cut: #17181a; position: relative; overflow: hidden; min-width: 0; min-height: 0; border-radius: calc(var(--r) * .55); background: var(--off); color: #f1f1ef; font-variant-numeric: tabular-nums; line-height: 1;
@@ -185,7 +187,8 @@ body[data-sizing=one], body[data-sizing=one] * { cursor: row-resize; }
 .step.maybe .parts i { background-image: radial-gradient(circle, rgb(0 0 0 / .3) 26%, transparent 32%); background-size: .42em .42em; }
 .step em { position: absolute; left: .4em; top: .35em; font: 500 max(9px, .95em)/1 var(--font); opacity: .75; } .step.lit em { opacity: 1; }
 .step .name { position: absolute; left: .3em; bottom: .3em; right: .2em; font-size: max(11px, 1.15em); font-weight: 600; white-space: nowrap; overflow: hidden; }
-.step .letter { position: absolute; right: .25em; bottom: .25em; } .letters-steps .step .name { font-size: max(9px, .9em); right: 1.9em; }
+/* The key of a step stands out from the step colours, and from the grey hints on buttons */
+.step b.letter { position: absolute; right: .25em; bottom: .25em; background: #2f6fed; border-color: #fff; color: #fff; } .letters-steps .step .name { font-size: max(9px, .9em); right: 1.9em; }
 /* Switched off in Settings */
 .no-number .step em, .no-note .step .name, .no-locks .step .locks { display: none; } .no-repeats .step .parts i + i { display: none; } .no-chance .step.maybe .parts i { background-image: none; }
 .locks { position: absolute; right: .35em; top: .38em; display: flex; gap: .2em; font-size: max(8px, .85em); line-height: .7; } .locks i { width: .62em; height: .62em; background: currentColor; } .locks .glide { width: 1.1em; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
@@ -198,13 +201,14 @@ body[data-sizing=one], body[data-sizing=one] * { cursor: row-resize; }
 .cell i { font-style: normal; } .cell .chip { left: 0; bottom: 0; padding: .28em .3em; background: var(--off); }
 .cell b { position: absolute; left: .3em; bottom: .28em; font-size: max(10px, 1.05em); font-weight: 600; white-space: nowrap; }
 .cell s { position: absolute; } .cell .cut { top: 0; bottom: 0; width: max(1.5px, .14em); translate: -50%; background: var(--cut); } .cell .faint { background: repeating-linear-gradient(var(--cut) 0 2px, transparent 2px 5px); opacity: .55; }
-.cell .top { left: 0; right: 0; height: max(1.5px, .15em); translate: 0 50%; background: color-mix(in srgb, var(--hue) 35%, #fff); } .cell .end { top: 0; bottom: 0; width: max(1.5px, .15em); translate: -100%; background: color-mix(in srgb, var(--hue) 35%, #fff); } .cell.unlocked .top { opacity: .45; }
+.cell .top { left: 0; right: 0; height: max(1.5px, .15em); translate: 0 50%; background: color-mix(in srgb, var(--hue) 35%, #fff); } .cell[data-lane=velocity] .top { left: 2.3em; } .cell .end { top: 0; bottom: 0; width: max(1.5px, .15em); translate: -100%; background: color-mix(in srgb, var(--hue) 35%, #fff); } .cell.unlocked .top { opacity: .45; }
 .cell .at { left: 12%; right: 12%; height: max(2px, .28em); background: var(--hue); }
 .times { position: absolute; left: .3em; right: .3em; top: .4em; height: .75em; display: flex; gap: 2px; } .times s { position: static; flex: 1; background: var(--off); } .times .on { background: var(--hue); }
 .cell[data-lane=chance]:not(.off) { background-image: radial-gradient(circle, rgb(0 0 0 / .55) 28%, transparent 32%); background-size: .42em .42em; } .cell[data-lane=chance] i { background-image: radial-gradient(circle, rgb(0 0 0 / .22) 24%, transparent 28%); background-size: .42em .42em; }
 
 /* Left of the steps: arrows, then the name of each lane. Right: pages and length. Same width as the boxes beside the keyboard */
-.lanescroll { display: grid; grid-template-columns: 1fr 1fr; gap: .35em; } .lanescroll button, .lanename, .seqtools > button, .lengths > button, .seqtools .toggle { background: var(--panel); border: var(--edge); border-radius: var(--r); min-height: 0; height: auto; }
+.lanescroll { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .35em; } .lanescroll button { padding: 0; } .fold span { font-size: max(12px, 1.25em); font-weight: 600; } /* Two rows of buttons, wide enough for a finger */
+.touch:not(.narrow) .lanescroll:not(.closed) { grid: 1fr 1fr / 1fr 1fr; } .touch:not(.narrow) .lanescroll:not(.closed) .fold { grid-column: 1 / 3; } .closed .fold { align-content: center; gap: .3em; } .lanescroll button, .lanename, .seqtools > button, .lengths > button, .seqtools .toggle { background: var(--panel); border: var(--edge); border-radius: var(--r); min-height: 0; height: auto; }
 .lanescroll button { display: grid; place-items: center; } .lanescroll svg { width: max(16px, 1.8em); height: max(16px, 1.8em); } .lanescroll button:disabled svg { opacity: .25; }
 .lanename { padding: 0 .7em; text-align: left; cursor: grab; border-left-width: .45em; overflow: hidden; } .lanename.tinted { border-left-color: var(--hue); } .lanename span { font-size: max(12px, 1.25em); font-weight: 600; white-space: nowrap; }
 .seqtools { display: grid; grid-template-rows: 1fr 1fr 1.5fr 1fr; gap: .35em; min-height: 0; height: 100%; } .seqtools.editing { grid-template-rows: 1.45fr repeat(3, 1fr); }
@@ -388,7 +392,7 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 .narrow .strip { grid-template: 8.4em 1fr / 32em 1fr; gap: .7em; } .narrow .engine { grid-column: span 2; order: -1; } .narrow .lcd:not(.notes) { padding: .3em .7em; } .narrow .clocks div { grid-template-columns: 1fr; } .narrow .clocks { padding: 0 .5em; } .narrow .clocks svg { display: none; } .narrow .decks { grid-template-columns: 1fr 14.6em 4.2em; gap: .4em; } 
 /* Steps 1 to 8 with their lanes, then 9 to 16 */
 .narrow .bay { padding: .4em; } .narrow .seq { grid-template: 4.6em 1fr / 7.4em 1fr; gap: .4em; } .narrow .seqtools { order: -1; grid-column: span 2; grid-template: 1fr / 11em 9em 1fr 11em; } .narrow .seqtools .field { padding: 0 .5em; } .narrow .banks { grid-template-columns: repeat(4, 1fr); } .narrow .drawer.patterns { right: 1em; left: 1em; width: auto; bottom: calc(100% - 50.3em); } .narrow .seqtools.editing { grid-template: 1fr / repeat(4, 1fr); }
-.narrow .steps, .narrow .lanenames { grid-template-rows: var(--tall) repeat(var(--lanes), 1fr) var(--tall) repeat(var(--lanes), 1fr); } .narrow .steps { --half-of: round(down, var(--col) / 8, 1); grid-template-columns: repeat(4, 1fr) .25em repeat(4, 1fr); }
+.narrow .closed .fold svg:not(:only-child) { display: none; } .narrow .closed .fold span { font-size: 11px; } .narrow .steps { --half-of: round(down, var(--col) / 8, 1); grid-template-columns: repeat(4, 1fr) .25em repeat(4, 1fr); }
 .narrow :is(.step, .cell) { --below: round(down, var(--col) / 8, 1); --in: calc(var(--col) - 8 * var(--below)); grid-column: calc(var(--in) + 1 + round(down, var(--in) / 4, 1)); grid-row: calc(var(--below) * (var(--lanes) + 1) + var(--row) + 1); }
 .half { display: grid; place-items: center; font-size: max(10px, 1.2em); color: var(--dim); } .narrow .lanename { padding: 0 .4em; border-left-width: 3px; } .narrow .lanename span { font-size: 11px; } .narrow .lamps, .narrow .lamps.two { grid-template: 1fr / repeat(8, 1fr); } .narrow .step .name { font-size: 10px; }
 /* The meters go above the strips, and the lights stand beside the fader only */

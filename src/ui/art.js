@@ -146,11 +146,11 @@ const ART = {
         return `<path d="${edge(1)}${edge(-1).replace('M', 'L')}Z" fill="${C(3)}" opacity=".3"/>${range(cycles + 1).map(i => rect(x + i / cycles * w - 1.5, y + h - 8, 3, 8, C(0))).join('')}${stroke(`M${x} ${mid}h${r1(fade * .8 * w)}`, C(2), 3)}${stroke(line(300, at), C(1), 3)}${circle(...at((t * .12) % 1), 6, C(0))}`;
     },
     /* Tape: six rings, one lap is what the lanes show. The playhead is a clock hand. */
-    tape([, speed], alt, e, t, { levels, selected, tape: { head, loop, lanes } }) {
+    tape([, speed], alt, e, t, { levels, selected, tape: { head, loop, lanes, turned } }) {
         const [start, end] = loop || [];
         return (!loop ? '' : `<path d="${wedge(34, 144, start, end, 60)}" fill="${C(3)}" opacity=".2"/>${stroke(line(1, k => polar(mix(34, 144, k), start)), C(2), 3)}${stroke(line(1, k => polar(mix(34, 144, k), end)), C(3), 3)}`)
             + lanes.map((lane, i) => stroke(arc(44 + i * 18, 0, 1, 60), '#4b4f55', 1.5) + lane.map(({ a, b }) => stroke(arc(44 + i * 18, a, b, 50), 'var(--screen-ink)', selected.has(i) ? 11 : 6, `opacity="${r1((selected.has(i) ? .75 : .35) + levels[i] * .25)}" style="stroke-linecap:butt"`)).join('')).join('')
-            + stroke(line(1, k => polar(mix(24, 148, k), head)), C(0), 3) + circle(0, 0, 8 + speed * 14, C(1));
+            + stroke(line(1, k => polar(mix(24, 148, k), head)), C(0), 3) + circle(0, 0, 14 + speed * 10, C(1)) + stroke(range(3).map(i => line(1, k => polar(mix(5, 11 + speed * 10, k), i / 3 + turned))).join(''), 'var(--screen)', 4);
     },
     /* Mixer: six wedges, length is level, tilt is pan. */
     mixer(v, alt, e, t, { levels, selected, lead, trackValues }) {
@@ -175,7 +175,7 @@ const ICONS = {
     synth: icon('<path d="M2 12c2.500-9 5-9 7.500 0s5 9 7.500 0 3-5 5-5"/>'),
     drum: icon('<ellipse cx="12" cy="8" rx="9" ry="4"/><path d="M3 8v8c0 2.200 4 4 9 4s9-1.800 9-4V8M7.500 11.500v8M16.500 11.500v8"/>'),
     /* A compact cassette, drawn from scratch and tilted like a pick-up */
-    tape: icon('<g transform="rotate(-9 12 12)"><rect x="1.500" y="4.500" width="21" height="15" rx="1.500"/><path d="M5 8h14v6.500H5zM6.500 19.500l1.300-3h8.400l1.300 3"/><circle cx="8.700" cy="11.200" r="1.500"/><circle cx="15.300" cy="11.200" r="1.500"/><path d="M10.200 11.200h3.600"/></g>'),
+    tape: icon('<g transform="rotate(-9 12 12)"><rect x="1.500" y="4.500" width="21" height="15" rx="1.500"/><path d="M5 8h14v6.500H5zM6.500 19.500l1.300-3h8.400l1.300 3"/><path class="hub" d="M8.700 9.300a1.900 1.900 0 1 0 .01 0v1.900"/><path class="hub" d="M15.300 9.300a1.900 1.900 0 1 0 .01 0v1.900"/></g>'),
     mixer: icon('<path d="M5 3v18M12 3v18M19 3v18"/><path d="M3 8h4M10 15h4M17 10h4" stroke-width="3.500" stroke-linecap="butt"/>'),
     day: icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'), night: icon('<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>'),
     drive: icon('<path d="M2 12h2l2.500-6h4l3 12h4l2.500-6h2"/>'), shift: icon('<path d="M12 3.500l8.500 8.500H16v8H8v-8H3.500z"/>'),
