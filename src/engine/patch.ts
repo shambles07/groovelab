@@ -40,6 +40,8 @@ export class Patch {
     readonly mod = envelopeSettings();
     /** Whether the modulation grid does anything */
     moves = false;
+    /** Marked by the track while a note plays with this */
+    sounds = false;
     /** How far each LFO has come that runs on whatever you play, in turns */
     readonly turns = new Float64Array(LFOS);
     bpm = 120;

@@ -136,6 +136,7 @@ export class Engine {
                 track.settle();
                 break;
             }
+            case 'voices': this.tracks[message.track].setVoices(message.voices, message.unison, message.detune, message.spread); break;
             case 'sound': this.sounds.set(message.number, Float64Array.from(message.settings)); break;
             case 'pattern':
                 if (message.number < this.patternNumber) break;

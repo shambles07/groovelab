@@ -1,15 +1,19 @@
 /* One of the six tracks: its settings, its notes, its drive and its place in the mix. */
 
-import { EFFECT_SLOTS, LFOS, P, SOURCE, FIRST_PAD_NOTE, SETTINGS } from './parameters.ts';
-import { CHUNK, glideAmount } from './maths.ts';
+import { EFFECT_SLOTS, LFOS, P, PADS, SOURCE, FIRST_PAD_NOTE, SETTINGS } from './parameters.ts';
+import { CHUNK, clamp, glideAmount } from './maths.ts';
 import type { Step } from './messages.ts';
 import { Drive } from './drive.ts';
 import { Patch } from './patch.ts';
 import { Voice, type Bus } from './voice.ts';
 import { chokes } from './drums.ts';
+import { makeGenerators } from './synths.ts';
+import { MOST_VOICES, Unison } from './unison.ts';
 import type { Hands } from './modulation.ts';
 
-const VOICES = 8;
+/** A drum can ring on under its next hit. Drums have their own voices, so none takes another's */
+const VOICES_PER_PAD = 2;
+const VOICES = Math.max(MOST_VOICES, PADS * VOICES_PER_PAD);
 /** Fader position that leaves the level unchanged. Full up is 6 dB louder */
 const UNITY = .7;
 /** The drive expects peaks near 1, and notes are mixed quieter than that */
@@ -35,6 +39,7 @@ export class Track {
     private stepPatch: Patch;
 
     private readonly voices: Voice[];
+    private readonly unison = new Unison();
     private readonly sampleRate: number;
     private readonly drive: Drive;
     private serial = 0;
@@ -53,7 +58,8 @@ export class Track {
         this.sampleRate = sampleRate;
         this.stepPatch = this.own = new Patch(sampleRate);
         this.guests = Array.from({ length: VOICES + 1 }, () => new Patch(sampleRate));
-        this.voices = Array.from({ length: VOICES }, (_, i) => new Voice(sampleRate, seed * 100 + i, this.own, this.hands));
+        const generators = Array.from({ length: MOST_VOICES }, (_, i) => makeGenerators(sampleRate, seed * 100 + i));
+        this.voices = Array.from({ length: VOICES }, (_, i) => new Voice(sampleRate, seed * 100 + i, this.own, this.hands, generators, this.unison));
         this.newest = this.voices[0];
         this.drive = new Drive(sampleRate);
     }
@@ -104,20 +110,28 @@ export class Track {
 
     /* ---------- Notes ---------- */
 
+    /** How many voices, how many of them play each note, how far apart in cents, and how wide */
+    setVoices(voices: number, copies: number, detune: number, spread: number): void {
+        const { unison } = this, before = unison.copies;
+        unison.change(voices, copies, detune, spread);
+        /* Other notes will need these generators */
+        for (let i = 0; i < VOICES; i++) if (this.voices[i].active && this.voices[i].drumPad < 0 && (unison.copies !== before || i >= unison.notes)) this.voices[i].choke();
+    }
+
     /** Returns a number that names this note, for noteOff() */
     noteOn(note: number, velocity: number, live: boolean): number {
         /* What you play yourself always has the track's own sound */
         const patch = live ? this.own : this.stepPatch;
         patch.snapJumps();
         const pad = patch.now[P.source] ? note - FIRST_PAD_NOTE : -1;
-        let chosen = this.voices[0];
-        for (const voice of this.voices) {
-            if (chokes(pad, voice.drumPad)) voice.choke();
-            if (this.isBetter(voice, chosen)) chosen = voice;
-        }
+        const isDrum = patch.now[P.source] === SOURCE.drum, first = isDrum ? clamp(pad, 0, PADS - 1) * VOICES_PER_PAD : 0, last = isDrum ? first + VOICES_PER_PAD : this.unison.notes;
+        for (const voice of this.voices) if (chokes(pad, voice.drumPad)) voice.choke();
+        let place = first;
+        for (let i = first + 1; i < last; i++) if (this.isBetter(this.voices[i], this.voices[place])) place = i;
+        const chosen = this.voices[place];
         if (live) this.hands.keys[note] = this.wanted.keys[note] = 0;
         this.newest = chosen;
-        chosen.start(++this.serial, note, velocity, live, patch);
+        chosen.start(++this.serial, note, velocity, live, patch, isDrum ? 0 : place * this.unison.copies);
         return this.serial;
     }
 
@@ -188,8 +202,13 @@ export class Track {
         this.moveHands(n);
         own.bpm = bpm;
         own.advance(n, progress);
-        for (let i = 0; i < this.guests.length; i++) this.guests[i].bpm = bpm;
-        for (const guest of this.guests) if (guest === this.stepPatch || this.isSounding(guest)) {
+        this.unison.advance();
+        for (let i = 0; i < VOICES; i++) if (voices[i].active) voices[i].patch.sounds = true;
+        for (let i = 0; i < this.guests.length; i++) {
+            const guest = this.guests[i];
+            guest.bpm = bpm;
+            if (guest !== this.stepPatch && !guest.sounds) continue;
+            guest.sounds = false;
             guest.advance(n, progress);
             /* Drive after the filter works on the whole track at once, so the track decides about it */
             guest.now[P.driveAfter] = now[P.driveAfter];

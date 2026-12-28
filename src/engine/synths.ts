@@ -5,7 +5,7 @@
    chunk. Both get the four knobs of the Sound page, 0 to 1 or in the unit shown there. */
 
 import { SYNTH } from './parameters.ts';
-import { clamp, mix, Noise, softenJump, TAU } from './maths.ts';
+import { clamp, mix, Noise, sine, softenJump, TAU } from './maths.ts';
 
 /** The note being played. An object, not loose numbers: see areasUnder() in drive.ts */
 export interface Playing {
@@ -15,7 +15,8 @@ export interface Playing {
 }
 
 export interface Generator {
-    start(playing: Playing, knobs: Float64Array): void;
+    /** "phase" is where in the wave to begin, 0 to 1 */
+    start(playing: Playing, knobs: Float64Array, phase: number): void;
     render(left: Float32Array, right: Float32Array, n: number, playing: Playing, knobs: Float64Array): void;
 }
 
@@ -41,10 +42,10 @@ class Analog implements Generator {
         this.sampleRate = sampleRate;
     }
 
-    start(): void {
-        this.one = 0;
-        this.two = .37;
-        this.sub = 0;
+    start(_: Playing, __: Float64Array, phase: number): void {
+        this.one = phase;
+        this.two = wrap(phase + .37);
+        this.sub = wrap(phase);
     }
 
     render(left: Float32Array, right: Float32Array, n: number, { hz }: Playing, knobs: Float64Array): void {
@@ -79,21 +80,22 @@ class TwoOperator implements Generator {
         this.sampleRate = sampleRate;
     }
 
-    start(): void {
-        this.carrierLeft = this.carrierRight = this.modulator = this.last = this.lastButOne = 0;
+    start(_: Playing, __: Float64Array, phase: number): void {
+        this.carrierLeft = this.carrierRight = this.modulator = phase;
+        this.last = this.lastButOne = 0;
     }
 
     render(left: Float32Array, right: Float32Array, n: number, { hz, energy }: Playing, knobs: Float64Array): void {
-        const modulatorHz = Math.min(hz * knobs[0], this.sampleRate * .4), feedback = knobs[2] * 1.2, width = knobs[3];
+        const modulatorHz = Math.min(hz * knobs[0], this.sampleRate * .4), feedback = knobs[2] * 1.2 / TAU / 2, width = knobs[3];
         /* High notes get less bend, or their overtones would pass the top of the range */
         const room = Math.max(0, (this.sampleRate * .45 - hz) / modulatorHz - 1);
-        const depth = Math.min(knobs[1] * knobs[1] * 9 * (.2 + .8 * energy), room);
-        const spread = 2 ** (4 * width / 2400), stepLeft = hz / spread / this.sampleRate, stepRight = hz * spread / this.sampleRate, step = modulatorHz / this.sampleRate, apart = width * TAU / 4;
+        const depth = Math.min(knobs[1] * knobs[1] * 9 * (.2 + .8 * energy), room) / TAU;
+        const spread = 2 ** (4 * width / 2400), stepLeft = hz / spread / this.sampleRate, stepRight = hz * spread / this.sampleRate, step = modulatorHz / this.sampleRate, apart = width / 4;
         let { carrierLeft, carrierRight, modulator, last, lastButOne } = this;
         for (let i = 0; i < n; i++) {
-            const angle = TAU * modulator + feedback * (last + lastButOne) / 2, bend = Math.sin(angle);
-            left[i] = Math.sin(TAU * carrierLeft + depth * bend) * .8;
-            right[i] = Math.sin(TAU * carrierRight + depth * (apart ? Math.sin(angle + apart) : bend)) * .8;
+            const angle = modulator + feedback * (last + lastButOne), bend = sine(angle);
+            left[i] = sine(carrierLeft + depth * bend) * .8;
+            right[i] = sine(carrierRight + depth * (apart ? sine(angle + apart) : bend)) * .8;
             lastButOne = last;
             last = bend;
             carrierLeft = wrap(carrierLeft + stepLeft);

@@ -4,6 +4,7 @@ import { DRIVE_NAMES, EFFECT, FILTER, FIRST_PAD_NOTE, FIRST_PAD_SETTING, P, PADS
 import { change, decibels, lift, loudest, loudness, makeEngine, PLAIN, play, press, RATE, render, setPads, sharpestBend, step, strengthAt, tempo, type Settings } from './helpers.ts';
 import { Voice } from '../src/engine/voice.ts';
 import { Patch } from '../src/engine/patch.ts';
+import { Unison } from '../src/engine/unison.ts';
 
 const SYNTHS: [string, Settings][] = [
     ['analog', { synth: SYNTH.analog, macro1: .5, macro2: 0 }],
@@ -150,12 +151,12 @@ test('the two hats choke each other, however many are ringing, without a click',
 });
 
 test('choking fades out in a few milliseconds instead of cutting', () => {
-    const patch = new Patch(RATE), voice = new Voice(RATE, 1, patch, { wheel: 0, touch: 0, keys: new Float64Array(128) }), settings = new Float64Array(SETTINGS), n = 16;
+    const patch = new Patch(RATE), voice = new Voice(RATE, 1, patch, { wheel: 0, touch: 0, keys: new Float64Array(128) }, [], new Unison()), settings = new Float64Array(SETTINGS), n = 16;
     Object.entries({ ...PLAIN, source: SOURCE.drum, ampDecay: 1000, ampRelease: 1000 }).forEach(([name, value]) => { settings[P[name as keyof typeof P]] = value; });
     /* A deep, long drum: on a smooth wave a cut would stand out most */
     settings.set([0, 4000, 0, 0, 0], FIRST_PAD_SETTING);
     patch.load(settings, []);
-    voice.start(1, FIRST_PAD_NOTE, 1, true, patch);
+    voice.start(1, FIRST_PAD_NOTE, 1, true, patch, 0);
     const out = new Float32Array(RATE / 4 / n * n), right = new Float32Array(n), buses = [0, 1].map(() => ({ left: new Float32Array(n), right: new Float32Array(n) }));
     for (let at = 0; at < out.length; at += n) {
         if (at === 9600) voice.choke();

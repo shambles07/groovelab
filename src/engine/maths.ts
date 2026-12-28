@@ -12,6 +12,16 @@ export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 export const fromDecibels = (dB: number): number => 10 ** (dB / 20);
 export const noteToHz = (note: number): number => 440 * 2 ** ((note - 69) / 12);
 
+/** The sine of an angle in turns. It is within a ten-millionth of Math.sin and takes far less time */
+export function sine(turns: number): number {
+    let x = turns - Math.floor(turns + .5);
+    if (x > .25) x = .5 - x;
+    else if (x < -.25) x = -.5 - x;
+    x *= TAU;
+    const y = x * x;
+    return x * (1 + y * (-1 / 6 + y * (1 / 120 + y * (-1 / 5040 + y * (1 / 362880 - y / 39916800)))));
+}
+
 /** How far a value moves toward its target in n samples, to settle in about "seconds" */
 export const glideAmount = (n: number, sampleRate: number, seconds: number): number => 1 - Math.exp(-n / (sampleRate * seconds));
 

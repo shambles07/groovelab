@@ -40,3 +40,21 @@ for (const recording of [false, true]) test(`a full song uses a small part of on
        takes about 0.07 ms at a time, far less than a block. A real leak would be much larger */
     assert.ok(garbage < 12000, `${garbage.toFixed(0)} bytes per block`);
 });
+
+test('the most a song can ask for still leaves room: 16 voices on all six tracks', () => {
+    const loads = [0, 1, 2].map(synth => {
+        const engine = makeEngine(), left = new Float32Array(128), right = new Float32Array(128);
+        for (let track = 0; track < TRACKS; track++) {
+            change(engine, { source: SOURCE.synth, synth, filterSlope: 24, cutoff: 3000, resonance: .4, ampSustain: .6, macro1: .5, macro2: .4, macro3: synth === 2 ? 9000 : .4, macro4: .6, drive: 12, driveMix: 1, level: .3, audible: 1 }, track);
+            engine.handle({ type: 'voices', track, voices: 16, unison: 1, detune: 0, spread: 0 });
+            for (let i = 0; i < 16; i++) engine.handle({ type: 'noteOn', track, note: 40 + i * 2, velocity: 1, delay: 0 });
+        }
+        const run = (blocks: number): void => { for (let i = 0; i < blocks; i++) engine.render(left, right); };
+        run(800);
+        const started = performance.now(), seconds = 3;
+        run(seconds * RATE / 128);
+        return (performance.now() - started) / 1000 / seconds;
+    });
+    console.log(`    96 voices: ${loads.map(load => `${(load * 100).toFixed(0)}%`).join(', ')} of a core (analog, two-op, string)`);
+    assert.ok(Math.max(...loads) < .7);
+});

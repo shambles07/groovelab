@@ -5,7 +5,8 @@ import { CHUNK, clamp, glideAmount, noteToHz } from './maths.ts';
 import { Envelope } from './envelope.ts';
 import { StereoFilter } from './filter.ts';
 import { Drive } from './drive.ts';
-import { makeGenerators, playableHz, type Generator, type Playing } from './synths.ts';
+import { playableHz, type Generator, type Playing } from './synths.ts';
+import { phaseOf, type Unison } from './unison.ts';
 import { DrumMachine } from './drums.ts';
 import type { Patch } from './patch.ts';
 import { Modulation, type Hands } from './modulation.ts';
@@ -32,6 +33,9 @@ export interface Bus {
 /** Panning turns the other side down, as on the mixer. "toward" is above 0 when the sound moves to this side */
 const sideGain = (toward: number): number => (toward < 0 ? Math.cos(toward * Math.PI / 2) : 1);
 
+/* Scratch space for one copy of a note in unison */
+const copyLeft = new Float32Array(CHUNK), copyRight = new Float32Array(CHUNK);
+
 export class Voice {
     /** Raised at every start. A note-off must name the start it belongs to */
     serial = 0;
@@ -47,7 +51,12 @@ export class Voice {
     private readonly trackPatch: Patch;
     private readonly loudness: Envelope;
     private readonly movement: Envelope;
-    private readonly generators: Generator[];
+    /** The generators of the whole track. This note uses "copies" of them, from "first" on */
+    private readonly generators: Generator[][];
+    private readonly unison: Unison;
+    private first = 0;
+    private copies = 1;
+    private readonly copy: Playing = { hz: 440.5, energy: .5 };
     private readonly drums: DrumMachine;
     private readonly filter: StereoFilter;
     private readonly drive: Drive;
@@ -79,14 +88,15 @@ export class Voice {
     /** How much of this drum goes to each effect at the moment */
     private readonly sent = new Float64Array(EFFECT_SLOTS);
 
-    constructor(sampleRate: number, seed: number, trackPatch: Patch, hands: Hands) {
+    constructor(sampleRate: number, seed: number, trackPatch: Patch, hands: Hands, generators: Generator[][], unison: Unison) {
         this.sampleRate = sampleRate;
         this.patch = this.trackPatch = trackPatch;
         this.tailFade = Math.exp(-1 / (sampleRate * TAIL));
         this.loudness = new Envelope(sampleRate);
         this.movement = new Envelope(sampleRate);
         this.modulation = new Modulation(sampleRate, trackPatch, hands, this.loudness, this.movement);
-        this.generators = makeGenerators(sampleRate, seed);
+        this.generators = generators;
+        this.unison = unison;
         this.drums = new DrumMachine(sampleRate, seed + 7);
         this.filter = new StereoFilter(sampleRate);
         this.drive = new Drive(sampleRate);
@@ -105,7 +115,8 @@ export class Voice {
         return this.active && this.isDrum ? this.pad : -1;
     }
 
-    start(serial: number, note: number, velocity: number, live: boolean, patch: Patch): void {
+    /** "first" is the first generator this note may use */
+    start(serial: number, note: number, velocity: number, live: boolean, patch: Patch, first: number): void {
         const settings = patch.now;
         /* A voice that is still sounding would jump to the new note. Its last value
            fades out underneath instead, so there is nothing to hear */
@@ -136,7 +147,36 @@ export class Voice {
         this.choked = false;
         for (let s = 0; s < EFFECT_SLOTS; s++) this.sent[s] = this.sendOf(s);
         if (this.isDrum) this.drums.start(this.pad, settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + 4] === 1);
-        else this.generators[this.synth].start(this.playing, this.modulation.knobs);
+        else {
+            this.first = first;
+            this.copies = this.unison.copies;
+            for (let i = 0; i < this.copies; i++) this.generators[first + i][this.synth].start(this.copyOf(i), this.modulation.knobs, phaseOf(i));
+        }
+    }
+
+    private copyOf(i: number): Playing {
+        this.copy.hz = playableHz(this.playing.hz * this.unison.ratios[i], this.sampleRate);
+        this.copy.energy = this.playing.energy;
+        return this.copy;
+    }
+
+    /** Fills left and right with all copies together */
+    private generate(n: number, knobs: Float64Array): void {
+        const { left, right, generators, first, copies, synth, unison } = this;
+        if (copies === 1) {
+            generators[first][synth].render(left, right, n, this.playing, knobs);
+            return;
+        }
+        left.fill(0);
+        right.fill(0);
+        for (let c = 0; c < copies; c++) {
+            generators[first + c][synth].render(copyLeft, copyRight, n, this.copyOf(c), knobs);
+            const toLeft = unison.toLeft[c], toRight = unison.toRight[c];
+            for (let i = 0; i < n; i++) {
+                left[i] += copyLeft[i] * toLeft;
+                right[i] += copyRight[i] * toRight;
+            }
+        }
     }
 
     private bentHz(): number {
@@ -174,7 +214,7 @@ export class Voice {
         } else {
             if (modulation.pitch !== this.bend) this.playing.hz = this.bentHz();
             this.playing.energy = loudness.level * this.velocity;
-            this.generators[this.synth].render(left, right, n, this.playing, knobs);
+            this.generate(n, knobs);
         }
 
         if (!settings[P.driveAfter]) this.drive.process(left, right, n, settings);

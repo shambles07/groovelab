@@ -80,6 +80,8 @@ export interface TapeSettings {
 export type ToEngine =
     /** A sound that steps can play instead of their track's own: every setting, in order. It never changes */
     | { type: 'sound'; number: number; settings: number[] }
+    /** Voices of a synth track: how many, how many of them play each note, cents from the middle to the outermost, and 0 to 1 */
+    | { type: 'voices'; track: number; voices: number; unison: number; detune: number; spread: number }
     | { type: 'settings'; track: number; changes: [setting: number, value: number][] }
     /** "number" counts pattern changes. Steps that belong to an older one come too late and are left out */
     | { type: 'pattern'; track: number; number: number; steps: Step[] }
