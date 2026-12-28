@@ -41,7 +41,7 @@ function helperRows() {
             [['KeyM', 'Shift+KeyM'], `Tap tempo, click ${state.click ? 'off' : 'on'}`],
         ]],
         ['Go to', [
-            [MODES.map((_, i) => `Digit${i + 1}`), 'Synth, Drum, Tape, Mixer'], [pageKeys.map(([code]) => code), pageKeys.map(([, page]) => page).join(', ')], [['Alt+Digit1', 'Alt+Digit2'], 'Make this track a synth, drums'], [['Alt+Digit3', 'Alt+Digit4'], 'Track settings, all drums'], [['Alt+Digit5'], 'MIDI'],
+            [MODES.map((_, i) => `Digit${i + 1}`), 'Synth, Drum, Tape, Mixer'], [pageKeys.map(([code]) => code), pageKeys.map(([, page]) => page).join(', ')], [['Alt+Digit1', 'Alt+Digit2'], 'Make this track a synth, drums'], [['Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'], 'Voices, drums, MIDI'],
             track().source === 'drum' ? [['Shift+Digit7'], 'Sends'] : [['Shift+Digit7', 'Backslash'], 'Sends, chord mode'], matrixDrawer() && [['Comma', 'Period'], 'Grid: up, down'], [['ArrowLeft', 'ArrowRight'], matrixDrawer() ? 'Grid: left, right' : state.mode === 'tape' ? 'Slower, faster' : `Other ${(PAGES[pageId()].about || 'sound').toLowerCase()}`], [['Shift+Digit1', 'Shift+Digit6'], 'Track 1 to 6'],
         ]],
         ['Notes and steps', [

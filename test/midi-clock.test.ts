@@ -153,3 +153,16 @@ test('the pitch wheel bends a sounding note by whole semitones, on its own track
     assert.ok(Math.abs(pitchOf(render(engine, 1).left) - before) < 3);
     lift(engine, 57);
 });
+
+test('a sudden bend makes no click', () => {
+    const engine = makeEngine({ macro1: 0, cutoff: 600, macro2: 0, macro3: 0 });
+    press(engine, 57);
+    render(engine, .3);
+    /* A click is a corner in the wave: a second difference far above that of the steady note, here at the higher of its two pitches */
+    const corner = (x: Float32Array): number => { let most = 0; for (let i = 2; i < x.length; i++) most = Math.max(most, Math.abs(x[i] - 2 * x[i - 1] + x[i - 2])); return most; };
+    engine.handle({ type: 'bend', track: 0, value: 12 });
+    const sweep = corner(render(engine, .1).left);
+    render(engine, .2);
+    const steady = corner(render(engine, .5).left);
+    assert.ok(sweep < steady * 1.3, `${sweep} while bending, ${steady} after`);
+});
