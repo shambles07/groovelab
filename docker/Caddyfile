@@ -1,0 +1,35 @@
+# humdrum on your own network. Browsers only start the sound engine on a secure page, so
+# Caddy makes its own certificate. A phone or tablet has to trust it once: the plain page
+# on port 80 hands it out and says how.
+
+{
+	# The certificates are made here, for this network. Nothing asks the internet for one
+	local_certs
+	auto_https disable_redirects
+	admin off
+	# Someone who types the bare IP address does not say which name they want
+	default_sni {$HUMDRUM_HOST}
+}
+
+{$HUMDRUM_HOST}, localhost {
+	root * /srv/humdrum
+	encode gzip
+	# Always look for a newer version, but do not download the same one twice
+	header Cache-Control no-cache
+	file_server
+}
+
+:80 {
+	handle /humdrum.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition `attachment; filename="humdrum.crt"`
+		file_server
+	}
+	handle {
+		root * /srv/help
+		templates
+		file_server
+	}
+}

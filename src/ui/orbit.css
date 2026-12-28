@@ -47,6 +47,14 @@ svg { display: block; }
 sup { font-size: .62em; line-height: 0; vertical-align: baseline; position: relative; top: -.42em; margin-left: .04em; }
 #stage { height: 100%; overflow: hidden; position: relative; display: flex; justify-content: center; align-items: center; }
 
+/* ---------- Answers to your hand, see feel.js ---------- */
+[data-down] { translate: 0 max(1px, .12em); scale: .985; filter: brightness(.9); } [data-down]:is(.tile, .plain, .field, .arrow, .alt, .toggle button, .slots button, .banks button, .pad button, .menu button) { box-shadow: inset 0 max(2px, .22em) max(3px, .4em) rgb(0 0 0 / .32); }
+button, .step, .lanename { transition: translate .12s, scale .12s, filter .12s; } [data-down] { transition: none; }
+.shine { position: fixed; z-index: 9; pointer-events: none; opacity: 0; transition: opacity .16s; --light: rgb(255 255 255 / .3); background: radial-gradient(circle max(46px, 5em) at var(--x) var(--y), var(--light), transparent); }
+.shine.show { opacity: 1; } .shine.tint { --light: color-mix(in srgb, var(--own0) 42%, transparent); }
+.aura { --much: 40%; position: absolute; inset: -18%; opacity: .3; background: radial-gradient(42% 52% at 22% 24%, color-mix(in srgb, var(--c0) var(--much), transparent), transparent), radial-gradient(40% 50% at 80% 30%, color-mix(in srgb, var(--c3) var(--much), transparent), transparent), radial-gradient(48% 46% at 55% 84%, color-mix(in srgb, var(--c2) var(--much), transparent), transparent); animation: drift 26s ease-in-out infinite alternate paused; }
+[data-light=night] .aura { --much: 55%; } .aura.drifts { animation-play-state: running; } @keyframes drift { from { transform: translate(-5%, -3%) rotate(-4deg); } to { transform: translate(5%, 4%) rotate(5deg) scale(1.08); } }
+
 /* ---------- LEDs: tinted glass, a bloom when lit, and the reflection of a
    white lamp overhead. --led is the colour, --level the brightness 0..1 ---------- */
 .led { --level: 0; display: block; position: relative; flex: none; width: 1.9em; height: 1.9em; border-radius: 24%; background: radial-gradient(circle at 50% 70%, color-mix(in srgb, var(--led) 42%, #15161a), color-mix(in srgb, var(--led) 16%, #0b0c0e) 75%); box-shadow: 0 0 0 .1em #0b0c0e; }
@@ -60,7 +68,7 @@ sup { font-size: .62em; line-height: 0; vertical-align: baseline; position: rela
    ========================================================================== */
 .device {
     --low: 10.2em;
-    position: relative; flex: none; width: 100em; height: 65em; padding: 1.2em 1.6em; background: var(--face); border: var(--edge); border-radius: 1.4em;
+    position: relative; flex: none; width: 100em; height: 65em; padding: 1.2em 1.6em; background: color-mix(in srgb, var(--face) 80%, transparent); border: var(--edge); border-radius: 1.4em;
     display: grid; gap: .9em; grid-template: "top top top" 4.8em "knobs knobs knobs" 9.2em "strip strip strip" 9.4em "bay bay bay" 1fr "row row row" 7.4em "octave keys input" var(--low) / 8.6em 1fr 8.6em;
 }
 /* Shrinking the keyboard is the one thing that moves the row above it: the steps get the room */
@@ -114,7 +122,10 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 /* The small button beside a knob: its second job. Lit only when it has one */
 .alt { min-width: 7.6em; height: max(26px, 2.5em); border: var(--edge); background: var(--panel); border-radius: var(--r); display: inline-flex; align-items: center; justify-content: center; gap: .5em; padding: 0 .7em; }
 .alt svg { width: 1.7em; height: 1.7em; } .alt span { font-size: max(11px, 1.1em); font-weight: 500; }
-.alt.lit { background: var(--screen); color: var(--c); } .alt:disabled { visibility: hidden; }
+/* Both live in the third row beside the knob */
+.enc .alt { grid-area: 3 / 2; } .alt.lit { background: var(--screen); color: var(--c); } .alt:disabled { visibility: hidden; }
+.snaps { display: none; } .enc.snapping .snaps { grid-area: 3 / 2; display: grid; grid-template-columns: 1fr 1fr; width: 7.6em; height: max(26px, 2.5em); border: var(--edge); background: var(--panel); border-radius: var(--r); overflow: hidden; }
+.snaps button { display: grid; place-items: center; } .snaps button + button { border-left: var(--edge); } .snaps svg { width: 1.5em; height: 1.5em; }
 .enc.blank .knob, .enc.blank .name, .enc.blank .val { opacity: .25; pointer-events: none; }
 .enc.locked::after { content: ""; position: absolute; inset: .3em; border: 2px solid var(--ink); border-radius: var(--r); pointer-events: none; }
 
@@ -126,8 +137,8 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .engine { padding: 0; display: grid; grid-template-columns: 3.6em 1fr 3.6em; overflow: hidden; }
 .arrow { display: grid; place-items: center; background: var(--panel); } .arrow:first-child { border-right: var(--edge); } .arrow:last-child { border-left: var(--edge); } .arrow:active { background: var(--step); } .arrow svg { width: 1.8em; } .arrow:disabled svg { opacity: .25; }
 /* One screen, like the two beside it: what this is, its picture, which one is chosen */
-.selector { display: grid; grid-template-columns: 1fr 7.4em 1fr; align-items: center; background: var(--screen); color: var(--screen-ink); min-width: 0; }
-.picture { width: 7.4em; height: 7.4em; border-radius: 50%; overflow: hidden; } .picture svg { width: 100%; height: 100%; }
+.selector { display: grid; grid-template-columns: 1fr 11em 1fr; align-items: center; background: var(--screen); color: var(--screen-ink); min-width: 0; }
+.picture { width: 11em; height: 7.4em; } .picture svg { width: 100%; height: 100%; }
 .where, .what { width: 100%; height: 100%; display: grid; justify-items: center; align-content: center; gap: .3em; line-height: 1.1; white-space: nowrap; min-width: 0; color: inherit; } .where b, .what span { font-size: max(13px, 1.5em); font-weight: 600; } .where span, .what small { font-size: max(11px, 1.15em); color: var(--screen-dim); }
 .what small { display: flex; align-items: center; gap: .3em; } .what svg { width: 1em; transition: transform .16s; } .what.on svg { transform: rotate(180deg); }
 .selector .toggle { background: none; border-color: color-mix(in srgb, var(--screen-ink) 35%, transparent); margin-right: .7em; height: 6em; } .selector .toggle.stack button + button { border-color: color-mix(in srgb, var(--screen-ink) 35%, transparent); } .selector .toggle .on { background: var(--screen-ink); color: var(--screen); }
@@ -269,7 +280,7 @@ body.touch:not(.hints) .letter { display: none; } body.letters-steps .key .lette
 .drawer.download { right: 1.6em; bottom: calc(100% - 26.2em); width: max(300px, 40em); transform: translateY(1em); } .download p { margin: .8em 0 0; font-size: max(12px, 1.1em); }
 .save { width: 100%; height: max(40px, 4em); margin-top: .8em; border: var(--edge); border-radius: var(--r); background: linear-gradient(90deg, var(--hue) calc(var(--done, 0) * 100%), var(--panel) 0); } .save span { font-size: max(13px, 1.3em); font-weight: 600; font-variant-numeric: tabular-nums; }
 .stepper { display: flex; align-items: center; gap: .6em; } .stepper button { width: max(36px, 3em); height: max(32px, 2.8em); display: grid; place-items: center; background: var(--panel); border: var(--edge); border-radius: var(--r); } .stepper svg { width: 1.5em; } .stepper b { min-width: 3em; text-align: center; font-size: max(13px, 1.25em); font-weight: 500; font-variant-numeric: tabular-nums; }
-.line { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: max(38px, 3.9em); border-top: 1px solid var(--line); } .line > span { font-size: max(13px, 1.25em); } .line .dim { color: var(--dim); font-size: max(12px, 1.15em); } .line .toggle button { height: max(30px, 2.6em); }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: max(36px, 3.55em); border-top: 1px solid var(--line); } .line > span { font-size: max(13px, 1.25em); } .line .dim { color: var(--dim); font-size: max(12px, 1.15em); } .line .toggle button { height: max(30px, 2.6em); }
 .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5em; padding-bottom: .9em; } .swatches.four { grid-template-columns: repeat(4, 1fr); }
 .swatches button { display: grid; justify-items: center; align-content: center; gap: .3em; min-height: max(46px, 4.6em); padding: .4em .2em; background: var(--panel); border: var(--edge); border-radius: var(--r); font-size: 1em; line-height: 1.1; } .swatches span { font-size: max(12px, 1.1em); } .swatches svg { width: 7.2em; height: 1.8em; }
 .swatches [aria-checked=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } .swatches [aria-checked=true] span { font-weight: 600; }
@@ -312,8 +323,10 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 
 /* ---------- Patterns: sixteen slots, opened above their button ---------- */
 .seqtools .waiting b { color: #d92f26; } [data-light=night] .seqtools .waiting b { color: #ff7a70; } .waiting i { font-style: normal; }
-.drawer.patterns { right: 1.6em; bottom: calc(100% - 26.8em); width: 27em; padding: .8em; display: grid; gap: .6em; }
-.slots { display: grid; grid-template: repeat(4, max(44px, 4.4em)) / repeat(4, 1fr); gap: .4em; }
+.drawer.patterns { right: 1.6em; bottom: calc(100% - 26.8em); width: max(27em, 392px); padding: .8em; display: grid; gap: .5em; }
+.banks { display: grid; grid-template-columns: repeat(8, 1fr); gap: .3em; } .banks button { height: max(34px, 2.9em); background: var(--panel); border: var(--edge); border-radius: var(--r); display: grid; place-content: center; justify-items: center; gap: .2em; }
+.banks b { font-size: max(12px, 1.25em); font-weight: 600; line-height: 1; } .banks i { width: 1.1em; height: max(3px, .3em); background: currentColor; opacity: .18; } .banks .used i { opacity: 1; } .banks .here i { background: #d92f26; opacity: 1; } .banks .on { background: var(--screen); color: var(--screen-ink); } .banks .on.here i { background: #ff5148; }
+.slots { display: grid; grid-template: repeat(4, max(40px, 3.7em)) / repeat(4, 1fr); gap: .4em; }
 .slots button { background: var(--screen); color: var(--screen-ink); border: var(--edge); border-radius: var(--r); padding: .3em .45em .4em; display: grid; grid-template-rows: auto 1fr; justify-items: start; min-width: 0; } .slots b { font-size: max(11px, 1.15em); font-weight: 600; line-height: 1.1; } .slots svg { width: 100%; height: 100%; min-height: 0; }
 .slots .empty { background: var(--panel); color: var(--ink); } .slots .on { box-shadow: 0 0 0 .2em var(--ink); } .slots .next { box-shadow: 0 0 0 .2em #ff5148; animation: wait .5s steps(2) infinite; } @keyframes wait { 50% { box-shadow: none; } }
 .slottools { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4em; } .slottools .plain { height: max(34px, 3em); }
@@ -327,7 +340,7 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 .narrow .enc { grid-template: auto / 1fr; justify-items: center; align-content: center; padding: .3em; } .narrow .knob { grid-row: auto; width: calc(13em - 58px); height: calc(13em - 58px); } .narrow .enc .name { line-height: 1.1; font-size: 11px; } .narrow .val { font-size: 14px; min-height: 18px; line-height: 1; text-align: center; } .narrow .alt { min-width: 0; width: 100%; height: 22px; padding: 0; }
 .narrow .strip { grid-template: 8.4em 1fr / 32em 1fr; gap: .7em; } .narrow .engine { grid-column: span 2; order: -1; } .narrow .lcd:not(.notes) { padding: .3em .7em; } .narrow .clocks div { grid-template-columns: 1fr; } .narrow .clocks { padding: 0 .5em; } .narrow .clocks svg { display: none; } .narrow .decks { grid-template-columns: 1fr 14.6em 4.2em; gap: .4em; } 
 /* Steps 1 to 8 with their lanes, then 9 to 16 */
-.narrow .bay { padding: .4em; } .narrow .seq { grid-template: 4.6em 1fr / 7.4em 1fr; gap: .4em; } .narrow .seqtools { order: -1; grid-column: span 2; grid-template: 1fr / 11em 9em 1fr 11em; } .narrow .seqtools .field { padding: 0 .5em; } .narrow .drawer.patterns { right: 1em; left: 1em; width: auto; bottom: calc(100% - 50.3em); } .narrow .seqtools.editing { grid-template: 1fr / repeat(4, 1fr); }
+.narrow .bay { padding: .4em; } .narrow .seq { grid-template: 4.6em 1fr / 7.4em 1fr; gap: .4em; } .narrow .seqtools { order: -1; grid-column: span 2; grid-template: 1fr / 11em 9em 1fr 11em; } .narrow .seqtools .field { padding: 0 .5em; } .narrow .banks { grid-template-columns: repeat(4, 1fr); } .narrow .drawer.patterns { right: 1em; left: 1em; width: auto; bottom: calc(100% - 50.3em); } .narrow .seqtools.editing { grid-template: 1fr / repeat(4, 1fr); }
 .narrow .steps, .narrow .lanenames { grid-template-rows: var(--tall) repeat(var(--lanes), 1fr) var(--tall) repeat(var(--lanes), 1fr); } .narrow .steps { --half-of: round(down, var(--col) / 8, 1); grid-template-columns: repeat(4, 1fr) .25em repeat(4, 1fr); }
 .narrow :is(.step, .cell) { --below: round(down, var(--col) / 8, 1); --in: calc(var(--col) - 8 * var(--below)); grid-column: calc(var(--in) + 1 + round(down, var(--in) / 4, 1)); grid-row: calc(var(--below) * (var(--lanes) + 1) + var(--row) + 1); }
 .half { display: grid; place-items: center; font-size: max(10px, 1.2em); color: var(--dim); } .narrow .lanename { padding: 0 .4em; border-left-width: 3px; } .narrow .lanename span { font-size: 11px; } .narrow .lamps, .narrow .lamps.two { grid-template: 1fr / repeat(8, 1fr); } .narrow .step .name { font-size: 10px; }
@@ -337,8 +350,9 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 .narrow .row { grid-template: 1fr 1fr / 1fr 1fr; gap: .7em; } .narrow .pages { grid-column: span 2; order: -1; } .narrow .tracks button { gap: .35em; } .narrow .tempo { padding: 0 .4em; gap: .3em; grid-template-columns: auto auto 1fr; } .narrow .beats, .narrow .bpm small { display: none; } .narrow .metro { width: 6.4em; justify-self: end; } .narrow .signature button { font-size: min(13px, 1.5em); }
 .narrow .side { grid-template: 1fr / repeat(3, 1fr); gap: .3em; } .narrow .side > :nth-child(3), .narrow .side .switch + .tile { grid-column: auto; } .narrow .side .switch { grid-column: span 2; } .narrow.mini-keys .side > .switch { grid-column: auto; }
 .narrow .drawer.settings { left: 1em; right: 1em; width: auto; top: 7.4em; } .narrow .drawer.download { right: 1em; left: 1em; width: auto; bottom: calc(100% - 45em); } .narrow .drawer.speed { right: 1em; bottom: 38em; } .narrow .drawer.browse, .narrow .drawer.browse:not(.aslist) { left: 1em; top: 37.6em; width: 48em; } .narrow .drawer.browse { grid-template-rows: 5em 1fr; } .narrow .pad { top: 44em; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* Small screens: the name matters more than the little arrow, and both FX labels fit their halves */
 .narrow .fx svg { width: 92%; }
 /* Sounds that are not built yet stay in the list, greyed out */
 .items button:disabled { opacity: .5; cursor: default; } .items button small { font-size: max(11px, 1.05em); justify-self: end; color: var(--dim); } .items.icons button small { display: none; }
+@media (max-width: 639px) and (max-height: 720px) { .drawer.patterns { gap: 4px; padding: 6px; } .slots { grid-template-rows: repeat(4, 36px); gap: 4px; } .banks { gap: 4px; } }

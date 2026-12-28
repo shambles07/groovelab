@@ -1,6 +1,11 @@
 'use strict';
 /* Keeps your work in this browser, on this device: patterns, sounds and tempo.
-   Recordings are far too large for this, and are not kept yet. */
+   Recordings are not kept yet.
+
+   The browser has two places to keep things. The small one (localStorage) saves at once, even
+   while the page closes, but has no room for 128 full patterns. The large one (IndexedDB)
+   needs a moment. So the sounds and the pattern you are in go to the small one. The other
+   patterns go to the large one, and stay in the small one too until they have arrived there. */
 
 const SAVED_AS = 'humdrum-project', SAVE_AFTER = 500;
 const tidy = value => Math.round(value * 1e4) / 1e4;
@@ -26,11 +31,21 @@ const eachStep = (pattern, change) => pattern && pattern.map(track => Object.fro
 
 /* ---------- The whole project ---------- */
 
+const packPattern = pattern => pattern && eachStep(pattern, packStep);
 const packProject = () => ({
-    version: 1, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
+    version: 2, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
     tracks: state.tracks.map(({ source, variant, values, alts, parked }) => ({ source, variant, values, alts, parked: parked && { values: parked.values, alts: parked.alts } })),
-    patterns: range(PATTERNS).map(i => isEmptyPattern(i) && !state.patterns[i] ? null : eachStep(patternAt(i), packStep)),
+    pattern: packPattern(takeOut()),
+    waiting: Object.fromEntries(range(PATTERNS).filter(i => state.patterns[i] !== shelf.has[i]).map(i => [i, packPattern(state.patterns[i])])),
 });
+/** Version 1 had 16 patterns in one list, and an FM ratio that began at 0.5 */
+function upgrade(saved) {
+    const ratio = v => toUnit(RATIO, Math.round((.5 + v * 7.5) * 2) / 2);
+    for (const sound of saved.tracks.flatMap(t => [t, t.parked])) if (sound?.values.fm) sound.values.fm[0] = ratio(sound.values.fm[0]);
+    for (const step of saved.patterns.flatMap(p => p || []).flatMap(t => Object.values(t)).flat()) if (step?.l?.fm?.[0]) step.l.fm[0].v = ratio(step.l.fm[0].v);
+    const { patterns, ...rest } = saved;
+    return { ...rest, version: 2, pattern: patterns[saved.patternAt], waiting: Object.fromEntries(patterns.map((p, i) => [i, i === saved.patternAt ? null : p])) };
+}
 /** Takes known settings from "from" and leaves the rest of "to" alone, so that work from an older version still opens */
 function fill(to, from) {
     for (const [id, was] of Object.entries(to)) if (Array.isArray(from?.[id]) && from[id].length === was.length) to[id] = from[id].map((v, i) => Number.isFinite(v) ? v : was[i]);
@@ -40,26 +55,52 @@ function fillSound(to, from) { fill(to.values, from.values); fill(to.alts, from.
 
 function unpackProject(saved) {
     const first = structuredClone(FIRST_PROJECT);
-    if (saved.version !== 1 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
-    const patterns = range(PATTERNS).map(i => eachStep(saved.patterns[i], unpackStep) || null), patternAt = clamp(saved.patternAt, 0, PATTERNS - 1);
+    if (saved.version === 1) saved = upgrade(saved);
+    if (saved.version !== 2 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
+    const patterns = shelf.has.map((kept, i) => i in saved.waiting ? eachStep(saved.waiting[i], unpackStep) : kept), patternAt = clamp(saved.patternAt, 0, PATTERNS - 1), now = eachStep(saved.pattern, unpackStep);
     const tracks = first.tracks.map((t, n) => {
-        const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = patterns[patternAt]?.[n], track = fillSound({ source, variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);
+        const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = now?.[n], track = fillSound({ source, variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);
         track.values.track = from.values.track; track.alts.track = from.alts.track;
         if (from.parked) track.parked = { ...fillSound(newSound(otherKind(source)), from.parked), steps: mine?.[otherKind(source)] ?? emptySteps() };
         return track;
     });
     const shared = fillSound(first.shared, saved.shared); shared.variant = known(shared.variant, saved.shared.variant); shared.values.tape[0] = 0;
-    return { ...first, tracks, shared, patterns: patterns.with(patternAt, null), patternAt, bpm: saved.bpm, tapeBpm: saved.bpm, signature: saved.signature, swing: saved.swing, lastOf: saved.lastOf };
+    return { ...first, tracks, shared, patterns, patternAt, bpm: saved.bpm, tapeBpm: saved.bpm, signature: saved.signature, swing: saved.swing, lastOf: saved.lastOf };
+}
+
+/* ---------- The large place, for patterns at rest ---------- */
+
+/** "has" is what lies there now, one for each pattern. They are never changed, only replaced, so comparing is enough */
+const shelf = { base: null, has: Array(PATTERNS).fill(null), busy: false };
+const finished = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+async function openShelf() {
+    const request = indexedDB.open('humdrum', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('patterns');
+    const base = await finished(request), store = base.transaction('patterns').objectStore('patterns');
+    const [places, kept] = await Promise.all([finished(store.getAllKeys()), finished(store.getAll())]);
+    places.forEach((place, i) => { shelf.has[place] = eachStep(kept[i], unpackStep); });
+    shelf.base = base;
+}
+function fillShelf() {
+    const patterns = state.patterns, changed = range(PATTERNS).filter(i => patterns[i] !== shelf.has[i]);
+    if (!shelf.base || shelf.busy || !changed.length) return;
+    const work = shelf.base.transaction('patterns', 'readwrite'), store = work.objectStore('patterns');
+    changed.forEach(i => patterns[i] ? store.put(packPattern(patterns[i]), i) : store.delete(i));
+    shelf.busy = true;
+    work.oncomplete = () => { shelf.busy = false; changed.forEach(i => { shelf.has[i] = patterns[i]; }); saveNow(); };
+    work.onabort = () => { shelf.busy = false; };          /* they stay in the small place, and are tried again with the next change */
 }
 
 let savedProject = '', saveTimer = 0;
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, SAVE_AFTER); }
 function saveNow() {
-    clearTimeout(saveTimer);
+    clearTimeout(saveTimer); fillShelf();
     const text = JSON.stringify(packProject()); if (text === savedProject) return;
     try { localStorage.setItem(SAVED_AS, text); savedProject = text; } catch { /* private window, or no room */ }
 }
-function openSaved() {
+async function openSaved() {
+    /* Without the large place, in some private windows, everything stays in the small one */
+    try { await openShelf(); } catch (error) { console.warn('humdrum has no room for many patterns here', error); }
     let text = null; try { text = localStorage.getItem(SAVED_AS); } catch { /* private window */ }
     if (!text) return;
     try { Object.assign(state, unpackProject(JSON.parse(text))); savedProject = text; }

@@ -94,6 +94,12 @@ Mutable Instruments' Plaits is open source. All 111 files of its sound code carr
 
 Recordings are lost when the page closes; the page asks first. Projects (later) will save them.
 
+## Saving
+
+Sounds and the open pattern go to `localStorage` at once, also while the page closes. The other patterns go to
+IndexedDB, one record each, because 128 full patterns are several MB. Until such a record has arrived, the pattern
+stays in `localStorage` too, so closing the page at a bad moment loses nothing.
+
 ## Patterns
 
 - **The engine changes patterns, not the page.** The page sends the next pattern ahead of time. The engine

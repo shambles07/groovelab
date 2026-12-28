@@ -215,3 +215,27 @@ test('one tap on a step value opens the number pad and leaves it open', async ()
     assert.ok(Math.abs(await page.evaluate('state.tracks[0].steps[9].locks.analog[1].v') as number - .04) < .001);
     await context.close();
 });
+
+test('work saved by the first version still opens: same FM ratios, patterns in bank A', async () => {
+    const context = await browser.newContext(), page = await context.newPage();
+    await page.goto(address);
+    await page.waitForFunction('device.childElementCount > 0');
+    const old = await page.evaluate(`(() => {
+        const step = { n: [[60, 1, 1]], l: { fm: [{ v: .2, glide: false }, null, null, null] } }, empty = { synth: [0], drum: [0] };
+        const { pattern, waiting, ...rest } = packProject(), used = [{ synth: [step, 0] }, ...Array(5).fill(empty)];
+        rest.tracks[0].values.fm[0] = .4;
+        return JSON.stringify({ ...rest, version: 1, patternAt: 0, patterns: Array(16).fill(null).with(0, used).with(3, used) });
+    })()`) as string;
+    await context.close();
+
+    const later = await browser.newContext(), again = await later.newPage();
+    await again.addInitScript(saved => { localStorage.getItem('humdrum-project') ?? localStorage.setItem('humdrum-project', saved); }, old);
+    await again.goto(address);
+    await again.waitForFunction('device.childElementCount > 0');
+    const read = () => again.evaluate('[toReal(RATIO, state.tracks[0].values.fm[0]), toReal(RATIO, state.tracks[0].steps[0].locks.fm[0].v), isEmptyPattern(3), isEmptyPattern(5), state.patterns.length]');
+    assert.deepEqual(await read(), [3.5, 2, false, true, 128]);
+    await again.reload();
+    await again.waitForFunction('device.childElementCount > 0');
+    assert.deepEqual(await read(), [3.5, 2, false, true, 128], 'and only once');
+    await later.close();
+});

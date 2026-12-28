@@ -26,7 +26,8 @@ const bend = (k, kind) => kind === 1 ? k ** 3 : kind === 2 ? 1 - (1 - k) ** 3 : 
 /* Falling stages use the usual meaning: exponential drops fast and then settles */
 const fall = (k, kind) => bend(k, kind === 1 ? 2 : kind === 2 ? 1 : 0);
 
-const ears = (width, e) => [.25, .75].map(a => stroke(arc(140 + e * 4, a - .01 - width * .12, a + .01 + width * .12), C(3), 6)).join('');
+const ear = (at, width, e) => stroke(arc(140 + e * 4, at - .01 - width * .12, at + .01 + width * .12), C(3), 6);
+const ears = (width, e) => ear(.25, width, e) + ear(.75, width, e);
 const BOX = [-122, -80, 244, 150];
 
 /* v: four values 0..1, alt: states of the small buttons, e: note energy, t: phase, x: extra state */
@@ -35,10 +36,18 @@ const ART = {
         const ring = (offset, r, depth) => loop(240, k => r + depth * wave(k * 6 + offset + t * .05, shape));
         return `<path d="${ring(.06 + detune * .5, 96, 20)}" fill="${C(1)}"/><path d="${ring(0, 86, 18 + e * 10)}" fill="${C(0)}"/>${circle(0, 0, 12 + sub * 48 + e * 5, C(2))}${ears(width, e)}`;
     },
-    fm([ratio, depth, feedback, width], alt, e, t) {
-        const petals = Math.max(2, Math.round(2 + ratio * 12)), size = 12 + depth * 56 + e * 8;
-        const bloom = scale => loop(300, k => { const a = k * TAU * petals + t; return scale * (54 + size * (.5 + .5 * Math.sin(a + feedback * 1.6 * Math.sin(a)))); });
-        return `<path d="${bloom(1)}" fill="${C(0)}"/>${stroke(bloom(.78), C(1), 2 + depth * 6)}${circle(0, 0, 46, 'var(--screen)')}${stroke(line(90, k => polar(k * 40, k * (.4 + feedback * 3.4))), C(2), 4)}${ears(width, e)}`;
+    /* The sound itself, worked out as the engine does it: the wave that bends (thin) and the note it bends (thick) */
+    fm([ratio, depth, feedback, width], alt, e, t, { thumb }) {
+        if (thumb) [ratio, depth, feedback, width] = [toUnit(RATIO, 2), .4, 0, .5];
+        const shown = 2, far = thumb ? 128 : 200, points = 260, amount = depth * depth * 9 * (.7 + .3 * e), turn = toReal(RATIO, ratio) * shown * TAU / points;
+        /* The bending wave also bends itself, by its own last two values. Small steps keep that steady */
+        const fine = 6, bends = []; let last = 0, lastButOne = 0;
+        for (let i = 0; i <= points * fine; i++) {
+            const value = Math.sin(turn * i / fine + feedback * 1.2 * (last + lastButOne) / 2);
+            lastButOne = last; last = value; if (i % fine === 0) bends.push(value);
+        }
+        const x = k => (k * 2 - 1) * far, drawn = (y, high, shape) => line(points, k => [x(k), y + high * shape(Math.round(k * points), k)]);
+        return `${stroke(drawn(-62, -(8 + depth * 22), i => bends[i]), C(0), 5)}${stroke(drawn(22, -(52 + e * 6), (i, k) => Math.sin(k * shown * TAU + amount * bends[i])), C(1), thumb ? 12 : 7)}${thumb ? '' : `<g transform="translate(${-far + 118} 0)">${ear(.75, width, e)}</g><g transform="translate(${far - 118} 0)">${ear(.25, width, e)}</g>`}`;
     },
     string([pluck, bright, decay, width], alt, e, t) {
         const dent = k => { const d = Math.abs(((k - pluck + 1.5) % 1) - .5) * TAU; return Math.exp(-d * d * 5); };

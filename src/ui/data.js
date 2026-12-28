@@ -20,13 +20,16 @@ const sync = param => withAlt(param, 'Run free or follow the tempo', 'Free', 'Sy
 const TAPE_SECONDS = 360;          /* length of the tape at normal speed */
 const LOOP_LENGTHS = ['1 beat', '2 beats', '1 bar', '2 bars', '3 bars', '4 bars', '6 bars', '8 bars', '12 bars', '16 bars', '24 bars', '32 bars', '64 bars'];
 
+/* How much faster the bending wave runs than the note. "snap" is what one press of an arrow moves it by */
+const RATIO = { ...stepped('Ratio', .125, 8, .125, '', 3 / 7), snap: .5, prefix: 'x' };
+
 /* ---------- Pages. "variants" fill the slot at the top of the picture. "later" marks
    what the sound engine cannot do yet: it is shown, but cannot be chosen, or says so ---------- */
 const PAGES = {
     synth: {
         name: 'Sound', about: 'Engine', variants: {
             analog: { name: 'Analog', about: 'Classic waves with a detuned twin and a sub. Good for basses and leads', params: [percent('Shape', .3), percent('Detune', .35), percent('Sub', .4), percent('Width', .55)] },
-            fm: { name: 'Two-op', about: 'One sine wave bends another. Bells, electric pianos and hard basses', params: [stepped('Ratio', .5, 8, .5, ':1', .4), percent('Depth', .5), percent('Feedback', .3), percent('Width', .5)] },
+            fm: { name: 'Two-op', about: 'One sine wave bends another. Bells, electric pianos and hard basses', params: [RATIO, percent('Depth', .5), percent('Feedback', .3), percent('Width', .5)] },
             string: { name: 'String', about: 'A plucked or struck string that rings, then fades', params: [percent('Pluck', .28), percent('Bright', .5), logScale('Decay', 100, 8000, 'ms', .6), percent('Width', .5)] },
             shaper: { later: true, name: 'Shaper', about: 'Folds a simple wave over itself until it growls', params: [percent('Fold', .55), percent('Shape', .3), percent('Bias', .2), percent('Width', .5)] },
             wavetable: { later: true, name: 'Wavetable', about: 'Glides through a row of single-cycle waves. Moving pads and digital leads', params: [percent('Position', .4), percent('Warp', .3), percent('Detune', .25), percent('Width', .6)] },
@@ -122,13 +125,19 @@ function printReal(p, real) {
     if (p.unit === 'ms' && real >= 1000) return `${(real / 1000).toFixed(2)} s`;
     if (p.unit === 'Hz' && real >= 1000) return `${(real / 1000).toFixed(1)} kHz`;
     if (p.unit === 'dB' && !p.signed) return `${+real.toFixed(1)} dB`;
+    if (p.snap) return `${p.prefix}${real}`;
     const digits = p.unit === '%' || p.signed || p.step >= 1 || real >= 10 ? 0 : p.step ? 1 : 2;
     const text = real.toFixed(digits), plus = p.signed && +text > 0 ? '+' : '';
     return (p.prefix || '') + plus + text + (p.unit === '%' || p.unit === ':1' ? '' : ' ') + p.unit;
 }
+/* The next multiple of the knob's snap, or its end */
+function snapped(p, v, by) {
+    const real = toReal(p, v), next = by > 0 ? Math.floor(real / p.snap) + 1 : Math.ceil(real / p.snap) - 1;
+    return toUnit(p, clamp(next * p.snap, p.lo, p.hi));
+}
 const print = (p, v) => printReal(p, toReal(p, v));
 /* Typing is always digits only, in the unit shown beside the box */
-function editText(p, v) { const real = toReal(p, v); return String(+real.toFixed(p.speed ? 1 : p.unit === '%' || p.signed || p.step >= 1 || real >= 100 ? 0 : 2)); }
+function editText(p, v) { const real = toReal(p, v); return String(+real.toFixed(p.speed ? 1 : p.snap ? 3 : p.unit === '%' || p.signed || p.step >= 1 || real >= 100 ? 0 : 2)); }
 const digitsOnly = (p, text) => { const minus = p.signed && text.trim().startsWith('-') ? '-' : ''; return minus + text.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); };
 function parse(p, text) { const clean = digitsOnly(p, text); return /\d/.test(clean) ? toUnit(p, +clean) : null; }
 

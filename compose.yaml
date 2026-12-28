@@ -1,0 +1,19 @@
+# Start it with "make up", which fills in the name of this computer.
+
+services:
+    humdrum:
+        build: .
+        image: humdrum
+        restart: unless-stopped
+        ports:
+            - "${HUMDRUM_HTTPS_PORT:-8443}:443"
+            - "${HUMDRUM_HTTP_PORT:-8080}:80"
+        environment:
+            HUMDRUM_HOST: ${HUMDRUM_HOST:-localhost}
+            HUMDRUM_HTTPS_PORT: ${HUMDRUM_HTTPS_PORT:-8443}
+        volumes:
+            # Keeps the certificate, so that devices only need to trust it once
+            - certificate:/data
+
+volumes:
+    certificate:

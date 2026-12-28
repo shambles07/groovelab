@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>humdrum, first visit</title>
+<style>
+    body { margin: 0; padding: 2rem 1.25rem; background: #d6d8da; color: #17181a; font: 1.05rem/1.55 system-ui, sans-serif; }
+    main { max-width: 38rem; margin: auto; }
+    a.button { display: inline-block; padding: .7rem 1.1rem; border: 2px solid #17181a; border-radius: .5rem; background: #17181a; color: #fff; text-decoration: none; }
+    li { margin: .5rem 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>humdrum</h1>
+<p>Browsers only let a page make sound when the connection is secure. This computer made its own certificate for that, and each device has to trust it once.</p>
+<h2>iPad and iPhone, in Safari</h2>
+<ol>
+    <li><a class="button" href="/humdrum.crt">Get the certificate</a> and tap Allow.</li>
+    <li>Open Settings, tap <b>Profile Downloaded</b> near the top, then Install.</li>
+    <li>In Settings, go to General, About, <b>Certificate Trust Settings</b>, and switch on the one that starts with "Caddy Local Authority".</li>
+</ol>
+<h2>Then</h2>
+<p><a class="button" href="https://{{env "HUMDRUM_HOST"}}:{{env "HUMDRUM_HTTPS_PORT"}}">Open humdrum</a></p>
+<p>To take the trust back later: Settings, General, VPN &amp; Device Management, and remove the profile. Do that if you stop using humdrum this way.</p>
+</main>
+</body>
+</html>

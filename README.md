@@ -12,7 +12,17 @@ make dev
 
 Then open http://localhost:4860 (`make dev PORT=5000` picks another port). Browsers allow sound after the first tap or key press. Add `?debug=true` to see processor load and delay. `make help` lists the other commands.
 
-Sound needs a secure page. `localhost` counts as one; to open humdrum on another device it has to be served over HTTPS, which comes with the Docker setup.
+## On an iPad, or any other device in your home
+
+Browsers only allow sound on a secure page. `localhost` counts as one; for other devices, Docker serves humdrum over HTTPS:
+
+```bash
+make up
+```
+
+It prints two addresses. Open the `http` one first on each new device: it hands out a certificate and explains how to trust it. After that, use the `https` one. `make down` stops it, `make logs` shows what it says.
+
+If a device cannot find your computer by name, use its IP address: `make up HUMDRUM_HOST=192.168.1.20`. Everyone on your network can open the page; what they make stays in their own browser.
 
 ## Steps
 
@@ -24,12 +34,12 @@ Tap a step to switch it on or off, or hold it and turn a knob to change that kno
 
 ## Patterns
 
-There are 16 patterns. Each holds the steps of all six tracks; the sounds are shared. The **Pattern** button beside the steps shows them all: dark ones have steps in them, light ones are empty.
+There are eight banks, A to H, of 16 patterns. Each holds the steps of all six tracks; the sounds are shared. The **Pattern** button beside the steps shows one bank at a time: dark ones have steps in them, light ones are empty.
 
 - Tap an empty one, or **New**, to start from nothing.
 - **Copy**, then tap where the copy goes. **Clear** empties the pattern you are in. Undo takes back both.
 - While the music plays, the pattern you choose starts when the longest track reaches its end. Tap the current one to stay after all.
-- Shift [ and Shift ] go to the previous and next pattern.
+- Shift [ and Shift ] go to the previous and next pattern in the bank.
 
 Patterns, sounds and tempo are saved in your browser as you work. Settings, **Start over** brings back the example.
 
@@ -50,6 +60,7 @@ MIDI keyboards: Settings, MIDI keyboard, Connect. This works in Chrome and its r
 | `src/ui` | The page: controls, pictures, keyboard |
 | `src/sound` | The bridge between the page and the engine |
 | `src/engine` | The sound engine and sequencer |
+| `docker` | What `make up` serves, and the first-visit page |
 | `test` | Tests for timing, sound, processor load and the page |
 | `docs` | [How the engine works](docs/engine-plan.md) and the [roadmap](docs/roadmap.md) |
 | `design/directions` | The first design sketches |
