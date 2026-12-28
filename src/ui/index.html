@@ -6,13 +6,14 @@
 <meta name="claude:search" content="A playable browser groovebox called humdrum: three synths, 16 drums, filters, drives, delay, reverb and a step sequencer, on a flat, mirrored hardware front panel. Press a key to hear it. Four knobs sit above the current sound, with a large step sequencer, a six-track stereo tape with layers and variable speed, WAV download, MIDI keyboard input, stacked tape and pattern transports, six track buttons with lamps, a swinging metronome and an on-screen keyboard. Day and night modes and six colour palettes. Modulation, the master page and some engines make no sound yet.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&family=Chakra+Petch:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Chakra+Petch:wght@600&display=swap">
 <link rel="stylesheet" href="orbit.css">
 </head>
 <body>
 <main id="stage">
     <div class="aura" id="aura" aria-hidden="true"></div>
     <div class="device" id="device"></div>
+    <aside class="helper" id="helper" aria-label="What the keys do"></aside>
     <aside class="debug" id="debug" aria-label="Debug information"></aside>
 </main>
 <div class="shine" id="shine" aria-hidden="true"></div>
@@ -31,6 +32,8 @@
 <script src="tape.js"></script>
 <script src="splice.js"></script>
 <script src="midi.js"></script>
+<script src="display.js"></script>
+<script src="helper.js"></script>
 <script src="feel.js"></script>
 <script src="orbit.js"></script>
 </body>

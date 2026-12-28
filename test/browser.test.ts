@@ -204,6 +204,7 @@ test('patterns: an empty one starts at the end of the loop, and everything survi
 test('one tap on a step value opens the number pad and leaves it open', async () => {
     const context = await browser.newContext({ viewport: { width: 1180, height: 760 }, hasTouch: true }), page = await context.newPage();
     await page.goto(address);
+    await page.waitForFunction('device.childElementCount > 0');
     /* Here the pad covers the cell, so the click that follows the tap lands on the pad */
     await page.evaluate("run('laneScroll', 9); run('knob', 1); run('laneSet', 9, 'lock', 65)");
     await page.locator('.cell[data-lane=lock][data-col="9"]').tap();

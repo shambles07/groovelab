@@ -10,6 +10,8 @@ const HAIR = 1e-6, FEWEST_BARS = 8;
 
 const barSeconds = () => state.signature[0] * 4 / state.signature[1] * 60 / state.tapeBpm;
 const tapeKnobs = () => state.shared.values.tape;
+/** A place on the tape, from 0 to 1, as bar.beat.sixteenth */
+const tapePlace = unit => barText(unit * TAPE_SECONDS * state.tapeBpm / 60, state.signature);
 const headSeconds = () => tapeKnobs()[0] * TAPE_SECONDS;
 const isReversed = () => state.shared.alts.tape[1] === 1;
 const hasTape = (track = null) => track === null ? state.clips.some(lane => lane.length) : state.clips[track].length > 0;

@@ -98,7 +98,33 @@ const laneTop = () => clamp(state.laneTop, 0, state.lanes.length - lanesShown())
 /* A saved order may come from an older or newer version */
 const cleanLanes = saved => { const known = Object.keys(STEP_LANES), kept = Array.isArray(saved) ? saved.filter((id, i) => known.includes(id) && saved.indexOf(id) === i) : []; return [...kept, ...known.filter(id => !kept.includes(id))]; };
 
+/* What a step can show in the top row. Settings switch each one on or off */
+const STEP_DETAILS = [['number', 'Number'], ['note', 'Note'], ['repeats', 'Repeats'], ['chance', 'Chance'], ['locks', 'Locks']];
+
+/* ---------- Lane sizes. The top row gives up what the lanes take, so the whole keeps its height ---------- */
+
+const TOP_ROW = 1.45, SMALLEST_TOP = .9, SMALLEST_LANE = .5;
+const laneSize = id => state.laneSizes[id] ?? 1;
+function paintLaneSizes() {
+    const sizes = lanesInView().map(laneSize), top = Math.max(SMALLEST_TOP, TOP_ROW + sizes.length - sizes.reduce((a, b) => a + b, 0));
+    $('.seq').style.setProperty('--rows', body.classList.contains('narrow') ? '' : [top, ...sizes].map(size => `minmax(0, ${size}fr)`).join(' '));
+}
+function pressEdge(el, event) {
+    const rows = [$('.step'), ...range(lanesShown()).map(row => $(`.cell[data-place="${row}"]`))], sizes = Object.fromEntries(lanesInView().map(id => [id, laneSize(id)]));
+    return { kind: 'edge', row: +el.dataset.edge, y: event.clientY, sizes, unit: rows.reduce((sum, row) => sum + row.offsetHeight, 0) / (TOP_ROW + lanesShown()) };
+}
+/* The edge stays under the cursor. With Shift, every lane grows by the same amount */
+function dragEdge(held, event) {
+    const ids = Object.keys(held.sizes), all = shifted(event), by = (held.y - event.clientY) / held.unit, room = TOP_ROW + ids.length - SMALLEST_TOP;
+    const wanted = ids.map((id, row) => Math.max(SMALLEST_LANE, held.sizes[id] + (all ? by / (ids.length - held.row) : row === held.row ? by : 0))), over = wanted.reduce((a, b) => a + b, 0) - room;
+    if (over > 0) { if (all) wanted.forEach((size, row) => { wanted[row] = size * room / (room + over); }); else wanted[held.row] = Math.max(SMALLEST_LANE, wanted[held.row] - over); }
+    body.dataset.sizing = all ? 'all' : 'one';
+    run('laneResize', Object.fromEntries(ids.map((id, row) => [id, +wanted[row].toFixed(3)])));
+}
+
 const stepCommands = {
+    laneResize(sizes) { Object.assign(state.laneSizes, sizes); },
+    stepDetail(id) { state.stepHides = state.stepHides.includes(id) ? state.stepHides.filter(other => other !== id) : [...state.stepHides, id]; },
     laneScroll(by) { state.laneTop = clamp(laneTop() + by, 0, state.lanes.length - lanesShown()); },
     /* Drag a name: the lane moves there and the others make room */
     laneMove(from, to) { const [id] = state.lanes.splice(from, 1); state.lanes.splice(to, 0, id); },
@@ -116,12 +142,13 @@ function layoutLanes() {
     const count = lanesShown(), narrow = body.classList.contains('narrow'), key = `${count} ${narrow}`;
     if (key === builtLanes) return;
     builtLanes = key;
+    const edges = narrow ? '' : range(count).map(row => `<i class="edge" data-edge="${row}" style="grid-row:${row + 2}" data-title="Lane size" data-about="Drag to resize this lane. Hold Shift to resize every lane"></i>`).join('');
     const place = (col, row) => `style="--col:${col};--row:${row}"`;
     $('.steps').innerHTML = range(STEPS).map(i => `<div class="step" data-step="${i}" role="button" ${place(i, 0)}></div>`).join('')
-        + range(count).flatMap(row => range(STEPS).map(i => `<div class="cell" data-place="${row}" data-col="${i}" role="slider" ${place(i, row + 1)}></div>`)).join('');
-    const names = range(count).map(row => `<button class="lanename" data-place="${row}"></button>`).join('');
+        + range(count).flatMap(row => range(STEPS).map(i => `<div class="cell" data-place="${row}" data-col="${i}" role="slider" ${place(i, row + 1)}></div>`)).join('') + edges;
+    const names = range(count).map(row => `<button class="lanename" data-place="${row}" ${narrow ? '' : `style="grid-area:${row + 2} / 1"`}></button>`).join('');
     /* A phone shows steps 1 to 8 above 9 to 16, so the names come twice */
-    $('.lanenames').innerHTML = `<div class="lanescroll"><button data-do="laneScroll:-1" ${tipFor('Lanes above', 'You can also scroll over the steps', 'PageUp')}>${ICONS.up}</button><button data-do="laneScroll:1" ${tipFor('Lanes below', 'You can also scroll over the steps', 'PageDown')}>${ICONS.down}</button></div>${names}${narrow ? `<span class="half"></span>${names}` : ''}`;
+    $('.lanenames').innerHTML = `<div class="lanescroll"><button data-do="laneScroll:-1" ${tipFor('Lanes above', 'You can also scroll over the steps', 'PageUp')}>${ICONS.up}</button><button data-do="laneScroll:1" ${tipFor('Lanes below', 'You can also scroll over the steps', 'PageDown')}>${ICONS.down}</button></div>${names}${narrow ? `<span class="half"></span>${names}` : edges}`;
     $('.seq').style.setProperty('--lanes', count);
 }
 
@@ -136,7 +163,7 @@ function stepName({ notes }) {
 const describeStep = (n, step) => [`Step ${n + 1}`, step.notes.length ? step.notes.map(note => midiName(note.note)).join(' ') : 'off', step.ratchet > 1 && `${step.ratchet} repeats`, step.chance < 100 && `${step.chance}% chance`, step.condition !== 'Always' && step.condition, allLocks(step).length && `${allLocks(step).length} locked`].filter(Boolean).join(', ');
 
 function buildSteps() {
-    layoutLanes(); paintStepTools(); paintLaneNames();
+    layoutLanes(); paintLaneSizes(); paintStepTools(); paintLaneNames();
     const steps = track().steps, first = state.sheet * STEPS, shown = lanesInView();
     $$('.step').forEach((el, i) => {
         const n = first + i, step = steps[n], on = !!step?.notes.length;
@@ -265,4 +292,17 @@ function wheelLanes(event) {
     wheeled = Math.sign(wheeled) === -Math.sign(event.deltaY) ? event.deltaY : wheeled + event.deltaY;
     if (Math.abs(wheeled) < 60) return;
     run('laneScroll', Math.sign(wheeled)); wheeled = 0;
+}
+/* Over a step in the Repeat lane the wheel sets the number: up for more. One undo takes back a whole turn of the wheel */
+const wheelTurn = { sum: 0, at: -Infinity, step: null };
+function wheelRepeats(el, event) {
+    const lane = STEP_LANES.repeat, n = cellStep(el), step = track().steps[n], pause = event.timeStamp - wheelTurn.at, problem = whyNot(lane, step);
+    if (pause > 400) Object.assign(wheelTurn, { sum: 0, step: null });
+    wheelTurn.at = event.timeStamp; wheelTurn.sum -= event.deltaY;
+    if (problem) { if (pause > 400) toast(problem); return; }
+    if (Math.abs(wheelTurn.sum) < 40) return;
+    const now = lane.read(step), next = clamp(now + Math.sign(wheelTurn.sum), REPEATS.lo, REPEATS.hi); wheelTurn.sum = 0;
+    if (next === now) return;
+    if (wheelTurn.step !== n) remember();
+    wheelTurn.step = n; run('laneSet', n, 'repeat', next);
 }

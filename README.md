@@ -30,7 +30,18 @@ Tap a step to switch it on or off, or hold it and turn a knob to change that kno
 
 - **Velocity**, **Repeat** (1 to 8 hits in one step), **Chance** (how often the step plays), **Length**, **Note**, **Plays** (only on some rounds of the loop, 1:2 is every other one), and the knob you touched last.
 - Drag up or down in a lane to change a step, and on sideways to copy the value along. Tap to pick from a list or type a number.
-- The arrows or the mouse wheel scroll the lanes. Drag a lane's name to move it, or tap the name to swap it for another. Page up and Page down do the same as the arrows.
+- Scroll with a mouse wheel or touchpad over a step in the **Repeat** lane to set its number. Anywhere else, scrolling moves through the lanes, as the arrows, Page up and Page down do.
+- Drag a lane's name to move it, or tap the name to swap it for another.
+- Drag the edge above a lane to resize that lane. Hold Shift to resize them all: the cursor changes to show which. On phones the lanes keep their size.
+- Settings, **Steps show** picks what the top row shows: number, note, repeats, chance and locks.
+
+## Knobs and keys
+
+Choose a knob with C, V, B or N, then turn it with the up and down arrows; Shift makes smaller steps. The keyboard helper (Shift ' or Settings) stands beside the panel. It shows the keys you hold down, and what each key does at that moment, such as the value an arrow would bring. Shift / shows the keys on the buttons themselves.
+
+The colour, slant and boldness of the displays are in Settings. Seven segments cannot draw every word, so long ones are shortened: Minor 7 is MIN7.
+
+On the hats, cymbal, ride, cowbell and clang the fourth knob is **Inharmonicity**. Low is close to a clear note, 50% is the drum as designed, high is a wild clash. Hold a step and turn it to change it for that step.
 
 ## Sends
 
