@@ -22,6 +22,7 @@ class HumdrumProcessor extends AudioWorkletProcessor {
     private blocks = 0;
     private busy = 0;
     private rendered = 0;
+    private reportedRun = 0;
 
     constructor() {
         super();
@@ -42,11 +43,13 @@ class HumdrumProcessor extends AudioWorkletProcessor {
 
     process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
         const [left, right] = outputs[0], started = Date.now();
+        this.engine.startedAt = Math.round(currentTime * sampleRate) - this.engine.clock;
         this.engine.render(left, right);
         /* This clock only counts whole milliseconds, but over many blocks the average is right */
         this.busy += Date.now() - started;
         this.rendered += left.length;
-        if (++this.blocks % REPORT_EVERY === 0) this.report(left.length);
+        /* A new start is news that cannot wait: other devices may start with it */
+        if (++this.blocks % REPORT_EVERY === 0 || this.engine.run !== this.reportedRun) this.report(left.length);
         return true;
     }
 
@@ -66,7 +69,7 @@ class HumdrumProcessor extends AudioWorkletProcessor {
         const { status, engine } = this;
         status.time = currentTime + blockLength / sampleRate;
         status.beat = engine.beat;
-        status.run = engine.run;
+        status.run = this.reportedRun = engine.run;
         status.voices = 0;
         for (let i = 0; i < engine.tracks.length; i++) {
             status.levels[i * 2] = engine.tracks[i].peakLeft;

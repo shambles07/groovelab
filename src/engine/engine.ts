@@ -6,7 +6,7 @@
    render a song to a file, or run in a test. */
 
 import { EFFECT_SLOTS, TRACKS } from './parameters.ts';
-import { CHUNK, Noise, TAU } from './maths.ts';
+import { CHUNK, clamp, Noise, TAU } from './maths.ts';
 import type { Step, ToEngine } from './messages.ts';
 import { Track } from './track.ts';
 import { EffectSlot } from './effects.ts';
@@ -16,6 +16,9 @@ import { conditionMet, placeBeat, stepBeat, STEPS_IN_BEAT } from './sequencer.ts
 
 const NOTE_ON = 1, NOTE_OFF = 2, LIVE_NOTE_ON = 3;
 const MOST_EVENTS = 512;
+/** While another device keeps the time: how long catching up with it takes, in seconds, and how much
+    faster or slower than its tempo that may go. Further off than this many beats, jump there */
+const CATCH_UP = .2, MOST_NUDGE = .15, JUMP_FROM = 1;
 /** Brings a normal mix close to full level. The limiter catches what goes over */
 const MASTER_LEVEL = 1.4;
 
@@ -71,6 +74,8 @@ export class Engine {
     /** Samples since the engine started */
     clock = 0;
     beat = 0;
+    /** When the engine started, in samples on the audio clock of the browser */
+    startedAt = 0;
     /** Which start of the transport this is, see messages.ts */
     run = 0;
     /** Which pattern is playing, see messages.ts */
@@ -95,6 +100,14 @@ export class Engine {
     private readonly dice = new Noise(977);
 
     private bpm = 120;
+    /** The device that keeps the time: its tempo or 0, and the beat it was on at a sample, or -1 */
+    private leadBpm = 0;
+    private leadBeat = -1;
+    private leadClock = 0;
+    /** How much faster than its tempo the beat runs now, to catch up */
+    private nudge = 1;
+    /** The music has just begun, so the beat may still move to the right place unheard */
+    private joining = false;
     private swing = .5;
     private beatsInBar = 4;
     private clicking = false;
@@ -125,7 +138,7 @@ export class Engine {
     }
 
     get beatsPerSample(): number {
-        return this.bpm / 60 / this.sampleRate;
+        return (this.leadBpm || this.bpm) / 60 / this.sampleRate * this.nudge;
     }
 
     handle(message: ToEngine): void {
@@ -149,7 +162,7 @@ export class Engine {
             case 'effect': this.slots[message.slot].change(message.settings); break;
             case 'tempo':
                 this.bpm = message.bpm;
-                this.tape.setTempo(message.bpm);
+                if (!this.leadBpm) this.tape.setTempo(message.bpm);
                 this.swing = message.swing;
                 this.beatsInBar = message.beatsInBar;
                 if (message.click && !this.clicking) this.nextClickBeat = Math.ceil(this.beat);
@@ -169,6 +182,8 @@ export class Engine {
                 this.tracks[message.track].liveNoteOff(message.note);
                 break;
             case 'wheel': this.tracks[message.track].turnWheel(message.value); break;
+            case 'bend': this.tracks[message.track].bendPitch(message.value); break;
+            case 'follow': this.follow(message.bpm, message.beat, message.time); break;
             case 'touch': this.tracks[message.track].press(message.note, message.value); break;
             case 'allNotesOff':
                 this.agenda.clear(LIVE_NOTE_ON);
@@ -185,6 +200,7 @@ export class Engine {
     /** Fills both sides with new sound. Any length will do */
     render(outLeft: Float32Array, outRight: Float32Array): void {
         const length = outLeft.length;
+        this.keepUp();
         for (let at = 0; at < length;) {
             this.runDue();
             const n = Math.min(CHUNK, length - at, this.samplesToNext(), this.tape.samplesToTurn());
@@ -219,8 +235,61 @@ export class Engine {
             this.beat = this.nextStepBeat = this.nextClickBeat = 0;
             this.position = -1;
             this.patternStart = 0;
+            this.leadBeat = -1;
+            this.joining = true;
         }
         this.patternOn = pattern;
+    }
+
+    /* ---------- Following another device ---------- */
+
+    private follow(bpm: number, beat: number, time: number): void {
+        this.leadBpm = bpm;
+        this.leadBeat = bpm ? beat : -1;
+        this.leadClock = time * this.sampleRate - this.startedAt;
+        this.tape.setTempo(bpm || this.bpm);
+        if (this.leadBeat >= 0 && this.counting && this.joining) this.join();
+    }
+
+    /** The beat the other device is on now */
+    private get wantedBeat(): number {
+        return this.leadBeat + (this.clock - this.leadClock) * this.leadBpm / 60 / this.sampleRate;
+    }
+
+    /** The news of a start always comes a moment late. The first step sounds at once, and the next one already on time */
+    private join(): void {
+        const late = this.wantedBeat - this.beat;
+        this.joining = false;
+        if (this.position > 0 || late <= 0) return;
+        if (late < 1 / STEPS_IN_BEAT) this.beat += late;
+        else this.jumpTo(this.wantedBeat);
+    }
+
+    /** Runs a little faster or slower until both are together, once for each block */
+    private keepUp(): void {
+        this.nudge = 1;
+        if (!this.leadBpm || this.leadBeat < 0 || !this.counting) return;
+        const behind = this.wantedBeat - this.beat;
+        if (Math.abs(behind) > JUMP_FROM) this.jumpTo(Math.max(0, this.wantedBeat));
+        else this.nudge = 1 + clamp(behind / (CATCH_UP * this.leadBpm / 60), -MOST_NUDGE, MOST_NUDGE);
+    }
+
+    /** Goes on from another beat. What was on its way is forgotten */
+    private jumpTo(beat: number): void {
+        this.agenda.clear(NOTE_ON);
+        this.held.clear(NOTE_ON);
+        this.held.clear(NOTE_OFF);
+        for (const track of this.tracks) {
+            track.releaseAll(false);
+            track.leaveStep();
+        }
+        this.beat = beat;
+        /* The step that comes next is the first one that has not begun yet */
+        this.position = Math.max(-1, Math.floor(beat / 2 * STEPS_IN_BEAT) * 2 - 1);
+        while (stepBeat(this.position + 1, this.swing) < beat - 1e-6) this.position++;
+        this.stepStartBeat = this.position < 0 ? 0 : stepBeat(this.position, this.swing);
+        this.nextStepBeat = stepBeat(this.position + 1, this.swing);
+        this.nextClickBeat = Math.ceil(beat - 1e-6);
     }
 
     /** Samples until something happens. Rendering stops exactly there */

@@ -20,6 +20,8 @@ export interface Hands {
     /** Pressure on all keys, and on single ones */
     touch: number;
     readonly keys: Float64Array;
+    /** The pitch wheel, in semitones */
+    bend: number;
 }
 
 export class Modulation {

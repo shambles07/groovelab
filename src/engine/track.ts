@@ -44,8 +44,8 @@ export class Track {
     private readonly drive: Drive;
     private serial = 0;
     /** Where the wheel and the pressure on the keys are, and what the notes get of them */
-    private readonly hands: Hands = { wheel: 0, touch: 0, keys: new Float64Array(128) };
-    private readonly wanted: Hands = { wheel: 0, touch: 0, keys: new Float64Array(128) };
+    private readonly hands: Hands = { wheel: 0, touch: 0, bend: 0, keys: new Float64Array(128) };
+    private readonly wanted: Hands = { wheel: 0, touch: 0, bend: 0, keys: new Float64Array(128) };
     /** Seconds since the music started, for sounds that join in */
     private seconds = 0;
     /** The drive of the whole track goes by the newest note */
@@ -174,6 +174,11 @@ export class Track {
         this.wanted.wheel = value;
     }
 
+    /** In semitones */
+    bendPitch(value: number): void {
+        this.wanted.bend = value;
+    }
+
     /** The music starts over, and LFOs that run on with it */
     restart(): void {
         this.seconds = 0;
@@ -230,6 +235,8 @@ export class Track {
         const { hands, wanted } = this, amount = glideAmount(n, this.sampleRate, HAND_GLIDE);
         hands.wheel += (wanted.wheel - hands.wheel) * amount;
         hands.touch += (wanted.touch - hands.touch) * amount;
+        /* Arrives for good, so that a note at rest costs no sums */
+        hands.bend = Math.abs(wanted.bend - hands.bend) < 1e-4 ? wanted.bend : hands.bend + (wanted.bend - hands.bend) * amount;
         for (let i = 0; i < this.voices.length; i++) {
             const { live, note } = this.voices[i];
             if (live) hands.keys[note] += (wanted.keys[note] - hands.keys[note]) * amount;

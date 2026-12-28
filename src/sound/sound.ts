@@ -7,6 +7,7 @@
 import { COLUMNS, COLUMN_SETTINGS, DRIVE_NAMES, EFFECT, FIRST_AMOUNT, FIRST_COLUMN, FIRST_PAD_NOTE, FIRST_PAD_SETTING, LFO, P, PADS, PAD_LEVEL, PAD_SENDS, PAD_SETTINGS, PITCH, SETTINGS, SOURCE, SYNTH, TOUCH_MODE, TRACKS, type ParameterName } from '../engine/parameters.ts';
 import { fadeAt, lengthOf, lfoSetting, restOf, waveAt } from '../engine/lfo.ts';
 import { PAGE_SIZE } from '../engine/tape.ts';
+import { ClockReader, ClockSender } from './midi-clock.ts';
 import type { MixdownJob, MixdownNews } from './mixdown.ts';
 import type { Clip, Condition, FromEngine, Lock, Step, TapeSettings, ToEngine } from '../engine/messages.ts';
 
@@ -218,6 +219,10 @@ export interface MixdownRequest {
     part: 'loop' | 'whole';
     depth: 16 | 24;
 }
+/** How quickly the two clocks of the browser, that of the page and that of the sound, are taken to drift apart, and
+    from how many milliseconds on it is no drift but another way out, such as headphones that were just plugged in */
+const DRIFT = .05, NEW_OUTPUT = 40;
+
 type Status = Extract<FromEngine, { type: 'status' }>;
 
 class Sound {
@@ -260,6 +265,11 @@ class Sound {
     private readonly takes = new Set<number>();
     private toppedUpAt = 0;
     private worker: Worker | null = null;
+    /** The time on the page's clock when the audio clock is at 0, in ms, as you hear it. NaN until it is known */
+    private pageOffset = NaN;
+    private readonly clockIn = new ClockReader();
+    private following = false;
+    private clockOut: ClockSender | null = null;
 
     constructor() {
         this.prepare().catch(error => { this.problem = `Sound could not start: ${error.message}`; });
@@ -322,6 +332,8 @@ class Sound {
         this.limiter = message.limiter;
         this.status = message;
         this.topUp(message);
+        this.compareClocks();
+        this.sendClock(message);
         if (message.tape.seek !== this.seek) return;
         if (state.tape.playing && message.tape.atEnd) tapeStopped('end');
         else if (state.tape.recording && message.tape.full && this.isFull(message.tape)) tapeStopped('full');
@@ -565,6 +577,56 @@ class Sound {
     private lfoSpeed(track: number, which: number): number {
         const settings = this.toldSettings[track];
         return settings[lfoSetting(which, LFO.rate)] * (settings[lfoSetting(which, LFO.sync)] ? state.bpm / 60 : 1);
+    }
+
+    /** The pitch wheel, in semitones */
+    bend(track: number, value: number): void {
+        this.send({ type: 'bend', track, value });
+    }
+
+    /* ---------- MIDI clock ---------- */
+
+    /** Counts the starts from the first beat */
+    get starts(): number {
+        return this.run;
+    }
+
+    /** The tempo of the clock that comes in, or 0 while it is unknown */
+    get clockBpm(): number {
+        return this.clockIn.bpm;
+    }
+
+    /** One tick of another device, at a time on the page's clock. "beat" is where in the song it is, or -1 */
+    followTick(time: number, beat: number): void {
+        this.clockIn.tick(time);
+        this.following = true;
+        if (Number.isNaN(this.pageOffset)) return;
+        this.send({ type: 'follow', bpm: this.clockIn.bpm || state.bpm, beat, time: (this.clockIn.time - this.pageOffset) / 1000 });
+    }
+
+    stopFollowing(): void {
+        if (!this.following) return;
+        this.following = false;
+        this.send({ type: 'follow', bpm: 0, beat: -1, time: 0 });
+    }
+
+    /** Hands every message of our own clock to "send", with the time it is due on the page's clock. Null turns it off */
+    clockTo(send: ((message: number[], time: number) => void) | null): void {
+        this.clockOut?.stop(performance.now());
+        this.clockOut = send && new ClockSender(send);
+    }
+
+    /** The engine's reports set the pace here, so a hidden page keeps time too. Its timers would not */
+    private sendClock(status: Status): void {
+        if (!this.clockOut || Number.isNaN(this.pageOffset) || status.run !== this.run) return;
+        const playing = state.pattern.playing || state.tape.playing, bpm = this.following && this.clockIn.bpm || state.bpm;
+        this.clockOut.update({ playing, run: status.run, beat: status.beat, bpm, time: this.pageOffset + status.time * 1000, now: performance.now() });
+    }
+
+    private compareClocks(): void {
+        if (this.context?.state !== 'running') return;
+        const offset = performance.now() - this.heardTime() * 1000;
+        this.pageOffset = Math.abs(offset - this.pageOffset) < NEW_OUTPUT ? this.pageOffset + (offset - this.pageOffset) * DRIFT : offset;
     }
 
     allNotesOff(): void {

@@ -49,6 +49,7 @@ export class Voice {
     readonly modulation: Modulation;
 
     private readonly trackPatch: Patch;
+    private readonly hands: Hands;
     private readonly loudness: Envelope;
     private readonly movement: Envelope;
     /** The generators of the whole track. This note uses "copies" of them, from "first" on */
@@ -97,6 +98,7 @@ export class Voice {
         this.modulation = new Modulation(sampleRate, trackPatch, hands, this.loudness, this.movement);
         this.generators = generators;
         this.unison = unison;
+        this.hands = hands;
         this.drums = new DrumMachine(sampleRate, seed + 7);
         this.filter = new StereoFilter(sampleRate);
         this.drive = new Drive(sampleRate);
@@ -179,9 +181,14 @@ export class Voice {
         }
     }
 
+    /** What the grid and the pitch wheel make of the note together, in semitones */
+    private get pitch(): number {
+        return this.modulation.pitch + this.hands.bend;
+    }
+
     private bentHz(): number {
-        this.bend = this.modulation.pitch;
-        return playableHz(this.hz * 2 ** (this.modulation.pitch / 12), this.sampleRate);
+        this.bend = this.pitch;
+        return playableHz(this.hz * 2 ** (this.bend / 12), this.sampleRate);
     }
 
     release(): void {
@@ -212,7 +219,7 @@ export class Voice {
             this.drums.render(left, right, n, settings, FIRST_PAD_SETTING + this.pad * PAD_SETTINGS);
             if (this.drums.finished) loudness.reset();
         } else {
-            if (modulation.pitch !== this.bend) this.playing.hz = this.bentHz();
+            if (this.pitch !== this.bend) this.playing.hz = this.bentHz();
             this.playing.energy = loudness.level * this.velocity;
             this.generate(n, knobs);
         }

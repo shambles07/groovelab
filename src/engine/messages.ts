@@ -99,6 +99,11 @@ export type ToEngine =
     /** The modulation wheel, and pressure on the keys: "note" is one key, or -1 for all. Both 0 to 1 */
     | { type: 'wheel'; track: number; value: number }
     | { type: 'touch'; track: number; note: number; value: number }
+    /** The pitch wheel, in semitones. It bends every synth note of the track */
+    | { type: 'bend'; track: number; value: number }
+    /** Another device keeps the time: its tempo, and the beat it was on at "time", in seconds on the audio clock.
+        A beat below 0 means only the tempo is known. A tempo of 0 stops following */
+    | { type: 'follow'; bpm: number; beat: number; time: number }
     /** "heard" is the newest take the interface knows of */
     | { type: 'clips'; track: number; clips: Clip[]; heard: number }
     | { type: 'lane'; track: number; lane: Lane }
