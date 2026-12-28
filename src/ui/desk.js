@@ -243,7 +243,7 @@ function drawDesk(id, el, values) {
 function placeDrawers() {
     if (!large()) { $$('.drawer').forEach(el => { if (el.dataset.moved) { el.style.left = el.style.top = el.style.right = el.style.bottom = ''; delete el.dataset.moved; } }); return; }
     const el = drawer.id && $(`[data-drawer="${drawer.id}"]`); if (!el || el.classList.contains('placed')) return;
-    const anchor = { browse: `[data-pill="${DIAL_PANELS.find(id => PANELS[id].pill && inFocus(id)) || 'sound'}"]`, presets: '[data-pill="sound"]', voices: '.trackmore', matrix: '[data-panel="lfo1"]', settings: '[data-do="settings"]', drumgrid: '[data-panel="amp"]' }[drawer.id] || `[data-do="drawer:${drawer.id}"]`;
+    const anchor = { browse: `[data-pill="${DIAL_PANELS.find(id => PANELS[id].pill && inFocus(id)) || 'sound'}"]`, presets: '[data-pill="sound"]', voices: '.trackmore', matrix: '[data-panel="lfo1"]', settings: '[data-do="settings"]', midi: '[data-do="settings"]', drumgrid: '[data-panel="amp"]' }[drawer.id] || `[data-do="drawer:${drawer.id}"]`;
     const at = $(anchor); if (!at || !at.offsetWidth) return;
     el.dataset.moved = 'true'; el.style.right = el.style.bottom = 'auto'; placeBy(el, at);
 }

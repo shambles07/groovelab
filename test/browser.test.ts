@@ -162,7 +162,7 @@ test('a MIDI keyboard plays the chosen track, with velocity and pedal', async ()
     await page.evaluate(() => {
         const w = window as any;
         w.keys = { name: 'Keys', state: 'connected' };
-        navigator.requestMIDIAccess = async () => ({ inputs: new Map([['1', w.keys]]) }) as any;
+        navigator.requestMIDIAccess = async () => ({ inputs: new Map([['1', w.keys]]), outputs: new Map() }) as any;
     });
     await page.evaluate('connectMidi()');
     await page.mouse.click(5, 5);
@@ -462,5 +462,116 @@ test('the large layout: a knob of each panel turns, locks, and undoes, and zoomi
     await page.setViewportSize({ width: 1180, height: 760 });
     await page.waitForFunction('!large()');
     assert.ok(await page.locator('.knobs').isVisible());
+    await page.close();
+});
+
+/* ---------- MIDI. The devices are made up, everything after them is real ---------- */
+
+/** Opens humdrum with a keyboard with knobs and a drum machine plugged in. "midiSay" speaks as one of them, "midiHeard" is what they were sent */
+async function openWithMidi(): Promise<Page> {
+    const page = await open();
+    await page.evaluate(() => {
+        const w = window as any, port = (name: string) => ({ id: name, name, state: 'connected' }), names = ['Keys 25', 'Drum box'];
+        const inputs = new Map(names.map(name => [name, { ...port(name), onmidimessage: null as any }])), outputs = new Map(names.map(name => [name, { ...port(name), send: (message: number[], time: number) => w.midiHeard.push({ name, message, time }) }]));
+        w.midiHeard = [];
+        w.midiSay = (name: string, data: number[], timeStamp = performance.now()) => inputs.get(name)!.onmidimessage({ data, timeStamp });
+        (navigator as any).requestMIDIAccess = async () => ({ inputs, outputs });
+    });
+    await page.evaluate('connectMidi()');
+    return page;
+}
+const knobAt = (page: Page, number: number, ...values: number[]): Promise<void> => page.evaluate(async ([number, ...values]) => {
+    for (const value of values) {
+        (window as any).midiSay('Keys 25', [0xb0, number, value]);
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }
+}, [number, ...values]);
+
+for (const [layout, width, height, cutoff] of [['large', 1920, 1000, '[data-dial="filter:0"]'], ['compact', 1180, 760, '[data-enc="0"]']] as const) test(`Learn links a knob, and nothing jumps (${layout})`, async () => {
+    const page = await openWithMidi(), value = (): Promise<number> => page.evaluate("track().values['filter-Low-pass'][0]"), before = await value();
+    await page.setViewportSize({ width, height });
+    await page.evaluate("run('page', 'filter')");
+    await page.evaluate("run('learn')");
+    await page.locator(cutoff).click();
+    await knobAt(page, 74, 10, 11);
+    assert.equal(await page.evaluate("linkFor('Keys 25', 'cc 0 74').to"), 'dial:filter:0');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate('learn.on'), false);
+    /* The knob is far below: nothing happens until it reaches the value */
+    await knobAt(page, 74, 12, 30, 50);
+    assert.equal(await value(), before);
+    await knobAt(page, 74, 70, 90, 100);
+    assert.ok(Math.abs(await value() - 100 / 127) < .001, `${await value()}`);
+    await page.keyboard.press('Backspace');
+    assert.equal(await value(), before);
+    /* On another track the same knob waits again, and does not lead away from the page you are on */
+    await page.evaluate("run('track', 2), run('mode', 'mixer')");
+    const other = await value();
+    await knobAt(page, 74, 101);
+    assert.equal(await value(), other);
+    assert.equal(await page.evaluate('state.mode'), 'mixer');
+    await page.close();
+});
+
+test('Learn finds out about knobs without end, links buttons, and remembers it all', async () => {
+    const page = await openWithMidi();
+    await page.evaluate("run('learn'), learn.chosen = 'dial:drive:0'");
+    await knobAt(page, 20, 65, 65, 65, 65);
+    assert.equal(await page.evaluate("linkFor('Keys 25', 'cc 0 20').kind"), 'offset');
+    await page.locator('[data-do="play:pattern"]').click();
+    assert.equal(await page.evaluate('state.pattern.playing'), false);
+    await page.evaluate("midiSay('Keys 25', [0x99, 40, 100]), midiSay('Keys 25', [0x89, 40, 0]), run('learn')");
+    const drive = (): Promise<number> => page.evaluate("track().values['drive-saturator'][0]"), before = await drive();
+    await knobAt(page, 20, 60, 63);
+    assert.ok(Math.abs(before - await drive() - .05) < .001);
+    await page.evaluate("midiSay('Keys 25', [0x99, 40, 100]), midiSay('Keys 25', [0x89, 40, 0])");
+    assert.equal(await page.evaluate('state.pattern.playing'), true);
+    await page.reload();
+    assert.deepEqual(await page.evaluate("midiSetup.devices['Keys 25'].links.map(({ to }) => to)"), ['dial:drive:0', 'press:do=play:pattern']);
+    await page.close();
+});
+
+test('another device leads: its tempo, start and stop, and steps as it ticks', async () => {
+    const page = await openWithMidi();
+    await page.keyboard.press('ShiftLeft');
+    await page.waitForFunction('sound.running');
+    await page.waitForTimeout(500);
+    await page.evaluate("run('followClock', 'Drum box'), run('sendClock', 'Keys 25')");
+    const { off, bpm, playing } = await page.evaluate(async () => {
+        const w = window as any, gap = 60000 / 135 / 24, from = performance.now() + 20;
+        w.midiSay('Drum box', [0xfa]);
+        for (let tick = 0; tick < 200; tick++) {
+            const due = from + tick * gap;
+            while (performance.now() < due) await new Promise(done => setTimeout(done, 1));
+            w.midiSay('Drum box', [0xf8], due);
+        }
+        const heard = (globalThis as any).eval('sound.beat()'), wanted = (performance.now() - from) / gap / 24;
+        const now = (globalThis as any).eval('({ bpm: state.bpm, playing: state.pattern.playing })');
+        w.midiSay('Drum box', [0xfc]);
+        return { off: (heard - wanted) * 60000 / 135, ...now };
+    });
+    assert.equal(bpm, 135);
+    assert.equal(playing, true);
+    assert.ok(Math.abs(off) < 12, `${off} ms off`);
+    assert.equal(await page.evaluate('state.pattern.playing'), false);
+    /* The one that leads hears nothing back, the other hears a start, a stop and ticks */
+    const heard: { name: string; message: number[] }[] = await page.evaluate('midiHeard');
+    assert.ok(heard.every(({ name }) => name === 'Keys 25'));
+    await page.waitForFunction('midiHeard.some(({ message: [first] }) => first === 0xfc)');
+    assert.ok(heard.some(({ message: [first] }) => first === 0xfa) && heard.filter(({ message: [first] }) => first === 0xf8).length > 150);
+    await page.close();
+});
+
+test('the pitch wheel bends the track you are on, and lets go of it when you leave', async () => {
+    const page = await openWithMidi(), sent = await page.evaluate(() => {
+        const w = window as any, bends: [number, number][] = [], { sound } = w;
+        sound.bend = (track: number, value: number) => bends.push([track, value]);
+        w.midiSay('Keys 25', [0xe0, 127, 127]);
+        (globalThis as any).eval("run('bendRange', 12), run('track', 2)");
+        w.midiSay('Keys 25', [0xe0, 0, 0]);
+        w.midiSay('Keys 25', [0xe0, 0, 64]);
+        return bends;
+    });
+    assert.deepEqual(sent.map(([track, value]) => [track, value + 0]), [[0, 2], [0, 0], [2, -12], [2, 0]]);
     await page.close();
 });

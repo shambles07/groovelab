@@ -75,12 +75,13 @@ Choose a knob with C, V, B or N, then turn it with the up and down arrows; Shift
 | Shift 1 to Shift 6 | Track 1 to 6. With Alt as well, select several |
 | Alt 1, Alt 2 | Turn this track into a synth, or into drums |
 | Alt 3, Alt 4 | Voices and unison, all drums |
+| Alt 5 | MIDI |
 | − and = | Smaller, larger |
 | Alt Enter | Full screen |
 | 5 to 0 | Filter, Drive, FX 1, FX 2, Envelope, Motion |
 | 0 again | The modulation grid |
 
-On Linux, Chrome keeps Alt 1 to Alt 4 for its tabs. There, hold Shift and click Synth or Drum, and use the buttons for the other two.
+On Linux, Chrome keeps Alt 1 to Alt 5 for its tabs. There, hold Shift and click Synth or Drum, and use the buttons for the others.
 
 ## How loud each drum is
 
@@ -136,7 +137,20 @@ Each track has two rows of lights, left and right, with 3 to 6 dB between them. 
 
 Choose one or more tracks and press the red button of the tape (Shift Enter). Each round of the loop adds a layer; Undo takes the last one away. On the Tape page, the bin erases the chosen tracks and the arrow saves WAV files. Recordings are not kept when you close the page yet, so save what you like.
 
-MIDI keyboards: Settings, MIDI keyboard, Connect. This works in Chrome and its relatives. Safari has no MIDI, so neither does any browser on an iPad.
+## MIDI
+
+Settings, **MIDI**, **Set up** (Alt 5). Chrome asks once whether humdrum may use your devices. Safari has no MIDI, so neither does any browser on an iPad. Everything here is remembered for each device, on this computer.
+
+**Learn** links a knob or button of your device to a control on the page: click the control, then move the knob. A number shows what is linked. Press Escape when you are done.
+
+- You can link knobs, faders, crossings of the modulation grid, the tempo, the transport, undo, octaves, tracks, mute and solo. Buttons also take pads and keys, which then no longer play notes.
+- A linked knob works on the track you are on, without leaving the page you are looking at. Hold a step and turn it to change only that step.
+- Nothing jumps. If the knob on your desk stands somewhere else than the one on the page, a dot shows where it is, and it takes over once it gets there.
+- Knobs that turn without end are recognised while you link them. If one jumps or runs the wrong way, click **Knob** beside its link to try the other kinds.
+
+**Follow clock**: that device sets the tempo, and starts and stops the pattern. **Send clock**: that device gets ours. One device can lead, and it gets no clock back. The clock is lined up with what comes out of your speakers, so a device that makes sound late itself will sound late.
+
+The pitch wheel bends the synth notes of the track you are on, by 2, 7 or 12 semitones. Drums do not bend, and recorded steps do not keep the bend; the tape does.
 
 ## Work on the tape
 

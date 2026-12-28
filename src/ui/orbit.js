@@ -253,21 +253,21 @@ const commands = {
         if (deck.recording) { if (which === 'pattern') remember(); if (!deck.playing) commands.play(which); }
     },
     link() { state.link = !state.link; },
-    rewind() { state.shared.values.tape[0] = 0; }, erase() { eraseTape(); }, download() { saveFiles(); }, midi() { connectMidi(); },
+    rewind() { state.shared.values.tape[0] = 0; }, erase() { eraseTape(); }, download() { saveFiles(); },
     saveWhat(what) { state.saveWhat = what; }, savePart(part) { state.savePart = part; }, saveDepth(depth) { state.saveDepth = depth; },
     fader(i, value) { state.tracks[i].values.track[0] = clamp(value); },
     trackAlt(i, which) { remember(); state.tracks[i].alts.track[which] ^= 1; },
     view(kind) { state.browse.view = kind; },
     buttons(kind) { state.buttons = kind; }, screen(kind) { state.screen = kind; }, background(kind) { state.background = kind; wake(); }, mini() { state.mini = !state.mini; },
     zoom(by) { if (large()) return zoomDesk(by); state.zoom = clamp(Math.round((state.zoom + by) * 10) / 10, .5, 1); toast(state.zoom === 1 ? 'Zoom 100%, fills the window' : `Zoom ${Math.round(state.zoom * 100)}%`); },
-    tempo(bpm) { state.bpm = clamp(Math.round(bpm), 20, 300); },
+    tempo(bpm) { if (clockRuns()) return toast(`The tempo comes from ${clock.device}`); state.bpm = clamp(Math.round(bpm), 20, 300); },
     tap() {
         const now = performance.now(); taps = taps.filter(t => now - t < 2500).concat(now);
         if (taps.length > 2) commands.tempo(60000 * (taps.length - 1) / (taps.at(-1) - taps[0]));
     },
     swing(unit) { state.swing = clamp(unit); },
     click() { state.click = !state.click; },
-    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands, ...presetCommands, ...deskCommands, ...matrixCommands, ...voiceCommands, ...hitCommands,
+    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands, ...presetCommands, ...deskCommands, ...matrixCommands, ...voiceCommands, ...hitCommands, ...midiCommands, ...learnCommands,
     shimmer(on) { state.shimmer = on; },
     /* How loud one drum is, next to the others */
     padLevel(pad, level) { track().values.padLevels[pad] = clamp(level); toast(`${DRUMS[pad]} ${padDecibels(clamp(level))}`); },
@@ -468,7 +468,7 @@ function build() {
             <div class="line keyed"><span>Keyboard helper</span>${toggle('helper', [['false', 'Off'], ['true', 'On']])}</div>
             <div class="line keyed"><span>Show all key hints</span>${toggle('hints', [['false', 'Off'], ['true', 'On']])}</div>
             <div class="line"><span>Debug information</span>${toggle('debug', [['false', 'Off'], ['true', 'On']])}</div>
-            <div class="line"><span>MIDI keyboard</span><span class="dim" id="midistatus"></span><button class="alt" data-do="midi" id="midibutton"><span>Connect</span></button></div>
+            <div class="line"><span>MIDI</span><span class="dim" id="midistatus"></span><button class="alt chooser" data-do="midi" ${tipFor('MIDI', 'Devices, clock, and which knob does what', 'Alt+Digit5')}><span>Set up</span></button></div>
             <div class="line"><span>Project</span><span class="dim">Saved on this device</span><button class="alt" data-do="startOver" ${tipFor('Start over', 'Back to the example it came with. Undo brings your work back', '')}><span>Start over</span></button></div></div></section>
         <section class="drawer download" data-drawer="download" aria-label="Download"><h2>Download</h2>
             <div class="line"><span>Save</span>${toggle('saveWhat', SAVE_WHAT)}</div>
@@ -482,13 +482,14 @@ function build() {
             <div class="line"><div class="swing" id="drawerswing">${swing('drawer')}</div></div>
             <div class="line"><span>Metronome</span>${toggle('click', [['false', 'Off'], ['true', 'On']])}</div></section>
         <section class="drawer presets" data-drawer="presets" aria-label="Presets">${presetsHtml()}</section>
+        <section class="drawer midi" data-drawer="midi" aria-label="MIDI">${midiHtml()}</section>
         <section class="drawer voices" data-drawer="voices" aria-label="Track settings">${voicesHtml()}</section>
         <section class="drawer drumgrid" data-drawer="drumgrid" aria-label="All drums">${drumGridHtml()}</section>
         <section class="drawer matrixbox" data-drawer="matrix" aria-label="Modulation">${matrixHtml()}</section>
         <section class="drawer browse" data-drawer="browse" aria-label="Browse sounds"><header>${soundTabs('browse')}<h2 id="browsename"></h2>
             <div class="toggle" role="radiogroup" aria-label="View"><button role="radio" data-view="list" ${tipFor('List', '', '')}>${ICONS.list}</button><button role="radio" data-view="icons" ${tipFor('Icons', '', '')}>${ICONS.grid}</button></div>
             <button class="shut" data-do="drawer:browse" aria-label="Close">${ICONS.close}</button></header><div class="items" id="items"></div></section>
-        <div class="menu" id="menu" role="listbox"></div><div class="toast" id="toast" role="status"></div>
+        <div class="menu" id="menu" role="listbox"></div><div class="toast" id="toast" role="status"></div><div class="learnbar">${learnHtml()}</div>
         <div class="pad" id="pad" role="dialog" aria-label="Number pad"><output></output><small id="padrange"></small><div class="which" role="radiogroup" aria-label="Which note"></div><div class="quick" role="group" aria-label="Common values"></div><div class="swing" id="padswing">${swing('pad')}</div><div class="grid">${['7', '8', '9', '⌫', '4', '5', '6', 'Set', '1', '2', '3', '−', '0', '.'].map(k => `<button data-pad="${k}" class="${k === 'Set' ? 'enter word' : ''}">${k}</button>`).join('')}<button class="word" data-pad="Reset" style="grid-column:span 2">Reset</button><button class="word" data-pad="Cancel" style="grid-column:span 2">Cancel</button></div></div>`;
 
     $('#debug').innerHTML = '<pre id="facts"></pre><pre id="log"></pre>';
@@ -589,7 +590,7 @@ function refresh() {
         alt.dataset.title = p?.alt ? label : ''; alt.dataset.about = p?.alt?.about || ''; alt.dataset.tipkey = `Shift+${KNOB_KEYS[i]}`;
     });
 
-    $('#bpm').textContent = state.bpm; $('[data-entry=count]').textContent = state.signature[0]; $('[data-entry=unit]').textContent = state.signature[1];
+    $('[data-entry=count]').textContent = state.signature[0]; $('[data-entry=unit]').textContent = state.signature[1];
     if ($('#beats').childElementCount !== state.signature[0]) $('#beats').innerHTML = led().repeat(state.signature[0]);
     const tempoVal = $('.val[data-entry=tempo]');
     if (!$('input', tempoVal)) tempoVal.textContent = `${state.bpm} BPM`;
@@ -600,8 +601,8 @@ function refresh() {
     $$('[data-set]').forEach(b => { const [name, id] = b.dataset.set.split(':'), on = String(state[name]) === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
     $$('[data-code]').forEach(el => { el.textContent = keyText(el.dataset.code); el.classList.toggle('out', el.textContent.length > 3 || !!el.closest('.side, .fx, .tools')); });
-    paintSaving(); $('#midistatus').textContent = midiStatus(); $('#midibutton').hidden = !!midi.access || !navigator.requestMIDIAccess;
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); paintDesk(); placeDrawers(); fitPanel(); paintPanel(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
+    paintSaving(); paintMidi();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); paintDesk(); placeDrawers(); fitPanel(); paintPanel(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); paintLearn(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.
@@ -964,7 +965,7 @@ for (const type of ['pointerup', 'pointercancel']) addEventListener(type, event 
 let lastScroll = 0;
 function rememberScroll() { const now = performance.now(); if (now - lastScroll > 600) remember(); lastScroll = now; }
 addEventListener('wheel', event => {
-    if (event.target.closest?.('.items')) return;
+    if (event.target.closest?.('.items, .linklist')) return;
     const enc = event.target.closest?.('.enc'), dial = dialOf(event.target); event.preventDefault();
     const repeats = event.target.closest?.('.cell[data-lane=repeat]');
     if (repeats) { via = 'scroll'; wheelRepeats(repeats, event); }
@@ -984,7 +985,8 @@ addEventListener('click', event => {
     const t = event.target.closest('button'); if (!t || t.closest('#menu')) return;
     const d = t.dataset, keyed = event.detail === 0;
     if (!keyed && (skipClick || (dismissed && dismissed === t.closest('.opens, .what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val')))) { skipClick = false; dismissed = null; return; }
-    if (clickDesk(t)) { /* a panel of the large layout took it */ }
+    if (d.hardware && clickMidi(t)) { /* a button of one MIDI device took it */ }
+    else if (clickDesk(t)) { /* a panel of the large layout took it */ }
     else if (d.pad) pressPad(d.pad);
     else if (d.part) { padEntry.part = +d.part; padText = ''; paintPad(); }
     else if (d.quick) fillPad(d.quick);
@@ -1079,7 +1081,7 @@ const speedKnob = () => paramAt(state.knob)?.speed;
 const snapKnob = () => paramAt(state.knob)?.snap;
 const arrowStep = (p, fine) => p?.step ? p.step / (p.hi - p.lo) : fine ? .005 : .025, nudge = e => arrowStep(paramAt(state.knob), e.shiftKey);
 const KEYS = {
-    Space: e => run('play', e.shiftKey ? 'tape' : 'pattern'), Enter: e => run('record', e.shiftKey ? 'tape' : 'pattern'), Backspace: () => run('undo'), Escape: () => $('#menu').classList.contains('open') ? closeMenu() : padEntry ? closePad() : drawer.id ? run('drawer', drawer.id) : state.edit !== null ? run('editStep', null) : run('stopAll'),
+    Space: e => run('play', e.shiftKey ? 'tape' : 'pattern'), Enter: e => run('record', e.shiftKey ? 'tape' : 'pattern'), Backspace: () => run('undo'), Escape: () => $('#menu').classList.contains('open') ? closeMenu() : learn.on ? run('learn') : padEntry ? closePad() : drawer.id ? run('drawer', drawer.id) : state.edit !== null ? run('editStep', null) : run('stopAll'),
     Backquote: e => run(e.shiftKey ? 'mini' : 'input'), IntlBackslash: () => run('input'), KeyZ: () => run('octave', -1), KeyX: () => run('octave', 1), Minus: () => run('zoom', -.1), Equal: () => run('zoom', .1),
     BracketLeft: e => run(e.shiftKey ? 'patternBy' : 'nextSheet', -1), BracketRight: e => run(e.shiftKey ? 'patternBy' : 'nextSheet', 1), Backslash: e => { if (e.shiftKey) run('lanes'); else if (track().source !== 'drum') run('page', 'chord'); },
     ArrowUp: e => large() && matrixDrawer() ? runGrid('turn', 3, nudge(e)) : speedKnob() ? run('speedTo', stepSpeed(1)) : snapKnob() ? run('snap', state.knob, 1) : run('turn', state.knob, nudge(e)), ArrowDown: e => large() && matrixDrawer() ? runGrid('turn', 3, -nudge(e)) : speedKnob() ? run('speedTo', stepSpeed(-1)) : snapKnob() ? run('snap', state.knob, -1) : run('turn', state.knob, -nudge(e)), ArrowLeft: () => matrixDrawer() ? runGrid('crossBy', 0, -1) : run('variant', -1), ArrowRight: () => matrixDrawer() ? runGrid('crossBy', 0, 1) : run('variant', 1),
@@ -1107,7 +1109,7 @@ addEventListener('keydown', event => {
     }
     const digit = event.shiftKey && event.code.match(/^Digit([1-6])$/);
     if (digit) { event.preventDefault(); if (!event.repeat) run('track', +digit[1] - 1, event.altKey); return; }
-    const opens = event.altKey && { Digit3: 'trackSettings', Digit4: 'allDrums', Enter: 'fullscreen' }[event.code];
+    const opens = event.altKey && { Digit3: 'trackSettings', Digit4: 'allDrums', Digit5: 'midi', Enter: 'fullscreen' }[event.code];
     if (opens) { event.preventDefault(); if (!event.repeat) run(opens); return; }
     const turnInto = event.altKey && { Digit1: 'synth', Digit2: 'drum' }[event.code];
     if (turnInto) { event.preventDefault(); if (!event.repeat) { run('makeTrack', turnInto); run('mode', turnInto); } return; }
