@@ -61,6 +61,8 @@ function unpackProject(saved) {
     const tracks = first.tracks.map((t, n) => {
         const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = now?.[n], track = fillSound({ source, variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);
         track.values.track = from.values.track; track.alts.track = from.alts.track;
+        /* Before each drum had its own sends, all went by the track's */
+        if (source === 'drum' && !from.values.pads) track.values.pads = FX_SLOTS.flatMap(fx => Array(PADS_IN_KIT).fill(track.values.track[2 + fx]));
         if (from.parked) track.parked = { ...fillSound(newSound(otherKind(source)), from.parked), steps: mine?.[otherKind(source)] ?? emptySteps() };
         return track;
     });

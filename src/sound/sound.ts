@@ -4,7 +4,7 @@
    what the engine needs to hear about and sends only that. Nothing here makes sound or
    keeps time; it also reports back what is being heard right now, for the lights. */
 
-import { DRIVE_NAMES, EFFECT, FIRST_PAD_SETTING, P, PADS, PAD_SETTINGS, SETTINGS, SOURCE, SYNTH, TRACKS, type ParameterName } from '../engine/parameters.ts';
+import { DRIVE_NAMES, EFFECT, FIRST_PAD_NOTE, FIRST_PAD_SETTING, P, PADS, PAD_SENDS, PAD_SETTINGS, SETTINGS, SOURCE, SYNTH, TRACKS, type ParameterName } from '../engine/parameters.ts';
 import { PAGE_SIZE } from '../engine/tape.ts';
 import type { MixdownJob, MixdownNews } from './mixdown.ts';
 import type { Clip, Condition, FromEngine, Lock, Step, TapeSettings, ToEngine } from '../engine/messages.ts';
@@ -81,15 +81,20 @@ function parametersFor(variant: string): (UiParameter | null)[] {
 
 /** A knob position as a value the engine understands: percentages become 0 to 1 */
 function valueOf(variant: string, knob: number, position: number): number {
+    if (variant === 'pads') return position;
     const parameter = parametersFor(variant)[knob];
     if (!parameter) return 0;
     const real = toReal(parameter, position);
     return parameter.unit === '%' ? real / 100 : real;
 }
 
+/** The sends of the drums: 16 for the first effect, then 16 for the second */
+const padSetting = (at: number): number => FIRST_PAD_SETTING + (at % PADS) * PAD_SETTINGS + PAD_SENDS + Math.floor(at / PADS);
+
 /** The engine setting behind a knob, or -1 if this track does not use it at the moment */
 function settingFor(track: UiTrack, variant: string, knob: number): number {
     if (variant.startsWith('drum-')) return FIRST_PAD_SETTING + Number(variant.slice(5)) * PAD_SETTINGS + knob;
+    if (variant === 'pads') return padSetting(knob);
     if (variant in KNOBS) return P[KNOBS[variant][knob]];
     const page = ['synth', 'filter', 'drive'].find(id => track.variant[id] === variant);
     return page ? P[KNOBS[page][knob]] : -1;
@@ -100,6 +105,7 @@ function settingsOf(track: UiTrack, index: number): Float64Array {
     const variants = [synth, filter, drive, 'env-amp', 'env-filter', 'track', ...Array.from({ length: PADS }, (_, pad) => `drum-${pad}`)];
     for (const id of variants) for (let knob = 0; knob < 4; knob++) all[settingFor(track, id, knob)] = valueOf(id, knob, track.values[id][knob]);
     for (let pad = 0; pad < PADS; pad++) all[FIRST_PAD_SETTING + pad * PAD_SETTINGS + 4] = track.alts[`drum-${pad}`][0];
+    track.values.pads.forEach((send, at) => { all[padSetting(at)] = send; });
     put('source', SOURCE[track.source]);
     put('synth', SYNTH[synth as keyof typeof SYNTH] ?? SYNTH.analog);
     put('filterType', FILTERS.indexOf(filter));
@@ -130,6 +136,8 @@ function conditionOf(text: string): Condition {
 function stepOf(track: UiTrack, step: UiStep): Step {
     const locks: Lock[] = Object.entries(step.locks).flatMap(([variant, knobs]) => knobs.flatMap((lock, knob) => {
         const setting = lock ? settingFor(track, variant, knob) : -1;
+        /* A send of the whole track, locked before each drum had its own: it means the drums on this step */
+        if (lock && track.source === 'drum' && variant === 'track' && knob >= 2) return step.notes.map(({ note }) => ({ setting: padSetting(note - FIRST_PAD_NOTE + (knob - 2) * PADS), value: lock.v, glide: lock.glide }));
         return lock && setting >= 0 ? [{ setting, value: valueOf(variant, knob, lock.v), glide: lock.glide }] : [];
     }));
     return { notes: step.notes, repeats: step.ratchet, chance: step.chance / 100, condition: conditionOf(step.condition), locks };

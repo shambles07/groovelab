@@ -5,7 +5,7 @@
    screen is doing. It knows nothing about the browser, so the same code can also
    render a song to a file, or run in a test. */
 
-import { TRACKS } from './parameters.ts';
+import { EFFECT_SLOTS, TRACKS } from './parameters.ts';
 import { CHUNK, Noise, TAU } from './maths.ts';
 import type { Step, ToEngine } from './messages.ts';
 import { Track } from './track.ts';
@@ -14,7 +14,6 @@ import { Limiter } from './limiter.ts';
 import { Tape } from './tape.ts';
 import { conditionMet, stepBeat, STEPS_IN_BEAT } from './sequencer.ts';
 
-const EFFECT_SLOTS = 2;
 const NOTE_ON = 1, NOTE_OFF = 2, LIVE_NOTE_ON = 3;
 const MOST_EVENTS = 512;
 /** Brings a normal mix close to full level. The limiter catches what goes over */
@@ -309,10 +308,10 @@ export class Engine {
                 mixRight[i] += track.right[i];
             }
             for (let s = 0; s < EFFECT_SLOTS; s++) {
-                const amount = track.sends[s], { inLeft, inRight } = slots[s];
-                if (amount > 1e-6) for (let i = 0; i < n; i++) {
-                    inLeft[i] += track.left[i] * amount;
-                    inRight[i] += track.right[i] * amount;
+                const bus = track.buses[s], { inLeft, inRight } = slots[s];
+                for (let i = 0; i < n; i++) {
+                    inLeft[i] += bus.left[i];
+                    inRight[i] += bus.right[i];
                 }
             }
         }

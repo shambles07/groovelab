@@ -3,7 +3,7 @@
    background that glows with the music. None of it carries information, so nothing is lost
    on a touch screen, or for someone whose device asks for less motion. */
 
-const PRESSABLE = 'button:not(:disabled), .step, .cell:not(.off), .knob, .lanename, #keys [data-note]';
+const PRESSABLE = 'button:not(:disabled), .step, .cell:not(.off), .knob, .sendbar, .lanename, #keys [data-note]';
 
 /* ---------- The light under the cursor. One element, laid over whatever you point at ---------- */
 
@@ -32,7 +32,7 @@ document.addEventListener('pointerleave', () => shineOn(null));
 const SUNK_FOR = 90, sunk = new Map();
 addEventListener('pointerdown', event => {
     if (event.pointerType !== 'mouse') shineOn(null);
-    const el = event.target.closest(PRESSABLE); if (!el || el.matches('.knob')) return;
+    const el = event.target.closest(PRESSABLE); if (!el || el.matches('.knob, .sendbar')) return;
     el.dataset.down = ''; sunk.set(event.pointerId, { el, since: event.timeStamp });
 }, true);
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, event => {

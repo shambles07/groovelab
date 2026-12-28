@@ -55,6 +55,8 @@ const PAGES = {
     },
     fx1: { name: 'FX 1', about: 'Effect', variants: {} },
     fx2: { name: 'FX 2', about: 'Effect', variants: {} },
+    /* See sends.js. The first two knobs move what is chosen, the last two everything in view */
+    sends: { name: 'Sends', about: 'Tracks or drums', toggle: true, variants: Object.fromEntries([['tracks', 'Tracks', 'The six tracks'], ['drums', 'Drums', 'Every sound of a drum track by itself']].map(([id, name, about]) => [`sends-${id}`, { name, about, kind: 'sends', params: [percent('FX 1', 0), percent('FX 2', 0), percent('FX 1, all', 0), percent('FX 2, all', 0)] }])) },
     motion: {
         later: true, name: 'Motion', about: 'Which LFO', toggle: true, variants: Object.fromEntries([1, 2].map(n => [`lfo-${n}`, {
             name: `LFO ${n}`, kind: 'motion', params: [sync(logScale('Rate', .05, 1100, 'Hz', n === 1 ? .4 : .25)), percent('Shape', n === 1 ? .1 : .8), percent('Fade in', .3), withAlt(percent('Amount', .6), 'Flip the direction', 'Up', 'Down')],

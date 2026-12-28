@@ -94,6 +94,12 @@ Mutable Instruments' Plaits is open source. All 111 files of its sound code carr
 
 Recordings are lost when the page closes; the page asks first. Projects (later) will save them.
 
+## Sends
+
+A synth track sends what comes out of its filter and drive. On a drum track each of the 16 sounds has two sends of
+its own, taken after its filter (and its drive, unless that is set to come after the filter). All sends follow the fader, pan and mute. What a drum track has on
+tape is one recording of all drums together, so it goes by the sends of the track.
+
 ## Saving
 
 Sounds and the open pattern go to `localStorage` at once, also while the page closes. The other patterns go to

@@ -1,7 +1,7 @@
 /* One sounding note: generator > (drive) > filter > loudness. A track owns several. */
 
-import { P, FIRST_PAD_SETTING, PAD_SETTINGS, FIRST_PAD_NOTE, PADS, SOURCE } from './parameters.ts';
-import { CHUNK, clamp, noteToHz } from './maths.ts';
+import { P, FIRST_PAD_SETTING, PAD_SETTINGS, FIRST_PAD_NOTE, PADS, PAD_SENDS, EFFECT_SLOTS, SOURCE } from './parameters.ts';
+import { CHUNK, clamp, glideAmount, noteToHz } from './maths.ts';
 import { Envelope, type EnvelopeSettings } from './envelope.ts';
 import { StereoFilter } from './filter.ts';
 import { Drive } from './drive.ts';
@@ -17,6 +17,15 @@ const VOICE_LEVEL = .3;
 const TAIL = .004;
 /** A choked drum is gone after this many seconds: at once to the ear, but without a click */
 const CHOKE = .008;
+
+/** How fast a send follows its knob, in seconds */
+const SEND_GLIDE = .008;
+
+/** What goes to one effect */
+export interface Bus {
+    readonly left: Float32Array;
+    readonly right: Float32Array;
+}
 
 export class Voice {
     /** Raised at every start. A note-off must name the start it belongs to */
@@ -48,6 +57,8 @@ export class Voice {
     private tailRight = 0;
     private lastLeft = 0;
     private lastRight = 0;
+    /** How much of this drum goes to each effect at the moment */
+    private readonly sent = new Float64Array(EFFECT_SLOTS);
 
     constructor(sampleRate: number, seed: number) {
         this.sampleRate = sampleRate;
@@ -95,6 +106,7 @@ export class Voice {
         this.movement.start();
         this.open = 1;
         this.choked = false;
+        if (this.isDrum) for (let s = 0; s < EFFECT_SLOTS; s++) this.sent[s] = this.sendOf(settings, s);
         if (this.isDrum) this.drums.start(this.pad, settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + 4] === 1);
         else this.generators[this.synth].start(this.playing, knobs);
     }
@@ -109,8 +121,12 @@ export class Voice {
         this.choked = true;
     }
 
-    /** Adds n samples of this note to the track */
-    render(trackLeft: Float32Array, trackRight: Float32Array, n: number, settings: Float64Array, knobs: Float64Array, amp: EnvelopeSettings, mod: EnvelopeSettings): void {
+    private sendOf(settings: Float64Array, slot: number): number {
+        return settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + PAD_SENDS + slot] ** 2;
+    }
+
+    /** Adds n samples of this note to the track. Drums also add themselves to the effects, each as much as it wants */
+    render(trackLeft: Float32Array, trackRight: Float32Array, n: number, settings: Float64Array, knobs: Float64Array, amp: EnvelopeSettings, mod: EnvelopeSettings, buses: Bus[]): void {
         const { left, right, loudness, movement } = this;
         if (this.isDrum) {
             this.drums.render(left, right, n, settings, FIRST_PAD_SETTING + this.pad * PAD_SETTINGS);
@@ -139,15 +155,27 @@ export class Voice {
             const gain = before + slope * (i + 1);
             l = left[i] * gain + tailLeft;
             r = right[i] * gain + tailRight;
-            trackLeft[i] += l;
-            trackRight[i] += r;
+            trackLeft[i] += left[i] = l;
+            trackRight[i] += right[i] = r;
             tailLeft *= fade;
             tailRight *= fade;
         }
+        if (this.isDrum) for (let s = 0; s < EFFECT_SLOTS; s++) this.send(buses[s], s, n, this.sendOf(settings, s));
         if (!this.open) loudness.reset();
         this.lastLeft = l;
         this.lastRight = r;
         this.tailLeft = loudness.active ? tailLeft : 0;
         this.tailRight = loudness.active ? tailRight : 0;
+    }
+
+    private send(bus: Bus, slot: number, n: number, wanted: number): void {
+        const { left, right } = this, before = this.sent[slot], after = before + (wanted - before) * glideAmount(n, this.sampleRate, SEND_GLIDE);
+        this.sent[slot] = after;
+        if (before < 1e-6 && after < 1e-6) return;
+        for (let i = 0; i < n; i++) {
+            const amount = before + (after - before) * i / n;
+            bus.left[i] += left[i] * amount;
+            bus.right[i] += right[i] * amount;
+        }
     }
 }

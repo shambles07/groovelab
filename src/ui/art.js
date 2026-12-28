@@ -77,6 +77,10 @@ const ART = {
     noise([density, colour, resonance, width], alt, e, t) {
         return range(20 + Math.round(density * 130)).map(i => { const r = 112 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1) ** (.3 + colour * .5), size = 2.5 + resonance * 5 * ((i * 7) % 5) / 4 + e * 2; return circle(...polar(r, i * .381 + t * .02), size, C(i % 3)); }).join('') + ears(width, e);
     },
+    /* Everything in view, round the clock: the first effect outside, the second inside */
+    sends(v, alt, e, t, { thumb }) {
+        return FX_SLOTS.map(fx => sendLevels(fx).map((level, i, all) => { const from = (i + .1) / all.length, to = (i + .9) / all.length, inner = fx ? 22 : 82; return `<path d="${wedge(inner, inner + 54, from, to)}" fill="${C(fx)}" opacity=".16"/><path d="${wedge(inner, inner + 54 * level, from, to)}" fill="${C(fx)}"/>`; }).join('')).join('');
+    },
     /* The outline and the marking say which drum it is. The knobs change its size, corners, rings and centre */
     drum([pitch, decay, tone, punch], alt, e, t, { variant, thumb }) {
         const [sides, marking] = DRUM_LOOKS[variant.index], body = 54 + (1 - pitch) * 48, metal = marking === 'metal';

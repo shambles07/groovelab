@@ -155,7 +155,7 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 
 /* ---------- Lower half: steps, tape lanes or mixer strips, always in this spot ---------- */
 .bay { grid-area: bay; min-height: 0; }
-.bay > div { display: none; height: 100%; } .bay[data-view=steps] > .seq, .bay[data-view=tape] > .lanes, .bay[data-view=mixer] > .strips { display: grid; }
+.bay > div { display: none; height: 100%; } .bay[data-view=steps] > .seq, .bay[data-view=tape] > .lanes, .bay[data-view=mixer] > .strips, .bay[data-view=sends] > .sendpage { display: grid; }
 .seq { grid-template: minmax(0, 1fr) / 8.35em 1fr 8.35em; gap: .5em; }
 /* The steps are a screen: every cell glows in the colour of the track, or is a dark tint of it when off */
 .steps, .lanenames { --tall: 1.45fr; display: grid; gap: .35em; min-height: 0; min-width: 0; grid-template-rows: var(--tall) repeat(var(--lanes), 1fr); }
@@ -331,6 +331,16 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 .slots .empty { background: var(--panel); color: var(--ink); } .slots .on { box-shadow: 0 0 0 .2em var(--ink); } .slots .next { box-shadow: 0 0 0 .2em #ff5148; animation: wait .5s steps(2) infinite; } @keyframes wait { 50% { box-shadow: none; } }
 .slottools { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4em; } .slottools .plain { height: max(34px, 3em); }
 
+/* ---------- Sends: two bars for each track or drum ---------- */
+.sendpage { grid-template: minmax(0, 1fr) / 9.4em 1fr; gap: .6em; } .sendkey { display: grid; grid-template-rows: 1fr 1fr; gap: .5em; }
+.sendkey .plain { display: flex; justify-content: flex-start; gap: .7em; padding: 0 .8em; } .sendkey i { flex: none; width: 1.1em; height: 3em; border-radius: 2px; background: var(--c); } .sendkey span { display: grid; text-align: left; font-size: max(13px, 1.3em); font-weight: 600; line-height: 1.15; } .sendkey small { font-size: max(11px, .85em); font-weight: 500; color: var(--dim); }
+.sendbars { display: grid; grid-template: minmax(0, 1fr) / repeat(6, 1fr); gap: .35em; background: #17181a; border-radius: calc(var(--r) * .7); padding: .4em; min-height: 0; } .sendbars.drums { grid-template-columns: repeat(16, 1fr); }
+.sendcell { display: grid; grid-template: minmax(0, 1fr) auto / 1fr 1fr; gap: .3em; padding: .3em; border-radius: calc(var(--r) * .55); color: #f1f1ef; min-height: 0; } .sendcell.on { background: #f1f1ef; color: #17181a; }
+.sendcell b { grid-column: 1 / 3; text-align: center; font-size: max(10px, 1.1em); font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.sendbar { position: relative; background: color-mix(in srgb, var(--c) 20%, #101113); border-radius: 3px; overflow: hidden; cursor: ns-resize; } .sendbar i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v) * 100%); background: var(--c); pointer-events: none; }
+.fx [data-do=sends].on { background: var(--hue); } .fx [data-do=sends].on small { color: #17181a; }
+.narrow .sendpage { grid-template: 4.6em minmax(0, 1fr) / 1fr; } .narrow .sendkey { grid-template: 1fr / 1fr 1fr; } .narrow .sendbars.drums { grid-template: repeat(2, minmax(0, 1fr)) / repeat(8, 1fr); }
+
 /* ---------- Small tablets ---------- */
 .compact:not(.narrow) .val { min-height: 22px; line-height: 1; } .compact:not(.narrow) .alt { height: 20px; min-width: 5em; padding: 0 .3em; } .compact:not(.narrow) .enc { grid-template-rows: 16px 20px 21px; } .compact:not(.narrow) .toggle.stack span { font-size: 10px; } .compact:not(.narrow) .where b, .compact:not(.narrow) .what span { font-size: 11px; } .compact:not(.narrow) .where span, .compact:not(.narrow) .what small { font-size: 10px; } .compact:not(.narrow) .step .name { font-size: 10px; } .compact:not(.narrow) .bpm small { display: none; }
 
@@ -356,3 +366,5 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 /* Sounds that are not built yet stay in the list, greyed out */
 .items button:disabled { opacity: .5; cursor: default; } .items button small { font-size: max(11px, 1.05em); justify-self: end; color: var(--dim); } .items.icons button small { display: none; }
 @media (max-width: 639px) and (max-height: 720px) { .drawer.patterns { gap: 4px; padding: 6px; } .slots { grid-template-rows: repeat(4, 36px); gap: 4px; } .banks { gap: 4px; } }
+/* On phones a knob, its name, its value and its button stand in one column */
+.narrow .enc .knob { grid-area: 1 / 1; } .narrow .enc .name { grid-area: 2 / 1; align-self: center; } .narrow .enc .val { grid-area: 3 / 1; } .narrow .enc .alt, .narrow .enc.snapping .snaps { grid-area: 4 / 1; }

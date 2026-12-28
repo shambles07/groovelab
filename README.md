@@ -32,6 +32,10 @@ Tap a step to switch it on or off, or hold it and turn a knob to change that kno
 - Drag up or down in a lane to change a step, and on sideways to copy the value along. Tap to pick from a list or type a number.
 - The arrows or the mouse wheel scroll the lanes. Drag a lane's name to move it, or tap the name to swap it for another. Page up and Page down do the same as the arrows.
 
+## Sends
+
+**Send FX** opens the sends: how much of everything goes to the two effects. Switch between **Tracks** and **Drums**, drag a bar or turn a knob. The first two knobs move what is chosen, the last two move everything in view and keep the differences. On a drum track every sound has its own two sends. The effects hear the drum with its filter and drive, except when Drive is set to work after the filter: then they hear it without the drive.
+
 ## Patterns
 
 There are eight banks, A to H, of 16 patterns. Each holds the steps of all six tracks; the sounds are shared. The **Pattern** button beside the steps shows one bank at a time: dark ones have steps in them, light ones are empty.

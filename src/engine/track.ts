@@ -1,11 +1,11 @@
 /* One of the six tracks: its settings, its notes, its drive and its place in the mix. */
 
-import { P, FIRST_SMOOTH, FIRST_PAD_SETTING, SETTINGS, FIRST_PAD_NOTE } from './parameters.ts';
+import { EFFECT_SLOTS, P, FIRST_SMOOTH, FIRST_PAD_SETTING, SETTINGS, SOURCE, FIRST_PAD_NOTE } from './parameters.ts';
 import { CHUNK, clamp, glideAmount, mix } from './maths.ts';
 import type { EnvelopeSettings } from './envelope.ts';
 import type { Step } from './messages.ts';
 import { Drive } from './drive.ts';
-import { Voice } from './voice.ts';
+import { Voice, type Bus } from './voice.ts';
 import { chokes } from './drums.ts';
 
 const VOICES = 8;
@@ -26,8 +26,8 @@ export class Track {
     peakRight = 0;
     readonly left = new Float32Array(CHUNK);
     readonly right = new Float32Array(CHUNK);
-    /** How much of this track goes to each effect */
-    readonly sends = new Float64Array(2);
+    /** What goes to each effect */
+    readonly buses: Bus[] = Array.from({ length: EFFECT_SLOTS }, () => ({ left: new Float32Array(CHUNK), right: new Float32Array(CHUNK) }));
 
     /** What the knobs say, what this step makes of it, and what is sounding right now */
     private readonly set = new Float64Array(SETTINGS);
@@ -147,16 +147,32 @@ export class Track {
         this.slideKnobs(n);
         left.fill(0);
         right.fill(0);
-        for (const voice of voices) if (voice.active) voice.render(left, right, n, now, this.knobs, this.amp, this.mod);
+        for (const bus of this.buses) {
+            bus.left.fill(0);
+            bus.right.fill(0);
+        }
+        for (const voice of voices) if (voice.active) voice.render(left, right, n, now, this.knobs, this.amp, this.mod, this.buses);
         if (now[P.driveAfter]) this.driveWholeTrack(n);
+        /* Drums have sent themselves. What the tape adds from here on goes by the track's own sends:
+           by taking away what is there now, only the tape is left when all of it is added in finish() */
+        if (now[P.source] === SOURCE.drum) this.addToBuses(n, -1);
     }
 
     /** Fader, pan, mute and sends, for the notes and the tape together */
     finish(n: number): void {
-        const { now } = this;
+        this.addToBuses(n, 1);
         this.applyMix(n);
-        this.sends[0] = now[P.send1] ** 2;
-        this.sends[1] = now[P.send2] ** 2;
+    }
+
+    private addToBuses(n: number, sign: number): void {
+        const { left, right, buses, now } = this;
+        for (let s = 0; s < EFFECT_SLOTS; s++) {
+            const amount = now[P.send1 + s] ** 2 * sign, bus = buses[s];
+            if (amount * sign > 1e-6) for (let i = 0; i < n; i++) {
+                bus.left[i] += left[i] * amount;
+                bus.right[i] += right[i] * amount;
+            }
+        }
     }
 
     private driveWholeTrack(n: number): void {
@@ -174,12 +190,17 @@ export class Track {
 
     /** Fader, pan and mute. Panning turns one side down, so a stereo sound stays stereo */
     private applyMix(n: number): void {
-        const { left, right, now } = this, level = (now[P.level] / UNITY) ** 2 * now[P.audible], pan = now[P.pan];
+        const { left, right, buses, now } = this, level = (now[P.level] / UNITY) ** 2 * now[P.audible], pan = now[P.pan];
         const toLeft = level * (pan > 0 ? Math.cos(pan * Math.PI / 2) : 1), toRight = level * (pan < 0 ? Math.cos(pan * Math.PI / 2) : 1);
         const slopeLeft = (toLeft - this.gainLeft) / n, slopeRight = (toRight - this.gainRight) / n;
         for (let i = 0; i < n; i++) {
-            left[i] *= this.gainLeft += slopeLeft;
-            right[i] *= this.gainRight += slopeRight;
+            const gainLeft = this.gainLeft += slopeLeft, gainRight = this.gainRight += slopeRight;
+            left[i] *= gainLeft;
+            right[i] *= gainRight;
+            for (let s = 0; s < EFFECT_SLOTS; s++) {
+                buses[s].left[i] *= gainLeft;
+                buses[s].right[i] *= gainRight;
+            }
             this.peakLeft = Math.max(this.peakLeft, Math.abs(left[i]));
             this.peakRight = Math.max(this.peakRight, Math.abs(right[i]));
         }

@@ -17,7 +17,8 @@ const newStep = (...midi) => ({ notes: midi.map(note => ({ note, velocity: .8, l
 /* Drums start with the filter open and an envelope that lets each drum ring for as long as its own Decay */
 const DRUM_START = { 'env-amp': [0, 1, 1, 1], 'filter-Low-pass': [1, .15, .67, 0], 'filter-Band-pass': [.62, .15, .33, 0], 'filter-High-pass': [.2, .15, .33, 0] };
 const newSound = source => ({
-    values: { ...Object.fromEntries(allVariants.map(([id, v]) => [id, v.params.map(p => p ? p.start : 0)])), ...(source === 'drum' ? structuredClone(DRUM_START) : {}) },
+    /* "pads" is what each drum sends to the first effect, then to the second */
+    values: { pads: Array(PADS_IN_KIT * 2).fill(0), ...Object.fromEntries(allVariants.map(([id, v]) => [id, v.params.map(p => p ? p.start : 0)])), ...(source === 'drum' ? structuredClone(DRUM_START) : {}) },
     alts: Object.fromEntries(allVariants.map(([id, v]) => [id, [...v.alts || [0, 0, 0, 0]]])),
 });
 function newTrack(source, engine, bars, root = 60) {
@@ -31,21 +32,22 @@ function newTrack(source, engine, bars, root = 60) {
 }
 const state = {
     light: 'day', palette: 'aluminium', colours: 'standard', hints: false, debug: new URLSearchParams(location.search).get('debug') === 'true',
-    mode: 'synth', page: 'sound', knob: 0, lastFx: 'fx1', input: 'notes', octave: 0,
+    mode: 'synth', page: 'sound', knob: 0, input: 'notes', octave: 0,
     tracks: [newTrack('synth', 'analog', ['0.7.3..a0.7.3..5', '0.7.3..a0.c.7.53']), newTrack('drum', 'analog', ['0.3.1.3.0.301.33']), newTrack('synth', 'analog', ['...4...4...4..4.']), newTrack('synth', 'string', ['7.......5.......', 'c.......a.......']), newTrack('synth', 'fm', ['0.0...0.3.....3.', '5.5...5.7.....7.'], 36), newTrack('synth', 'fm', ['................'])],
     selected: new Set([0]), lead: 0, sheet: 0, cursor: 0, edit: null, glide: false, lastNotes: [60],
     pattern: { playing: false, recording: false }, tape: { playing: false, recording: false }, link: true,
     /* Patterns at rest, which one is open, and the one that waits for the end of the loop; see patterns.js */
     patterns: Array(PATTERNS).fill(null), patternAt: 0, bank: 0, nextPattern: null,
     clips: Array.from({ length: TRACKS }, () => []), saveWhat: 'mix', savePart: 'loop', saveDepth: '24',
-    bpm: 104, tapeBpm: 104, lastOf: { synth: 0, drum: 1 }, signature: [4, 4], swing: .5, click: false, mixerView: 'track',
+    bpm: 104, tapeBpm: 104, lastOf: { synth: 0, drum: 1 }, signature: [4, 4], swing: .5, click: false, mixerView: 'track', sendsView: 'tracks',
     /* Used by all tracks: the tape, the master and the two send effects */
     shared: { variant: { fx1: 'fx1-delay', fx2: 'fx2-reverb' }, values: {}, alts: {} },
     /* How it looks, remembered between visits */
     browse: { view: 'list' }, background: 'alive', tapeStep: 'percent', buttons: 'icons', lanes: Object.keys(STEP_LANES), laneTop: 0, screen: 'fine', zoom: 1, mini: false,
 };
 for (const [id, v] of allVariants) if (/^(tape|master|fx[12]-.*)$/.test(id)) { state.shared.values[id] = v.params.map(p => p.start); state.shared.alts[id] = [0, 0, 0, 0]; }
-state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.74, .5, 0, .1], [.5, .25, .15, .5], [.6, .72, .3, .6], [.42, .6, .5, .25], [.7, .5, 0, .4]][i];      /* level, pan, two sends */ });
+state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.74, .5, 0, .1], [.5, .25, .15, .5], [.6, .72, .3, .6], [.42, .6, .5, .25], [.7, .5, 0, .4]][i];      /* level, pan, two sends */
+    if (track.source === 'drum') track.values.pads = FX_SLOTS.flatMap(fx => Array(PADS_IN_KIT).fill(track.values.track[2 + fx])); });
 /* A few steps that show what a step can hold */
 {
     const steps = state.tracks[0].steps, lock = (v, glide = false) => ({ v, glide });
@@ -75,16 +77,28 @@ const SWING = { name: 'Swing', lo: 20, hi: 80, unit: '%', start: .5 };
 const swingFeel = percent => percent === 50 ? 'straight' : percent < 50 ? 'early' : percent === 67 ? 'triplet' : 'late';
 
 const track = () => state.tracks[state.lead];
+/* A send is named after what it belongs to. On a phone there is no room, and the bars show it */
+function knobTitle(p, i, chosen) {
+    const own = pageId() === 'sends' && i < 2, name = track().source === 'drum' && (p.send || drumBars()) ? DRUMS[padChosen(track())] : chosen;
+    if (p.send) return `${name} send`;
+    return own && !body.classList.contains('narrow') ? `${name} to ${p.name}` : p.name;
+}
 const pageId = () => state.mode === 'tape' || state.mode === 'mixer' ? state.mode : state.page === 'sound' ? state.mode : state.page;
 const loaded = page => state.shared.variant[page] ?? track().variant[page];
-const variantId = () => state.mode === 'tape' ? 'tape' : state.mode === 'mixer' ? state.mixerView : loaded(pageId());
+const variantId = () => state.mode === 'tape' ? 'tape' : state.mode === 'mixer' ? state.mixerView : pageId() === 'sends' ? `sends-${drumBars() ? 'drums' : 'tracks'}` : loaded(pageId());
 const variant = () => PAGES[pageId()].variants[variantId()];
 const store = () => state.shared.values[variantId()] ? state.shared : track();
 /* Where knob i keeps its value. A send belongs to the track, even on the page of a shared
    effect. "lock" names the setting inside a step, or is null if a step cannot hold it. */
 function slot(i) {
-    const page = pageId(), id = variantId();
-    if (variant().params[i]?.send) { const at = page === 'fx1' ? 2 : 3; return { list: track().values.track, at, lock: ['track', at] }; }
+    const page = pageId(), id = variantId(), t = track();
+    if (page === 'sends' && i >= 2) return { list: [average(sendLevels(i - 2))], at: 0, lock: null };
+    if (page === 'sends' && !drumBars()) return { list: t.values.track, at: 2 + i, lock: null };
+    if (page === 'sends' || variant().params[i]?.send) {
+        const fx = page === 'sends' ? i : page === 'fx1' ? 0 : 1;
+        if (t.source === 'drum') { const at = padSend(fx, padChosen(t)); return { list: t.values.pads, at, lock: page === 'sends' ? null : ['pads', at] }; }
+        return { list: t.values.track, at: 2 + fx, lock: ['track', 2 + fx] };
+    }
     return { list: store().values[id], at: i, lock: store() === track() && !variant().perTrack && page !== 'chord' ? [id, i] : null };
 }
 const values = () => range(4).map(i => { const { list, at } = slot(i); return list[at]; });
@@ -143,17 +157,17 @@ const commands = {
         const { steps, values, alts, parked } = t, other = parked || { steps: steps.map(() => newStep()), ...newSound(id) };
         Object.assign(t, other, { parked: { steps, values, alts } });
         t.values.track = values.track; t.alts.track = alts.track;          /* the fader stays where it is */
+        if (id === 'drum' && !parked) t.values.pads = FX_SLOTS.flatMap(fx => Array(PADS_IN_KIT).fill(values.track[2 + fx]));
         t.source = id; state.lastOf[id] = state.lead; state.sheet = 0; state.cursor = 0; toast(`Track ${state.lead + 1} is now ${SOURCES[id]}`);
     },
     shift() { live.shift.latch = !live.shift.latch; },
-    page(id) { if (state.mode === 'tape' || state.mode === 'mixer') state.mode = track().source; state.page = id; if (id.startsWith('fx')) state.lastFx = id; },
-    fx() { commands.page(state.lastFx); },
+    page(id) { if (state.mode === 'tape' || state.mode === 'mixer') state.mode = track().source; state.page = id; },
     variant(by) {
         if (state.mode === 'tape') return commands.speedTo(nextSpeed(by));
         const ids = Object.entries(PAGES[pageId()].variants).filter(([, v]) => !v.later || state.mode === 'mixer').map(([id]) => id), next = ids[(ids.indexOf(variantId()) + by + ids.length) % ids.length];
         commands.variantTo(next);
     },
-    variantTo(id) { if (state.mode === 'mixer') state.mixerView = id; else if (state.mode !== 'tape') (pageId() in state.shared.variant ? state.shared : track()).variant[pageId()] = id; if (state.mode !== 'mixer') live.energy = 1; },
+    variantTo(id) { if (pageId() === 'sends') return commands.sends(id.slice(6)); if (state.mode === 'mixer') state.mixerView = id; else if (state.mode !== 'tape') (pageId() in state.shared.variant ? state.shared : track()).variant[pageId()] = id; if (state.mode !== 'mixer') live.energy = 1; },
     knob(i) { state.knob = (i + 4) % 4; },
     turn(i, by) {
         if (!variant().params[i]) return;
@@ -165,11 +179,14 @@ const commands = {
             if (live.press) live.press.used = true;
             return;
         }
+        if (pageId() === 'sends' && i >= 2) return moveAllSends(i - 2, by);
         /* Mixer knobs and sends move every selected track together */
-        const { list, at } = slot(i), targets = variant().perTrack || variant().params[i].send ? [...state.selected].map(n => state.tracks[n].values.track) : [list];
+        const { list, at } = slot(i);
+        if (list === track().values.track && at >= 2) return state.selected.forEach(n => moveTrackSend(state.tracks[n], at - 2, state.tracks[n].values.track[at] + by));
+        const targets = variant().perTrack ? [...state.selected].map(n => state.tracks[n].values.track) : [list];
         targets.forEach(v => { v[at] = clamp(v[at] + by); });
     },
-    set(i, value) { if (value !== null) { remember(); state.knob = i; if (variant().params[i].speed) value = snapSpeed(value); if (locking(i)) setLock(i, value); else { const { list, at } = slot(i); list[at] = value; } } },
+    set(i, value) { if (value !== null) { remember(); state.knob = i; if (variant().params[i].speed) value = snapSpeed(value); if (locking(i)) setLock(i, value); else if (pageId() === 'sends' && i >= 2) sendLevels(i - 2).forEach((_, n) => setSendAt(i - 2, n, value)); else { const { list, at } = slot(i); if (list === track().values.track && at >= 2) moveTrackSend(track(), at - 2, value); else list[at] = value; } } },
     /* One press of an arrow, for knobs that have musical steps */
     snap(i, by) { commands.set(i, snapped(variant().params[i], shownValue(i), by)); },
     reset(i) { if (variant().params[i]) commands.set(i, variant().params[i].start); },
@@ -230,7 +247,7 @@ const commands = {
     },
     swing(unit) { state.swing = clamp(unit); },
     click() { state.click = !state.click; },
-    ...stepCommands, ...patternCommands, ...saveCommands,
+    ...stepCommands, ...patternCommands, ...sendCommands, ...saveCommands,
     undo() { const last = undoStack.pop(); if (last) { const moved = last.patternAt !== state.patternAt; Object.assign(state, last); if (moved) settlePattern(); state.sheet = Math.min(state.sheet, sheetCount() - 1); if (state.mode in SOURCES) state.mode = track().source; } },
     light(id) { state.light = id; }, dayNight() { state.light = isNight() ? 'day' : 'night'; }, palette(id) { state.palette = id; },  colours(id) { state.colours = id; }, hints(on) { state.hints = on; }, debug(on) { state.debug = on; },
     drawer(id, pinned) { drawer = drawer.id === id && (drawer.pinned || !pinned) ? { id: '' } : { id, pinned }; },
@@ -384,11 +401,12 @@ function build() {
             <div class="lanes" id="lanes"><div class="reel" id="reel" data-title="Tape" data-about="Drag to move. x2 means two layers on one track"></div>
                 <button class="plain" data-do="erase" ${tipFor('Erase', 'Clears the selected tracks. Undo brings them back', '')}>${ICONS.erase}</button><button class="plain chooser" data-do="drawer:download" ${tipFor('Download', 'Save the mix or the tracks as WAV files', '')}>${ICONS.download}</button></div>
             <div class="strips">${mixerHtml()}</div>
+            <div class="sendpage">${sendsHtml}</div>
         </div>
         <div class="row">
             <div class="box tracks" id="tracks">${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', '')}><i class="lamp"></i><span>${i + 1}</span></button>`).join('')}</div>
             <div class="box pages">${tile('page:filter', 'Filter', 'filter', 'Synths and drums both pass through here', 'Digit5')}${tile('page:drive', 'Drive', 'drive', 'Six kinds of distortion, for this track only', 'Digit6')}
-                <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', '', 'Digit7')}>${effectIcon(1)}</button><button data-do="page:fx2" ${tipFor('FX 2', '', 'Digit8')}>${effectIcon(2)}</button><button data-do="fx" ${tipFor('Effects', 'Back to the effect you used last', '')}><small>Send FX</small></button></div>
+                <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', '', 'Digit7')}>${effectIcon(1)}</button><button data-do="page:fx2" ${tipFor('FX 2', '', 'Digit8')}>${effectIcon(2)}</button><button data-do="sends" ${tipFor('Sends', 'How much of each track, or of each drum, goes to the two effects', 'Shift+Digit7')}><small>Send FX</small></button></div>
                 ${tile('page:envelope', 'Envelope', 'envelope', 'Amp and filter envelopes', 'Digit9')}${tile('page:motion', 'Motion', 'motion', 'Two LFOs that move other settings', 'Digit0')}</div>
             <div class="box tempo" id="tempo">
                 <button class="bpm" data-entry="tempo" ${tipFor('Tempo', 'Drag up or down, or click for styles, swing and typing', 'KeyM')}><b id="bpm"></b><small>BPM</small></button>
@@ -471,7 +489,7 @@ function refresh() {
         if (what === 'settings') b.classList.toggle('on', drawer.id === 'settings');
         if (/^(mode|page|play|record|link)$/.test(what)) b.setAttribute('aria-pressed', b.matches('.active, .on'));
     });
-    $('.fx').classList.toggle('active', onTrack && state.page.startsWith('fx'));
+    $('.fx').classList.toggle('active', onTrack && /^(fx|sends)/.test(state.page)); $('[data-do=sends]').classList.toggle('on', onTrack && state.page === 'sends');
     for (const id of ['fx1', 'fx2']) $(`[data-do="page:${id}"]`).dataset.about = `${PAGES[id].variants[loaded(id)].name}, shared by all tracks`;
     $('#notes').classList.toggle('active', onTrack && state.page === 'chord'); $('#notes').disabled = track().source === 'drum';
     $('#zoomtext').textContent = `${Math.round(state.zoom * 100)}%`; $('#minibutton').innerHTML = state.mini ? ICONS.grow : ICONS.shrink;
@@ -489,15 +507,15 @@ function refresh() {
     $('#where').innerHTML = everyone ? `<b>${page.name}</b><span>All tracks</span>` : `<b>${page.name}</b><span>${state.selected.size > 1 ? 'Tracks' : 'Track'} ${[...state.selected].sort().map(i => i + 1).join(' ')}</span>`;
     if (page.later || now.later) $('#where span').textContent = 'No sound yet';
     if (drawer.id === 'browse' && !browsable) drawer = { id: '' };
-    device.querySelector('.bay').dataset.view = state.mode === 'tape' || state.mode === 'mixer' ? state.mode : 'steps';
+    device.querySelector('.bay').dataset.view = state.mode === 'tape' || state.mode === 'mixer' ? state.mode : state.page === 'sends' ? 'sends' : 'steps';
 
     $$('.enc').forEach((el, i) => {
         const p = now.params[i], knob = $('.knob', el), val = $('.val', el), alt = $('.alt', el), text = p ? (p.speed && speedName()) || print(p, shownValue(i)) : '';
         el.classList.toggle('sel', i === state.knob); el.classList.toggle('blank', !p); el.classList.toggle('locked', state.edit !== null && lockOf(editing(), i) !== null);
-        const title = p?.send ? `${chosen} send` : p?.name; $('.name', el).textContent = p ? title : 'Not used';
+        $('.name', el).textContent = p ? knobTitle(p, i, chosen) : 'Not used';
         if (!$('input', val)) val.innerHTML = p ? raised(text) : '-'; val.classList.toggle('long', !!p?.clock || text.length > 8);
-        knob.setAttribute('aria-label', p ? title : 'Not used'); knob.setAttribute('aria-valuenow', Math.round((values()[i] || 0) * 100)); knob.setAttribute('aria-valuetext', text);
-        knob.dataset.title = p ? title : ''; knob.dataset.about = 'Drag, scroll or use the up and down arrows. Double-click to reset'; knob.dataset.tipkey = KNOB_KEYS[i];
+        knob.setAttribute('aria-label', p ? knobTitle(p, i, chosen) : 'Not used'); knob.setAttribute('aria-valuenow', Math.round((values()[i] || 0) * 100)); knob.setAttribute('aria-valuetext', text);
+        knob.dataset.title = p ? knobTitle(p, i, chosen) : ''; knob.dataset.about = 'Drag, scroll or use the up and down arrows. Double-click to reset'; knob.dataset.tipkey = KNOB_KEYS[i];
         val.dataset.title = p?.options ? 'Choose' : 'Type a value'; val.dataset.about = p && !p.options ? `From ${printReal(p, p.lo)} to ${printReal(p, p.hi)}${p.note ? `. ${p.note}` : ''}` : ''; val.dataset.tipkey = 'Quote';
         const on = p?.alt ? alts()[i] : 0, label = p?.alt?.states[on];
         el.classList.toggle('snapping', !!p?.snap); if (p?.snap) $$('.snaps button', el).forEach(b => { b.dataset.title = `${+b.dataset.snap > 0 ? '+' : '-'}${p.prefix}${p.snap}`; b.dataset.about = `To the next multiple of ${p.snap}. The up and down arrow keys do the same`; });
@@ -520,7 +538,7 @@ function refresh() {
     $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
     $$('[data-code]').forEach(el => { el.textContent = keyLabel(el.dataset.code); });
     paintSaving(); $('#midistatus').textContent = midiStatus(); $('#midibutton').hidden = !!midi.access || !navigator.requestMIDIAccess;
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); fit(); paintBrowser(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); if (state.debug) paintDebug(); sound.sync(); wake();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); fit(); paintBrowser(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); if (state.debug) paintDebug(); sound.sync(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.
@@ -790,7 +808,7 @@ function holdForTip(event) {
 }
 addEventListener('pointerdown', event => {
     via = event.pointerType; body.classList.toggle('touch', event.pointerType === 'touch'); hideTip(); pressedIn = popupOf(event.target);
-    const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), cell = t.closest('.cell'), lane = t.closest('.lanename'), fader = t.closest('[data-fader]'), lanes = t.closest('.reel'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
+    const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), cell = t.closest('.cell'), lane = t.closest('.lanename'), fader = t.closest('[data-fader]'), send = t.closest('[data-send]'), lanes = t.closest('.reel'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
     /* The first press outside something open only closes it */
     dismissed = null;
     const opener = t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val');
@@ -806,6 +824,7 @@ addEventListener('pointerdown', event => {
     else if (cell) { const held = pressCell(cell, event); if (held) pointers.set(event.pointerId, held); }
     else if (lane) pointers.set(event.pointerId, pressLane(lane, event));
     else if (fader) { remember(); const i = +fader.dataset.fader; const box = fader.getBoundingClientRect(); run('track', i); run('fader', i, (box.bottom - event.clientY) / box.height); pointers.set(event.pointerId, { kind: 'fader', i, box }); }
+    else if (send) { remember(); const [fx, i] = send.dataset.send.split(':').map(Number), box = send.getBoundingClientRect(); run('sendTo', fx, i, (box.bottom - event.clientY) / box.height); pointers.set(event.pointerId, { kind: 'send', fx, i, box }); }
     else if (t.closest('.strip6 b')) run('track', +t.closest('.strip6').dataset.strip, shifted(event));
     else if (lanes) { const box = lanes.getBoundingClientRect(), i = Math.min(5, Math.floor((event.clientY - box.top) / box.height * 6)); run('track', i, shifted(event)); const width = shownBars() * barSeconds(); scrub(event, box, width); pointers.set(event.pointerId, { kind: 'scrub', box, width }); }
     else if (dot) { const i = +dot.dataset.track, held = { ...base, kind: 'track', i }; held.timer = setTimeout(() => { held.done = true; run('track', i, true); }, 420); pointers.set(event.pointerId, held); }
@@ -821,6 +840,7 @@ addEventListener('pointermove', event => {
     const dx = event.clientX - held.x, dy = held.y - event.clientY;
     if (held.kind === 'knob') { via = event.pointerType; run('turn', held.i, (dx + dy) / 240 * (shifted(event) ? .2 : 1)); held.x = event.clientX; held.y = event.clientY; }
     if (held.kind === 'fader') run('fader', held.i, (held.box.bottom - event.clientY) / held.box.height);
+    if (held.kind === 'send') run('sendTo', held.fx, held.i, (held.box.bottom - event.clientY) / held.box.height);
     if (held.kind === 'scrub') scrub(event, held.box, held.width);
     if (held.kind === 'cell') { via = event.pointerType; dragCell(held, event); }
     if (held.kind === 'lane') dragLane(held, event);
@@ -944,7 +964,7 @@ const KEYS = {
     Digit0: e => e.shiftKey ? run('drawer', 'settings', true) : run('page', 'motion'),
     ...Object.fromEntries(KNOB_KEYS.map((code, i) => [code, e => run(e.shiftKey ? 'alt' : 'knob', i)])),
     ...Object.fromEntries(MODES.map((id, i) => [`Digit${i + 1}`, () => run('mode', id)])),
-    ...Object.fromEntries(['filter', 'drive', 'fx1', 'fx2', 'envelope'].map((id, i) => [`Digit${i + 5}`, () => run('page', id)])),
+    ...Object.fromEntries(['filter', 'drive', 'fx1', 'fx2', 'envelope'].map((id, i) => [`Digit${i + 5}`, e => e.shiftKey && id === 'fx1' ? run('sends') : run('page', id)])),
 };
 const heldKeys = new Map(); let heldStep = '';
 const holdShift = on => { if (live.shift.held !== on) { live.shift.held = on; paintShift(); } };
