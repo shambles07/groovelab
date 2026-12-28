@@ -19,12 +19,13 @@ function packStep(step) {
     if (step.chance !== 100) packed.c = step.chance;
     if (step.condition !== 'Always') packed.w = step.condition;
     if (allLocks(step).length) packed.l = step.locks;
+    if (step.sound) packed.s = step.sound;
     return Object.keys(packed).length ? packed : 0;
 }
 function unpackStep(packed) {
     const step = newStep(); if (!packed) return step;
     step.notes = (packed.n || []).map(([note, velocity, length]) => ({ note, velocity, length }));
-    step.ratchet = packed.r ?? 1; step.chance = packed.c ?? 100; step.condition = packed.w ?? 'Always'; step.locks = packed.l ?? {};
+    step.ratchet = packed.r ?? 1; step.chance = packed.c ?? 100; step.condition = packed.w ?? 'Always'; step.locks = packed.l ?? {}; step.sound = packed.s ?? null;
     return step;
 }
 const eachStep = (pattern, change) => pattern && pattern.map(track => Object.fromEntries(Object.entries(track).map(([kind, steps]) => [kind, steps.map(change)])));
@@ -35,7 +36,7 @@ const packPattern = pattern => pattern && eachStep(pattern, packStep);
 const packProject = () => ({
     version: 3, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
     tracks: state.tracks.map(({ source, variant, values, alts, parked }) => ({ source, variant, values, alts, parked: parked && { values: parked.values, alts: parked.alts } })),
-    pattern: packPattern(takeOut()),
+    sounds: packSounds(), pattern: packPattern(takeOut()),
     waiting: Object.fromEntries(range(PATTERNS).filter(i => state.patterns[i] !== shelf.has[i]).map(i => [i, packPattern(state.patterns[i])])),
 });
 /** Version 1 had 16 patterns in one list, and an FM ratio that began at 0.5 */
@@ -80,7 +81,7 @@ function unpackProject(saved) {
         return track;
     });
     const shared = fillSound(first.shared, saved.shared); shared.variant = known(shared.variant, saved.shared.variant); shared.values.tape[0] = 0;
-    return { ...first, tracks, shared, patterns, patternAt, bpm: saved.bpm, tapeBpm: saved.bpm, signature: saved.signature, swing: saved.swing, lastOf: saved.lastOf };
+    return { ...first, tracks, shared, patterns, patternAt, sounds: unpackSounds(saved.sounds), bpm: saved.bpm, tapeBpm: saved.bpm, signature: saved.signature, swing: saved.swing, lastOf: saved.lastOf };
 }
 
 /* ---------- The large place, for patterns at rest ---------- */

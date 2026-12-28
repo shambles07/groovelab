@@ -27,6 +27,8 @@ export interface Step {
     chance: number;
     condition: Condition;
     locks: Lock[];
+    /** The number of another sound for this step, see the "sound" message. Without it, or with 0, the track's own */
+    sound?: number;
 }
 
 /** A send effect: what it is and its three knobs */
@@ -76,6 +78,8 @@ export interface TapeSettings {
 }
 
 export type ToEngine =
+    /** A sound that steps can play instead of their track's own: every setting, in order. It never changes */
+    | { type: 'sound'; number: number; settings: number[] }
     | { type: 'settings'; track: number; changes: [setting: number, value: number][] }
     /** "number" counts pattern changes. Steps that belong to an older one come too late and are left out */
     | { type: 'pattern'; track: number; number: number; steps: Step[] }

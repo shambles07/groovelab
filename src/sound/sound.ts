@@ -20,16 +20,23 @@ interface UiStep {
     chance: number;
     condition: string;
     locks: Record<string, ({ v: number; glide: boolean } | null)[]>;
+    /** The sound this step brings along, by its name in state.sounds */
+    sound: string | null;
 }
-interface UiTrack {
+/** Everything about how a track sounds */
+interface UiSound {
     source: 'synth' | 'drum';
     variant: Record<string, string>;
     values: Record<string, number[]>;
     alts: Record<string, number[]>;
+}
+interface UiTrack extends UiSound {
     steps: UiStep[];
 }
 interface UiState {
     tracks: UiTrack[];
+    /** Sounds that steps bring along. They are only ever added, never changed */
+    sounds: Record<string, UiSound>;
     shared: Pick<UiTrack, 'variant' | 'values' | 'alts'>;
     bpm: number;
     swing: number;
@@ -93,7 +100,7 @@ function valueOf(variant: string, knob: number, position: number): number {
 const padSetting = (at: number): number => FIRST_PAD_SETTING + (at % PADS) * PAD_SETTINGS + PAD_SENDS + Math.floor(at / PADS);
 
 /** The engine setting behind a knob, or -1 if this track does not use it at the moment */
-function settingFor(track: UiTrack, variant: string, knob: number): number {
+function settingFor(track: UiSound, variant: string, knob: number): number {
     if (variant.startsWith('drum-')) return FIRST_PAD_SETTING + Number(variant.slice(5)) * PAD_SETTINGS + knob;
     if (variant === 'pads') return padSetting(knob);
     if (variant in KNOBS) return P[KNOBS[variant][knob]];
@@ -101,7 +108,7 @@ function settingFor(track: UiTrack, variant: string, knob: number): number {
     return page ? P[KNOBS[page][knob]] : -1;
 }
 
-function settingsOf(track: UiTrack, index: number): Float64Array {
+function settingsOf(track: UiSound, isAudible: boolean): Float64Array {
     const all = new Float64Array(SETTINGS), { synth, filter, drive } = track.variant, put = (name: ParameterName, value: number) => { all[P[name]] = value; };
     const variants = [synth, filter, drive, 'env-amp', 'env-filter', 'track', ...Array.from({ length: PADS }, (_, pad) => `drum-${pad}`)];
     for (const id of variants) for (let knob = 0; knob < 4; knob++) all[settingFor(track, id, knob)] = valueOf(id, knob, track.values[id][knob]);
@@ -121,7 +128,7 @@ function settingsOf(track: UiTrack, index: number): Float64Array {
     put('modAttackCurve', modAttack);
     put('modDecayCurve', modDecay);
     put('modReleaseCurve', modRelease);
-    put('audible', audible(index) ? 1 : 0);
+    put('audible', isAudible ? 1 : 0);
     return all;
 }
 
@@ -134,14 +141,24 @@ function conditionOf(text: string): Condition {
     return every ? { every, on } : { every: 1, on: 1 };
 }
 
+/** The engine knows the sounds by number. One it has not heard of yet gets the next */
+const soundNumbers = new Map<string, number>();
+function soundNumber(id: string): number {
+    const number = soundNumbers.get(id) ?? soundNumbers.size + 1;
+    soundNumbers.set(id, number);
+    return number;
+}
+
 function stepOf(track: UiTrack, step: UiStep): Step {
+    /* Locks change the sound that plays, so a step with its own sound locks the knobs of that one */
+    const guest = step.sound ? state.sounds[step.sound] : undefined, played = guest ?? track;
     const locks: Lock[] = Object.entries(step.locks).flatMap(([variant, knobs]) => knobs.flatMap((lock, knob) => {
-        const setting = lock ? settingFor(track, variant, knob) : -1;
+        const setting = lock ? settingFor(played, variant, knob) : -1;
         /* A send of the whole track, locked before each drum had its own: it means the drums on this step */
         if (lock && track.source === 'drum' && variant === 'track' && knob >= 2) return step.notes.map(({ note }) => ({ setting: padSetting(note - FIRST_PAD_NOTE + (knob - 2) * PADS), value: lock.v, glide: lock.glide }));
         return lock && setting >= 0 ? [{ setting, value: valueOf(variant, knob, lock.v), glide: lock.glide }] : [];
     }));
-    return { notes: step.notes, repeats: step.ratchet, chance: step.chance / 100, condition: conditionOf(step.condition), locks };
+    return { notes: step.notes, repeats: step.ratchet, chance: step.chance / 100, condition: conditionOf(step.condition), locks, sound: guest ? soundNumber(step.sound!) : 0 };
 }
 
 /* ---------- The bridge itself ---------- */
@@ -271,6 +288,10 @@ class Sound {
     /** Sends whatever changed since last time */
     sync(): void {
         if (!this.port) return;
+        for (const [id, sound] of Object.entries(state.sounds)) {
+            const number = soundNumber(id);
+            if (!this.current.has(`sound ${number}`)) this.tell(`sound ${number}`, { type: 'sound', number, settings: [...settingsOf(sound, true)] });
+        }
         state.tracks.forEach((track, index) => this.syncTrack(track, index));
         const waiting = waitingSteps();
         this.tell('nextPattern', { type: 'nextPattern', number: state.nextPattern?.number ?? 0, tracks: waiting ? waiting.map((steps, i) => steps.map(step => stepOf(state.tracks[i], step))) : [] });
@@ -290,7 +311,7 @@ class Sound {
     }
 
     private syncTrack(track: UiTrack, index: number): void {
-        const now = settingsOf(track, index), before = this.toldSettings[index], changes: [number, number][] = [];
+        const now = settingsOf(track, audible(index)), before = this.toldSettings[index], changes: [number, number][] = [];
         now.forEach((value, setting) => { if (value !== before[setting]) changes.push([setting, value]); });
         if (changes.length) this.send({ type: 'settings', track: index, changes });
         this.toldSettings[index] = now;

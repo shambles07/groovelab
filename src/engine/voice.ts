@@ -2,11 +2,12 @@
 
 import { P, FIRST_PAD_SETTING, PAD_SETTINGS, FIRST_PAD_NOTE, PADS, PAD_SENDS, EFFECT_SLOTS, SOURCE } from './parameters.ts';
 import { CHUNK, clamp, glideAmount, noteToHz } from './maths.ts';
-import { Envelope, type EnvelopeSettings } from './envelope.ts';
+import { Envelope } from './envelope.ts';
 import { StereoFilter } from './filter.ts';
 import { Drive } from './drive.ts';
 import { makeGenerators, playableHz, type Generator, type Playing } from './synths.ts';
 import { DrumMachine } from './drums.ts';
+import type { Patch } from './patch.ts';
 
 /** How far the filter envelope can push the cutoff, in octaves */
 const ENVELOPE_REACH = 7;
@@ -33,7 +34,10 @@ export class Voice {
     note = 0;
     /** Played on the keys, rather than by the pattern */
     live = false;
+    /** The sound this note plays with */
+    patch: Patch;
 
+    private readonly trackPatch: Patch;
     private readonly loudness: Envelope;
     private readonly movement: Envelope;
     private readonly generators: Generator[];
@@ -60,8 +64,9 @@ export class Voice {
     /** How much of this drum goes to each effect at the moment */
     private readonly sent = new Float64Array(EFFECT_SLOTS);
 
-    constructor(sampleRate: number, seed: number) {
+    constructor(sampleRate: number, seed: number, trackPatch: Patch) {
         this.sampleRate = sampleRate;
+        this.patch = this.trackPatch = trackPatch;
         this.tailFade = Math.exp(-1 / (sampleRate * TAIL));
         this.loudness = new Envelope(sampleRate);
         this.movement = new Envelope(sampleRate);
@@ -84,7 +89,8 @@ export class Voice {
         return this.active && this.isDrum ? this.pad : -1;
     }
 
-    start(serial: number, note: number, velocity: number, live: boolean, settings: Float64Array, knobs: Float64Array): void {
+    start(serial: number, note: number, velocity: number, live: boolean, patch: Patch): void {
+        const settings = patch.now;
         /* A voice that is still sounding would jump to the new note. Its last value
            fades out underneath instead, so there is nothing to hear */
         this.tailLeft = this.active ? this.lastLeft : 0;
@@ -93,6 +99,7 @@ export class Voice {
         this.note = note;
         this.velocity = velocity;
         this.live = live;
+        this.patch = patch;
         this.isDrum = settings[P.source] === SOURCE.drum;
         this.synth = settings[P.synth];
         this.pad = clamp(note - FIRST_PAD_NOTE, 0, PADS - 1);
@@ -106,9 +113,9 @@ export class Voice {
         this.movement.start();
         this.open = 1;
         this.choked = false;
-        if (this.isDrum) for (let s = 0; s < EFFECT_SLOTS; s++) this.sent[s] = this.sendOf(settings, s);
+        for (let s = 0; s < EFFECT_SLOTS; s++) this.sent[s] = this.sendOf(s);
         if (this.isDrum) this.drums.start(this.pad, settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + 4] === 1);
-        else this.generators[this.synth].start(this.playing, knobs);
+        else this.generators[this.synth].start(this.playing, patch.knobs);
     }
 
     release(): void {
@@ -121,13 +128,18 @@ export class Voice {
         this.choked = true;
     }
 
-    private sendOf(settings: Float64Array, slot: number): number {
-        return settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + PAD_SENDS + slot] ** 2;
+    /** What this note adds to an effect by itself. A synth goes there with its whole track, so a note
+        with another sound only adds the difference. It may be less than nothing */
+    private sendOf(slot: number): number {
+        const settings = this.patch.now;
+        if (this.isDrum) return settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + PAD_SENDS + slot] ** 2;
+        if (this.patch === this.trackPatch || settings[P.driveAfter]) return 0;
+        return settings[P.send1 + slot] ** 2 - this.trackPatch.now[P.send1 + slot] ** 2;
     }
 
     /** Adds n samples of this note to the track. Drums also add themselves to the effects, each as much as it wants */
-    render(trackLeft: Float32Array, trackRight: Float32Array, n: number, settings: Float64Array, knobs: Float64Array, amp: EnvelopeSettings, mod: EnvelopeSettings, buses: Bus[]): void {
-        const { left, right, loudness, movement } = this;
+    render(trackLeft: Float32Array, trackRight: Float32Array, n: number, buses: Bus[]): void {
+        const { left, right, loudness, movement } = this, { now: settings, knobs, amp, mod } = this.patch;
         if (this.isDrum) {
             this.drums.render(left, right, n, settings, FIRST_PAD_SETTING + this.pad * PAD_SETTINGS);
             if (this.drums.finished) loudness.reset();
@@ -160,7 +172,7 @@ export class Voice {
             tailLeft *= fade;
             tailRight *= fade;
         }
-        if (this.isDrum) for (let s = 0; s < EFFECT_SLOTS; s++) this.send(buses[s], s, n, this.sendOf(settings, s));
+        for (let s = 0; s < EFFECT_SLOTS; s++) this.send(buses[s], s, n, this.sendOf(s));
         if (!this.open) loudness.reset();
         this.lastLeft = l;
         this.lastRight = r;
@@ -171,7 +183,7 @@ export class Voice {
     private send(bus: Bus, slot: number, n: number, wanted: number): void {
         const { left, right } = this, before = this.sent[slot], after = before + (wanted - before) * glideAmount(n, this.sampleRate, SEND_GLIDE);
         this.sent[slot] = after;
-        if (before < 1e-6 && after < 1e-6) return;
+        if (Math.abs(before) < 1e-6 && Math.abs(after) < 1e-6) return;
         for (let i = 0; i < n; i++) {
             const amount = before + (after - before) * i / n;
             bus.left[i] += left[i] * amount;

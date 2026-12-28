@@ -11,7 +11,7 @@ const BANKS = 8, BANK = 16, PATTERNS = BANKS * BANK;
 const bankOf = i => Math.floor(i / BANK), bankName = bank => 'ABCDEFGH'[bank], patternName = i => `${bankName(bankOf(i))}${i % BANK + 1}`;
 const emptySteps = () => range(STEPS).map(() => newStep());
 const otherKind = kind => kind === 'synth' ? 'drum' : 'synth';
-const inUse = step => step.notes.length > 0 || allLocks(step).length > 0;
+const inUse = step => step.notes.length > 0 || allLocks(step).length > 0 || !!step.sound;
 
 /* "number" counts pattern changes and names the one on the screen. The engine takes no steps from an older one */
 const change = { number: 0, last: 0, asked: new Map(), copying: false };

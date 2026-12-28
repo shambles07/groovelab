@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DRIVE_NAMES, EFFECT, FILTER, FIRST_PAD_NOTE, FIRST_PAD_SETTING, P, PADS, PAD_SENDS, PAD_SETTINGS, SETTINGS, SOURCE, SYNTH, TRACKS } from '../src/engine/parameters.ts';
-import { change, decibels, lift, loudest, loudness, makeEngine, PLAIN, press, RATE, render, setPads, sharpestBend, strengthAt, type Settings } from './helpers.ts';
+import { change, decibels, lift, loudest, loudness, makeEngine, PLAIN, play, press, RATE, render, setPads, sharpestBend, step, strengthAt, tempo, type Settings } from './helpers.ts';
 import { Voice } from '../src/engine/voice.ts';
+import { Patch } from '../src/engine/patch.ts';
 
 const SYNTHS: [string, Settings][] = [
     ['analog', { synth: SYNTH.analog, macro1: .5, macro2: 0 }],
@@ -149,16 +150,16 @@ test('the two hats choke each other, however many are ringing, without a click',
 });
 
 test('choking fades out in a few milliseconds instead of cutting', () => {
-    const voice = new Voice(RATE, 1), settings = new Float64Array(SETTINGS), knobs = new Float64Array(4), n = 16;
-    Object.entries({ ...PLAIN, source: SOURCE.drum }).forEach(([name, value]) => { settings[P[name as keyof typeof P]] = value; });
+    const patch = new Patch(RATE), voice = new Voice(RATE, 1, patch), settings = new Float64Array(SETTINGS), n = 16;
+    Object.entries({ ...PLAIN, source: SOURCE.drum, ampDecay: 1000, ampRelease: 1000 }).forEach(([name, value]) => { settings[P[name as keyof typeof P]] = value; });
     /* A deep, long drum: on a smooth wave a cut would stand out most */
     settings.set([0, 4000, 0, 0, 0], FIRST_PAD_SETTING);
-    const amp = { attack: .001, decay: 1, sustain: 1, release: 1, attackCurve: 0, decayCurve: 0, releaseCurve: 0 };
-    voice.start(1, FIRST_PAD_NOTE, 1, true, settings, knobs);
+    patch.load(settings, []);
+    voice.start(1, FIRST_PAD_NOTE, 1, true, patch);
     const out = new Float32Array(RATE / 4 / n * n), right = new Float32Array(n), buses = [0, 1].map(() => ({ left: new Float32Array(n), right: new Float32Array(n) }));
     for (let at = 0; at < out.length; at += n) {
         if (at === 9600) voice.choke();
-        if (voice.active) voice.render(out.subarray(at, at + n), right, n, settings, knobs, amp, amp, buses);
+        if (voice.active) voice.render(out.subarray(at, at + n), right, n, buses);
     }
     assert.ok(loudest(out.subarray(9000, 9600)) > .1, 'it was sounding');
     assert.equal(loudest(out.subarray(9600 + RATE * .009)), 0, 'it is gone');
@@ -290,4 +291,77 @@ test('turning a drum send while it rings does not click', () => {
     padSend(engine, 0, 0, 1);
     const turned = sharpestBend(render(engine, .1).left);
     assert.ok(turned < still * 4 + .002, `${turned} against ${still}`);
+});
+
+/* ---------- Steps that bring their own sound ---------- */
+
+/** All settings in order, as the page sends them */
+function wholeSound(settings: Partial<Record<keyof typeof P, number>>): number[] {
+    const all = new Array(SETTINGS).fill(0);
+    Object.entries({ ...PLAIN, ...settings }).forEach(([name, value]) => { all[P[name as keyof typeof P]] = value; });
+    return all;
+}
+const LOW_FM = { synth: SYNTH.fm, macro2: 0, ampAttack: 1, ampDecay: 60, ampSustain: 0, ampRelease: 30 };
+function playSteps(settings: Partial<Record<keyof typeof P, number>>, steps: ReturnType<typeof step>[], guest?: number[], seconds = 1) {
+    const engine = makeEngine(settings);
+    if (guest) engine.handle({ type: 'sound', number: 1, settings: guest });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps });
+    tempo(engine, 120);
+    play(engine);
+    return { engine, ...render(engine, seconds) };
+}
+/* At 120 BPM a step is 6000 samples */
+const difference = (a: Float32Array, b: Float32Array, from: number, to: number): number => { let most = 0; for (let i = from; i < to; i++) most = Math.max(most, Math.abs(a[i] - b[i])); return most; };
+const rests = (count: number) => Array.from({ length: count }, () => step());
+
+test('a step with its own sound plays exactly that sound, and the next step the track again', () => {
+    const own = { ...LOW_FM, macro2: .6 }, other = { ...LOW_FM, macro2: 0, cutoff: 900 };
+    const mixed = playSteps(own, [step(60), step(60, { sound: 1 }), step(60), ...rests(13)], wholeSound(other));
+    const plain = playSteps(own, [step(60), step(), step(60), ...rests(13)]), guest = playSteps(other, [step(), step(60), ...rests(14)]);
+    assert.ok(difference(mixed.left, plain.left, 0, 6000) < 1e-6, 'step 1 is the track');
+    assert.ok(difference(mixed.left, guest.left, 6000, 6000 + 3000) < .01, `step 2 is the other sound: ${difference(mixed.left, guest.left, 6000, 9000)}`);
+    assert.ok(difference(mixed.left, playSteps(own, [step(60), step(60), step(60), ...rests(13)]).left, 6000, 9000) > .05, 'and not the track');
+    assert.ok(loudest(mixed.left.subarray(12000, 15000)) > .02);
+});
+
+test('a note that rings on keeps its own sound while the next step plays another, without a click', () => {
+    const long = { ...LOW_FM, ampDecay: 4000, ampSustain: .8, ampRelease: 900 }, bright = wholeSound({ ...long, macro2: .9, macro3: .5 });
+    const alone = playSteps(long, [step(36), ...rests(15)]), both = playSteps(long, [step(36), step([], { sound: 1 }), ...rests(14)], bright);
+    assert.ok(difference(alone.left, both.left, 0, 40000) < 1e-6, 'an empty step with a sound changes nothing');
+    const guest = playSteps({ ...long, macro2: .9 }, [step(36, { sound: 1 }), step(), ...rests(14)], wholeSound(long));
+    assert.ok(sharpestBend(guest.left, 5000, 40000) < .01, `${sharpestBend(guest.left, 5000, 40000)}`);
+    assert.ok(difference(alone.left, guest.left, 200, 40000) < .01, `it sounds like that sound on its own: ${difference(alone.left, guest.left, 200, 40000)}`);
+});
+
+test('a knob lock changes the sound that the step brought along', () => {
+    const quiet = { ...LOW_FM, ampSustain: 1 }, lock = [{ setting: P.cutoff, value: 60, glide: false }];
+    const open = playSteps(quiet, [step(84, { sound: 1 }), ...rests(15)], wholeSound(quiet)), shut = playSteps(quiet, [step(84, { sound: 1, locks: lock }), ...rests(15)], wholeSound(quiet));
+    assert.ok(loudest(shut.left) < loudest(open.left) / 5, `${loudest(shut.left)} ${loudest(open.left)}`);
+});
+
+test('a locked sound brings its own sends, for a synth as for the drums', () => {
+    const dry = { ...LOW_FM, send1: 0 }, wet = { ...LOW_FM, send1: 1 };
+    const echoes = (own: typeof dry, guest?: typeof dry) => {
+        const engine = makeEngine(own);
+        engine.handle({ type: 'effect', slot: 0, settings: { kind: 1, knobs: [250, .5, 1], sync: false } });
+        if (guest) engine.handle({ type: 'sound', number: 1, settings: wholeSound(guest) });
+        engine.handle({ type: 'pattern', track: 0, number: 0, steps: [step(60, { sound: guest ? 1 : 0 }), ...rests(63)] });
+        tempo(engine, 120);
+        play(engine);
+        return loudest(render(engine, .7).left.subarray(9000));
+    };
+    const usual = echoes(wet);
+    assert.ok(usual > .005, `${usual}`);
+    assert.ok(Math.abs(echoes(dry, wet) - usual) < usual * .1, `wet on a dry track: ${echoes(dry, wet)} ${usual}`);
+    assert.ok(echoes(wet, dry) < usual * .02, `dry on a wet track: ${echoes(wet, dry)}`);
+});
+
+test('many locked sounds in a row, with long notes, never run out or go wild', () => {
+    const long = { synth: SYNTH.string, macro1: .5, macro2: .8, macro3: 4000, ampSustain: 1, ampRelease: 3000 }, engine = makeEngine(long);
+    for (let i = 1; i <= 20; i++) engine.handle({ type: 'sound', number: i, settings: wholeSound({ ...long, synth: i % 3, cutoff: 300 * i }) });
+    engine.handle({ type: 'pattern', track: 0, number: 0, steps: Array.from({ length: 20 }, (_, i) => step([48 + i, 55 + i], { sound: i + 1, repeats: 1 + i % 4 })) });
+    tempo(engine, 180);
+    play(engine);
+    const { left } = render(engine, 4);
+    assert.ok(left.every(Number.isFinite) && loudest(left) <= 1 && engine.tracks[0].soundingVoices <= 8);
 });

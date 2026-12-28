@@ -122,14 +122,14 @@ test('a note being recorded is not heard twice', () => {
 });
 
 test('locks hold for one step; gliding ones slide there', () => {
-    const engine = makeEngine({ level: 0 }), track = engine.tracks[0] as unknown as { target: Float64Array };
+    const engine = makeEngine({ level: 0 }), { own } = engine.tracks[0] as unknown as { own: { target: Float64Array } };
     change(engine, { macro1: .2 });
     const macro1 = 20, silent = (locks: Parameters<typeof step>[1]) => step([], locks);
     engine.handle({ type: 'pattern', track: 0, number: 0, steps: [silent({}), silent({ locks: [{ setting: macro1, value: .8, glide: true }] }), silent({ locks: [{ setting: macro1, value: .5, glide: false }] }), silent({})] });
     tempo(engine, 60);
     play(engine);
     const seen: number[] = [];
-    render(engine, 1, block => { if (block % 47 === 23) seen.push(track.target[macro1]); });
+    render(engine, 1, block => { if (block % 47 === 23) seen.push(own.target[macro1]); });
     [.2, .2, .35, .65, .5, .5, .2, .2].forEach((value, i) => assert.ok(Math.abs(seen[i] - value) < .02, seen.map(v => v.toFixed(2)).join(' ')));
 });
 

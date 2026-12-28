@@ -61,6 +61,8 @@ class Agenda {
 
 export class Engine {
     readonly tracks: Track[];
+    /** Sounds that single steps bring along */
+    private readonly sounds = new Map<number, Float64Array>();
     readonly limiter: Limiter;
     readonly tape: Tape;
     /** Samples since the engine started */
@@ -124,6 +126,7 @@ export class Engine {
                 track.settle();
                 break;
             }
+            case 'sound': this.sounds.set(message.number, Float64Array.from(message.settings)); break;
             case 'pattern':
                 if (message.number < this.patternNumber) break;
                 this.patternNumber = message.number;
@@ -251,7 +254,7 @@ export class Engine {
             const track = this.tracks[i], count = track.steps.length;
             if (!count) continue;
             const step = track.steps[place % count];
-            track.enterStep(step);
+            track.enterStep(step, step.sound ? this.sounds.get(step.sound) : undefined);
             /* Where a track has tape, the tape plays it. Otherwise every loop would double the pattern */
             if (this.tape.covers(i)) continue;
             if (!step.notes.length || !conditionMet(step.condition, Math.floor(place / count)) || (this.dice.next() + 1) / 2 >= step.chance) continue;

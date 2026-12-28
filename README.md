@@ -56,6 +56,16 @@ There are eight banks, A to H, of 16 patterns. Each holds the steps of all six t
 - While the music plays, the pattern you choose starts when the longest track reaches its end. Tap the current one to stay after all.
 - Shift [ and Shift ] go to the previous and next pattern in the bank.
 
+### Presets and sound locks
+
+Press the name of the sound, then **Presets**.
+
+- **Save this sound** keeps how the track sounds: engine, knobs, filter, drive, envelopes, motion, chords, level, pan and sends. The steps are not part of it. Type a name, or save to keep the one it suggests. A drum preset holds all 16 sounds.
+- Tap a preset to load it onto the track. Undo brings the old sound back. **Edit**, then a preset, renames or deletes it.
+- A step can play a preset instead of the sound of its track: hold the step and press **Sound**, or use the **Sound** lane. Synth tracks take synth presets, drum tracks take drum presets. A dot marks the step. Knobs you turn while holding it change that step only.
+- Volume, pan, mute and the order of filter and drive stay with the track. A song keeps its own copy of the sounds its steps use, so it stays the same when you change or delete a preset.
+- Presets stay in the browser you saved them in.
+
 Patterns, sounds and tempo are saved in your browser as you work. Settings, **Start over** brings back the example.
 
 ## Mixer

@@ -270,3 +270,41 @@ test('work from before the longer Decay knob keeps its lengths, in the open patt
     }
     await context.close();
 });
+
+test('a preset keeps the sound without the steps, and a step can play it instead of its track', async () => {
+    const page = await open(), evaluate = page.evaluate.bind(page);
+    await evaluate(`run('track', 2); track().values[loaded('synth')][0] = .2; run('tab', 'presets'); run('nameBox', 'new')`);
+    const suggested = await evaluate(`$('#namer input').placeholder`);
+    await evaluate(`$('#namer').requestSubmit()`);
+    assert.deepEqual(await evaluate(`state.presets.map(p => p.name)`), [suggested]);
+    assert.ok(!(await evaluate(`JSON.stringify(state.presets)`) as string).includes('"notes"'));
+
+    await evaluate(`track().values[loaded('synth')][0] = .9; run('lockSound', 3, versionOf(state.presets[0]))`);
+    assert.deepEqual(await evaluate(`[guestOf(track().steps[3]).values[loaded('synth')][0], track().values[loaded('synth')][0]]`), [.2, .9]);
+
+    /* Deleting the preset leaves the song alone, also after opening the page again */
+    await evaluate(`shelfView.naming = state.presets[0].id; run('deletePreset')`);
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await page.waitForFunction('window.ready');
+    assert.deepEqual(await evaluate(`[state.presets.length, guestName(state.tracks[2].steps[3].sound), soundChoices().length]`), [0, suggested, await evaluate(`state.lead`) === 2 ? 2 : 1]);
+    await page.close();
+});
+
+test('a drum step with another kit is heard as that kit', async () => {
+    const page = await open(), evaluate = page.evaluate.bind(page);
+    /* The preset is the same kit behind a closed filter, so the locked step is the quiet one */
+    await page.keyboard.press('ShiftLeft');
+    await page.waitForFunction('sound.running');
+    await evaluate(`state.tracks.forEach((t, i) => { if (i !== 1) t.alts.track[0] = 1; t.values.track[2] = t.values.track[3] = 0; }); run('track', 1)`);
+    assert.equal(await evaluate(`track().source`), 'drum');
+    await evaluate(`track().steps = Array.from({ length: 16 }, (_, i) => i % 8 ? newStep() : newStep(38)); 0`);
+    await evaluate(`const kept = structuredClone(track().values); track().values[loaded('filter')][0] = 0; run('savePreset', 'Shut'); track().values = kept; run('lockSound', 8, versionOf(state.presets[0]))`);
+    await evaluate(`run('play', 'pattern')`);
+    await page.waitForFunction(`live.position >= 16`);
+    const { rate, left } = await take(page), step = rate * 60 / 104 / 4, starts = [0, 0], first = left.findIndex(v => Math.abs(v) > .01);
+    starts[0] = loudest(left.subarray(first, first + 3 * step));
+    starts[1] = loudest(left.subarray(first + 8 * step - 200, first + 11 * step));
+    assert.ok(starts[1] < starts[0] * .6, `${starts}`);
+    await page.close();
+});

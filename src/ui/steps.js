@@ -65,6 +65,16 @@ const STEP_LANES = {
             return `<b>${text}</b><span class="times">${range(of).map(i => `<s class="${(i + 1 === on) !== but ? 'on' : ''}"></s>`).join('')}</span>`;
         },
     },
+    /* Which sound a step plays with: its track's own, or one of your presets */
+    sound: {
+        name: 'Sound', about: 'A preset that this step plays instead of the sound of its track', travel: () => 200,
+        param: () => { const choices = soundChoices(); return { name: 'Sound', options: choices.map(id => id ? guestName(id) : 'Own'), lo: 0, hi: choices.length - 1, step: 1, unit: '', start: 0 }; },
+        get problem() { return soundChoices().length > 1 ? '' : `Save a ${track().source} preset first: press the name of the sound, then Presets`; },
+        read: step => Math.max(0, soundChoices().indexOf(step.sound)), write: (step, v) => setSound(step, soundChoices()[v]),
+        text: step => guestOf(step) ? safeText(guestName(step.sound)) : 'Own',
+        draw: (step, text) => guestOf(step) ? filled(text) : `<b>${text}</b>`,
+        pick: n => run('chooseSound', n),
+    },
     /* The knob you last touched, as a value for every step: the same locks you get by holding a step */
     lock: {
         always: true, about: 'The knob you touched last, set for one step at a time', param: () => variant().params[state.knob],
@@ -166,7 +176,7 @@ function stepName({ notes }) {
     return raised(chord.length > 6 ? `${single} +${notes.length - 1}` : chord);
 }
 /* A second line of words for screen readers: everything the lanes would show */
-const describeStep = (n, step) => [`Step ${n + 1}`, step.notes.length ? step.notes.map(note => midiName(note.note)).join(' ') : 'off', step.ratchet > 1 && `${step.ratchet} repeats`, step.chance < 100 && `${step.chance}% chance`, step.condition !== 'Always' && step.condition, allLocks(step).length && `${allLocks(step).length} locked`].filter(Boolean).join(', ');
+const describeStep = (n, step) => [`Step ${n + 1}`, step.notes.length ? step.notes.map(note => midiName(note.note)).join(' ') : 'off', step.ratchet > 1 && `${step.ratchet} repeats`, step.chance < 100 && `${step.chance}% chance`, step.condition !== 'Always' && step.condition, guestOf(step) && `sound ${guestName(step.sound)}`, allLocks(step).length && `${allLocks(step).length} locked`].filter(Boolean).join(', ');
 
 /* A step that you, or a recording, switch on or off pops. Another page, pattern or track runs in from the left */
 let stepsBefore = { key: '', on: [] };
@@ -187,7 +197,7 @@ function buildSteps() {
         el.classList.toggle('maybe', on && (step.chance < 100 || step.condition !== 'Always'));
         el.setAttribute('aria-pressed', on); el.setAttribute('aria-label', step ? describeStep(n, step) : `Step ${n + 1}, past the end`);
         const locks = step ? allLocks(step) : [], repeats = step?.ratchet || 1;
-        el.innerHTML = `<span class="parts">${'<i></i>'.repeat(repeats)}</span><em>${n + 1}</em><span class="locks">${locks.some(l => !l.glide) ? '<i></i>' : ''}${locks.some(l => l.glide) ? '<i class="glide"></i>' : ''}</span><b class="name">${on ? stepName(step) : ''}</b><b class="letter">${keyLabel(PADS[i])}</b>`;
+        el.innerHTML = `<span class="parts">${'<i></i>'.repeat(repeats)}</span><em>${n + 1}</em><span class="locks">${guestOf(step) ? '<i class="guest"></i>' : ''}${locks.some(l => !l.glide) ? '<i></i>' : ''}${locks.some(l => l.glide) ? '<i class="glide"></i>' : ''}</span><b class="name">${on ? stepName(step) : ''}</b><b class="letter">${keyLabel(PADS[i])}</b>`;
     });
     $$('.cell').forEach(el => {
         const lane = STEP_LANES[shown[el.dataset.place]], n = first + +el.dataset.col, step = steps[n], on = !!step && (step.notes.length > 0 || (lane.always && !lane.problem));
@@ -218,7 +228,8 @@ function paintStepTools() {
     $('#seqtools').innerHTML = edit
         ? `<div class="title"><b>Step ${state.edit + 1}</b><span class="count">${allLocks(edit).length} locked</span></div>
             <div class="toggle" role="radiogroup" aria-label="How locks move">${choice(false, 'Jump', 'The locked setting changes at once', 'jump')}${choice(true, 'Glide', 'Slides there from the step before, or from the sound&#39;s own setting', 'glide')}</div>
-            <button class="plain" data-do="clearLocks" ${tipFor('Clear locks', 'Takes every locked knob off this step', '')}><span>Clear</span></button><button class="plain" data-do="editStep:none"><span>Done</span></button>`
+            <button class="field chooser" data-do="chooseSound" ${tipFor('Sound of this step', 'Choose a preset to play instead of the sound of the track', '')}>${guestOf(edit) ? `<b>${safeText(guestName(edit.sound))}</b>` : '<small>Sound</small><b>Own</b>'}</button>
+            <div class="pair"><button class="plain" data-do="clearLocks" ${tipFor('Clear locks', 'Takes every locked knob off this step', '')}><span>Clear</span></button><button class="plain" data-do="editStep:none"><span>Done</span></button></div>`
         : `${patternButton()}<button class="field turn" data-do="nextSheet" ${tipFor('Page', 'Next page of 16 steps', 'BracketRight')}><small>Page</small><b>${state.sheet + 1}:${pages}</b></button>
             <div class="lamps ${pages > 4 ? 'two' : ''}">${range(pages).map(i => `<button class="sheet" data-sheet="${i}" aria-current="${i === state.sheet}" aria-label="Page ${i + 1} of ${pages}" data-title="Page ${i + 1} of ${pages}" data-about="Steps ${i * STEPS + 1} to ${Math.min(steps.length, (i + 1) * STEPS)}">${led()}</button>`).join('')}</div>
             <div class="lengths"><button class="field" data-entry="length" ${tipFor('Length', 'How many steps this track has, up to 128', '')}><small>Length</small><b>${steps.length}</b></button>${live.onTape ? `<button class="plain on" data-do="mode:tape" data-title="The tape plays this track" data-about="Its steps rest meanwhile. Erase the tape to hear them again">${ICONS.tape}</button>` : ''}</div>`;
@@ -284,6 +295,7 @@ function stepUnder(held, event) {
 }
 /* A press without a drag: pick from a list, or type */
 function typeCell({ id, n, el }) {
+    if (STEP_LANES[id].pick) return STEP_LANES[id].pick(n);
     const lane = STEP_LANES[id], p = lane.param(), step = () => track().steps[n], set = real => { remember(); run('laneSet', n, id, real); };
     if (p.options) openMenu(el, p.options, p.options[Math.round(lane.read(step()))], (word, i) => set(i));
     else openPad({ p, get: () => toUnit(p, lane.read(step())), set: v => set(toReal(p, v)), clear: lane.clear && lockOf(step(), state.knob) && (() => run('laneClear', n, id)) }, el);
