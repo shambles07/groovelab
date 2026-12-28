@@ -585,7 +585,7 @@ function buildKeys() {
     const want = `${face()} ${state.octave} ${Object.keys(labels).length}`;
     if (want === builtFace) return;
     builtFace = want;
-    const inside = (code, midi, text) => `<b class="letter">${keyLabel(code)}</b><span class="long">${text || raised(midiName(midi))}</span><em>${midi}</em>`, midiOf = n => 60 + n + 12 * state.octave;
+    const inside = (code, midi, text) => `<span class="long">${text || raised(midiName(midi))}</span><b class="letter">${keyLabel(code)}</b><em>${midi}</em>`, midiOf = n => 60 + n + 12 * state.octave;
     $('#keys').innerHTML = face() === 'piano'
         ? WHITE.map((n, i) => `<div class="key white" data-note="${n}" data-midi="${midiOf(n)}" style="left:${i * 10}%">${inside(LOWER[i], midiOf(n))}</div>`).join('') + BLACK.map((n, i) => n === null ? '' : `<div class="key black" data-note="${n}" data-midi="${midiOf(n)}" style="left:${i * 10 - 3.2}%">${inside(UPPER[i], midiOf(n))}</div>`).join('')
         : `<div class="pads">${PADS.map((code, i) => { const n = i < 8 ? i + 8 : i - 8; return `<div class="key" data-note="${n}" data-midi="${DRUM_BASE + n}">${DRUM_ICONS[n]}${inside(code, DRUM_BASE + n, DRUMS[n])}<span class="short">${DRUMS_SHORT[n]}</span></div>`; }).join('')}</div>`;
