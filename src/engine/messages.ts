@@ -94,6 +94,9 @@ export type ToEngine =
     | { type: 'noteOn'; track: number; note: number; velocity: number; delay: number }
     | { type: 'noteOff'; track: number; note: number }
     | { type: 'allNotesOff' }
+    /** The modulation wheel, and pressure on the keys: "note" is one key, or -1 for all. Both 0 to 1 */
+    | { type: 'wheel'; track: number; value: number }
+    | { type: 'touch'; track: number; note: number; value: number }
     /** "heard" is the newest take the interface knows of */
     | { type: 'clips'; track: number; clips: Clip[]; heard: number }
     | { type: 'lane'; track: number; lane: Lane }
@@ -137,8 +140,8 @@ export interface TapeStatus {
 
 export type FromEngine =
     /** Sent about 45 times a second. "time" is the audio clock when "beat" was true. "levels" are the
-        peaks of each track, left then right. "loudness" is the average of the finished mix, left and right */
-    | { type: 'status'; time: number; beat: number; levels: number[]; loudness: number[]; load: number; voices: number; limiter: number; run: number; tape: TapeStatus }
+        peaks of each track, left then right. "lfos" has six numbers for each track, see describe() in track.ts. "loudness" is the average of the finished mix, left and right */
+    | { type: 'status'; time: number; beat: number; levels: number[]; lfos: number[]; loudness: number[]; load: number; voices: number; limiter: number; run: number; tape: TapeStatus }
     /** A step began. "played" has one bit for each track that sounded. "number" is the pattern it is from,
         and "start" the position where that pattern began */
     | { type: 'step'; position: number; played: number; number: number; start: number; run: number }

@@ -27,7 +27,31 @@ export const FIRST_SMOOTH = P.macro1;
 export const FIRST_PAD_SETTING = NAMES.length;
 export const PAD_SETTINGS = 7;
 export const PAD_SENDS = 5;
-export const SETTINGS = NAMES.length + PADS * PAD_SETTINGS;
+
+/** Then six for each LFO: its wave, how fast it turns (in Hz, or in turns per beat when it follows the tempo),
+    1 if it does, what a note does to it, where the wave starts (for random: how smooth it is), and its fade
+    in seconds. A fade below nothing fades in, above it out */
+export const LFOS = 2;
+export const FIRST_LFO = FIRST_PAD_SETTING + PADS * PAD_SETTINGS;
+export const LFO_SETTINGS = 6;
+export const LFO = { wave: 0, rate: 1, sync: 2, mode: 3, start: 4, fade: 5 } as const;
+
+/** Then the modulation grid. First, what counts as "velocity and touch" */
+export const TOUCH_MODE = FIRST_LFO + LFOS * LFO_SETTINGS;
+export const TOUCH = { both: 0, velocity: 1, touch: 2 } as const;
+/** Its columns: the setting that is moved (0 for none), how far a full push takes it, 1 if that is a factor
+    and not a distance, and the lowest and highest it may get */
+export const COLUMNS = 8;
+export const FIRST_COLUMN = TOUCH_MODE + 1;
+export const COLUMN_SETTINGS = 5;
+/** Two things can be moved that are not a knob, or not of one note: these numbers stand for them. A drum's own
+    settings are named by those of the first pad */
+export const PITCH = P.synth;
+/** And its crossings: how much each source moves each column, -1 to 1 */
+export const SOURCES = 7;
+export const FIRST_AMOUNT = FIRST_COLUMN + COLUMNS * COLUMN_SETTINGS;
+
+export const SETTINGS = FIRST_AMOUNT + SOURCES * COLUMNS;
 
 export const SOURCE = { synth: 0, drum: 1 } as const;
 export const SYNTH = { analog: 0, fm: 1, string: 2 } as const;

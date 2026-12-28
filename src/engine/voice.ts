@@ -8,6 +8,7 @@ import { Drive } from './drive.ts';
 import { makeGenerators, playableHz, type Generator, type Playing } from './synths.ts';
 import { DrumMachine } from './drums.ts';
 import type { Patch } from './patch.ts';
+import { Modulation, type Hands } from './modulation.ts';
 
 /** How far the filter envelope can push the cutoff, in octaves */
 const ENVELOPE_REACH = 7;
@@ -28,6 +29,9 @@ export interface Bus {
     readonly right: Float32Array;
 }
 
+/** Panning turns the other side down, as on the mixer. "toward" is above 0 when the sound moves to this side */
+const sideGain = (toward: number): number => (toward < 0 ? Math.cos(toward * Math.PI / 2) : 1);
+
 export class Voice {
     /** Raised at every start. A note-off must name the start it belongs to */
     serial = 0;
@@ -36,6 +40,9 @@ export class Voice {
     live = false;
     /** The sound this note plays with */
     patch: Patch;
+
+    /** What moves this note's settings while it sounds */
+    readonly modulation: Modulation;
 
     private readonly trackPatch: Patch;
     private readonly loudness: Envelope;
@@ -54,6 +61,14 @@ export class Voice {
     private pad = 0;
     private readonly playing: Playing = { hz: 440.5, energy: .5 };
     private velocity = 0;
+    /** Pitch of the note before anything moves it */
+    private hz = 440.5;
+    /** How far it has been moved, in semitones */
+    private bend = 0;
+    /** Volume at the end of the last chunk, and that of each side */
+    private gain = 0;
+    private sideLeft = 1;
+    private sideRight = 1;
     /** 1 while the note may sound. Being choked takes it to 0 */
     private open = 1;
     private choked = false;
@@ -64,12 +79,13 @@ export class Voice {
     /** How much of this drum goes to each effect at the moment */
     private readonly sent = new Float64Array(EFFECT_SLOTS);
 
-    constructor(sampleRate: number, seed: number, trackPatch: Patch) {
+    constructor(sampleRate: number, seed: number, trackPatch: Patch, hands: Hands) {
         this.sampleRate = sampleRate;
         this.patch = this.trackPatch = trackPatch;
         this.tailFade = Math.exp(-1 / (sampleRate * TAIL));
         this.loudness = new Envelope(sampleRate);
         this.movement = new Envelope(sampleRate);
+        this.modulation = new Modulation(sampleRate, trackPatch, hands, this.loudness, this.movement);
         this.generators = makeGenerators(sampleRate, seed);
         this.drums = new DrumMachine(sampleRate, seed + 7);
         this.filter = new StereoFilter(sampleRate);
@@ -103,7 +119,12 @@ export class Voice {
         this.isDrum = settings[P.source] === SOURCE.drum;
         this.synth = settings[P.synth];
         this.pad = clamp(note - FIRST_PAD_NOTE, 0, PADS - 1);
-        this.playing.hz = playableHz(noteToHz(note), this.sampleRate);
+        this.modulation.start(patch, note, velocity, live, serial, this.isDrum ? this.pad : -1);
+        this.hz = noteToHz(note);
+        this.playing.hz = this.bentHz();
+        this.gain = 0;
+        this.sideLeft = sideGain(-this.modulation.pan);
+        this.sideRight = sideGain(this.modulation.pan);
         this.filter.reset();
         this.drive.reset();
         this.playing.energy = 0;
@@ -115,7 +136,12 @@ export class Voice {
         this.choked = false;
         for (let s = 0; s < EFFECT_SLOTS; s++) this.sent[s] = this.sendOf(s);
         if (this.isDrum) this.drums.start(this.pad, settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + 4] === 1);
-        else this.generators[this.synth].start(this.playing, patch.knobs);
+        else this.generators[this.synth].start(this.playing, this.modulation.knobs);
+    }
+
+    private bentHz(): number {
+        this.bend = this.modulation.pitch;
+        return playableHz(this.hz * 2 ** (this.modulation.pitch / 12), this.sampleRate);
     }
 
     release(): void {
@@ -131,19 +157,22 @@ export class Voice {
     /** What this note adds to an effect by itself. A synth goes there with its whole track, so a note
         with another sound only adds the difference. It may be less than nothing */
     private sendOf(slot: number): number {
-        const settings = this.patch.now;
+        const { settings } = this.modulation;
         if (this.isDrum) return settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + PAD_SENDS + slot] ** 2;
-        if (this.patch === this.trackPatch || settings[P.driveAfter]) return 0;
+        if (settings === this.trackPatch.now || settings[P.driveAfter]) return 0;
         return settings[P.send1 + slot] ** 2 - this.trackPatch.now[P.send1 + slot] ** 2;
     }
 
     /** Adds n samples of this note to the track. Drums also add themselves to the effects, each as much as it wants */
     render(trackLeft: Float32Array, trackRight: Float32Array, n: number, buses: Bus[]): void {
-        const { left, right, loudness, movement } = this, { now: settings, knobs, amp, mod } = this.patch;
+        const { left, right, loudness, movement, modulation } = this;
+        modulation.advance(n);
+        const { settings, knobs, amp, mod } = modulation;
         if (this.isDrum) {
             this.drums.render(left, right, n, settings, FIRST_PAD_SETTING + this.pad * PAD_SETTINGS);
             if (this.drums.finished) loudness.reset();
         } else {
+            if (modulation.pitch !== this.bend) this.playing.hz = this.bentHz();
             this.playing.energy = loudness.level * this.velocity;
             this.generators[this.synth].render(left, right, n, this.playing, knobs);
         }
@@ -158,15 +187,19 @@ export class Voice {
         this.filter.process(left, right, n, settings[P.filterType], settings[P.filterSlope]);
 
         /* The loudness slides from where it was to where it is now, with no steps */
-        const strength = VOICE_LEVEL * this.velocity ** 1.5, before = loudness.level * strength * this.open;
+        const before = this.gain;
         loudness.advance(n, amp);
         if (this.choked) this.open = Math.max(0, this.open - n / (this.sampleRate * CHOKE));
-        const slope = (loudness.level * strength * this.open - before) / n, fade = this.tailFade;
+        this.gain = loudness.level * VOICE_LEVEL * this.velocity ** 1.5 * this.open * modulation.volume;
+        const slope = (this.gain - before) / n, fromLeft = this.sideLeft, fromRight = this.sideRight;
+        this.sideLeft = sideGain(-modulation.pan);
+        this.sideRight = sideGain(modulation.pan);
+        const slopeLeft = (this.sideLeft - fromLeft) / n, slopeRight = (this.sideRight - fromRight) / n, fade = this.tailFade;
         let { tailLeft, tailRight } = this, l = 0, r = 0;
         for (let i = 0; i < n; i++) {
             const gain = before + slope * (i + 1);
-            l = left[i] * gain + tailLeft;
-            r = right[i] * gain + tailRight;
+            l = left[i] * gain * (fromLeft + slopeLeft * (i + 1)) + tailLeft;
+            r = right[i] * gain * (fromRight + slopeRight * (i + 1)) + tailRight;
             trackLeft[i] += left[i] = l;
             trackRight[i] += right[i] = r;
             tailLeft *= fade;

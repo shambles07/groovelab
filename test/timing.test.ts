@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepBeat, conditionMet } from '../src/engine/sequencer.ts';
 import { syncedTime } from '../src/engine/effects.ts';
+import { P } from '../src/engine/parameters.ts';
 import type { Engine } from '../src/engine/engine.ts';
 import { change, lift, loudest, makeEngine, play, press, RATE, render, step, tempo } from './helpers.ts';
 
@@ -124,7 +125,7 @@ test('a note being recorded is not heard twice', () => {
 test('locks hold for one step; gliding ones slide there', () => {
     const engine = makeEngine({ level: 0 }), { own } = engine.tracks[0] as unknown as { own: { target: Float64Array } };
     change(engine, { macro1: .2 });
-    const macro1 = 20, silent = (locks: Parameters<typeof step>[1]) => step([], locks);
+    const { macro1 } = P, silent = (locks: Parameters<typeof step>[1]) => step([], locks);
     engine.handle({ type: 'pattern', track: 0, number: 0, steps: [silent({}), silent({ locks: [{ setting: macro1, value: .8, glide: true }] }), silent({ locks: [{ setting: macro1, value: .5, glide: false }] }), silent({})] });
     tempo(engine, 60);
     play(engine);

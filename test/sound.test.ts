@@ -150,7 +150,7 @@ test('the two hats choke each other, however many are ringing, without a click',
 });
 
 test('choking fades out in a few milliseconds instead of cutting', () => {
-    const patch = new Patch(RATE), voice = new Voice(RATE, 1, patch), settings = new Float64Array(SETTINGS), n = 16;
+    const patch = new Patch(RATE), voice = new Voice(RATE, 1, patch, { wheel: 0, touch: 0, keys: new Float64Array(128) }), settings = new Float64Array(SETTINGS), n = 16;
     Object.entries({ ...PLAIN, source: SOURCE.drum, ampDecay: 1000, ampRelease: 1000 }).forEach(([name, value]) => { settings[P[name as keyof typeof P]] = value; });
     /* A deep, long drum: on a smooth wave a cut would stand out most */
     settings.set([0, 4000, 0, 0, 0], FIRST_PAD_SETTING);

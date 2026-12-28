@@ -155,6 +155,8 @@ export class Engine {
                 this.forgetLiveNote(message.track, message.note);
                 this.tracks[message.track].liveNoteOff(message.note);
                 break;
+            case 'wheel': this.tracks[message.track].turnWheel(message.value); break;
+            case 'touch': this.tracks[message.track].press(message.note, message.value); break;
             case 'allNotesOff':
                 this.agenda.clear(LIVE_NOTE_ON);
                 for (const track of this.tracks) track.releaseAll(true);
@@ -197,6 +199,7 @@ export class Engine {
             }
         }
         if (restart) {
+            for (const track of this.tracks) track.restart();
             this.beat = this.nextStepBeat = this.nextClickBeat = 0;
             this.position = -1;
             this.patternStart = 0;
@@ -304,7 +307,7 @@ export class Engine {
         mixRight.fill(0);
         for (let t = 0; t < TRACKS; t++) {
             const track = this.tracks[t];
-            track.renderNotes(n, Math.min(1, progress));
+            track.renderNotes(n, Math.min(1, progress), this.bpm);
             this.tape.render(t, track.left, track.right, n);
             track.finish(n);
             for (let i = 0; i < n; i++) {

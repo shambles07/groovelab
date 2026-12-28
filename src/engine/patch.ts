@@ -2,7 +2,8 @@
    heard right now. Every track has one for its own sound. A step with a sound of its own
    borrows another, and the notes it starts keep that one until they have faded. */
 
-import { P, FIRST_SMOOTH, FIRST_PAD_SETTING, SETTINGS } from './parameters.ts';
+import { COLUMNS, COLUMN_SETTINGS, FIRST_AMOUNT, FIRST_COLUMN, FIRST_PAD_SETTING, FIRST_SMOOTH, LFOS, P, SETTINGS, SOURCES } from './parameters.ts';
+import { speedOf } from './lfo.ts';
 import { clamp, glideAmount, mix } from './maths.ts';
 import type { EnvelopeSettings } from './envelope.ts';
 import type { Lock } from './messages.ts';
@@ -11,7 +12,25 @@ const MOST_LOCKS = 64;
 /** Knobs settle in this many seconds: quick to the ear, but free of clicks */
 const SMOOTHING = .005;
 
-const envelopeSettings = (): EnvelopeSettings => ({ attack: 0, decay: 0, sustain: 0, release: 0, attackCurve: 0, decayCurve: 0, releaseCurve: 0 });
+export const envelopeSettings = (): EnvelopeSettings => ({ attack: 0, decay: 0, sustain: 0, release: 0, attackCurve: 0, decayCurve: 0, releaseCurve: 0 });
+
+/** The two envelopes as they are in these settings. A millisecond is the shortest stage that does not click */
+export function readEnvelopes(settings: Float64Array, amp: EnvelopeSettings, mod: EnvelopeSettings): void {
+    amp.attack = Math.max(.001, settings[P.ampAttack] / 1000);
+    amp.decay = Math.max(.001, settings[P.ampDecay] / 1000);
+    amp.sustain = clamp(settings[P.ampSustain], 0, 1);
+    amp.release = Math.max(.003, settings[P.ampRelease] / 1000);
+    amp.attackCurve = settings[P.ampAttackCurve];
+    amp.decayCurve = settings[P.ampDecayCurve];
+    amp.releaseCurve = settings[P.ampReleaseCurve];
+    mod.attack = Math.max(.001, settings[P.modAttack] / 1000);
+    mod.decay = Math.max(.001, settings[P.modDecay] / 1000);
+    mod.sustain = clamp(settings[P.modSustain], 0, 1);
+    mod.release = Math.max(.003, settings[P.modRelease] / 1000);
+    mod.attackCurve = settings[P.modAttackCurve];
+    mod.decayCurve = settings[P.modDecayCurve];
+    mod.releaseCurve = settings[P.modReleaseCurve];
+}
 
 export class Patch {
     /** What is sounding right now */
@@ -19,6 +38,11 @@ export class Patch {
     readonly knobs = new Float64Array(4);
     readonly amp = envelopeSettings();
     readonly mod = envelopeSettings();
+    /** Whether the modulation grid does anything */
+    moves = false;
+    /** How far each LFO has come that runs on whatever you play, in turns */
+    readonly turns = new Float64Array(LFOS);
+    bpm = 120;
 
     /** What the knobs say, and what this step makes of it */
     private readonly set = new Float64Array(SETTINGS);
@@ -48,13 +72,14 @@ export class Patch {
         this.untouched = false;
     }
 
-    /** Becomes another sound at once. Only for a patch that no note is using */
-    load(sound: Float64Array, locks: Lock[]): void {
+    /** Becomes another sound at once. Only for a patch that no note is using. "seconds" is how long the music has played */
+    load(sound: Float64Array, locks: Lock[], seconds = 0): void {
         this.set.set(sound);
         this.leaveStep();
         this.enterStep(locks);
         this.now.set(this.target);
         this.snapJumps();
+        for (let i = 0; i < LFOS; i++) this.turns[i] = speedOf(this.now, i, this.bpm) * seconds;
     }
 
     enterStep(locks: Lock[]): void {
@@ -92,31 +117,32 @@ export class Patch {
         for (let i = 0; i < this.lockCount; i++) if (this.lockGlides[i]) this.target[this.lockSetting[i]] = mix(this.lockFrom[i], this.lockTo[i], progress);
         this.snapJumps();
         this.slideKnobs(n);
+        for (let i = 0; i < LFOS; i++) this.turns[i] += speedOf(this.now, i, this.bpm) * n / this.sampleRate;
     }
 
     /** Switches and stage lengths jump to their new value */
     snapJumps(): void {
         const { now, target, amp, mod } = this;
         for (let i = 0; i < FIRST_SMOOTH; i++) now[i] = target[i];
-        for (let i = FIRST_PAD_SETTING; i < SETTINGS; i++) now[i] = target[i];
-        /* A millisecond is the shortest stage that does not click */
-        amp.attack = Math.max(.001, now[P.ampAttack] / 1000);
-        amp.decay = Math.max(.001, now[P.ampDecay] / 1000);
-        amp.release = Math.max(.003, now[P.ampRelease] / 1000);
-        amp.attackCurve = now[P.ampAttackCurve];
-        amp.decayCurve = now[P.ampDecayCurve];
-        amp.releaseCurve = now[P.ampReleaseCurve];
-        mod.attack = Math.max(.001, now[P.modAttack] / 1000);
-        mod.decay = Math.max(.001, now[P.modDecay] / 1000);
-        mod.release = Math.max(.003, now[P.modRelease] / 1000);
-        mod.attackCurve = now[P.modAttackCurve];
-        mod.decayCurve = now[P.modDecayCurve];
-        mod.releaseCurve = now[P.modReleaseCurve];
+        for (let i = FIRST_PAD_SETTING; i < FIRST_AMOUNT; i++) now[i] = target[i];
+        readEnvelopes(now, amp, mod);
+        this.moves = this.hasRoutes();
+    }
+
+    /** Whether anything in the modulation grid is in use */
+    private hasRoutes(): boolean {
+        const { now, target } = this;
+        for (let c = 0; c < COLUMNS; c++) if (now[FIRST_COLUMN + c * COLUMN_SETTINGS]) for (let s = 0; s < SOURCES; s++) {
+            const at = FIRST_AMOUNT + s * COLUMNS + c;
+            if (target[at] || Math.abs(now[at]) > 1e-5) return true;
+        }
+        return false;
     }
 
     private slideKnobs(n: number): void {
         const { now, target, knobs } = this, amount = glideAmount(n, this.sampleRate, SMOOTHING);
         for (let i = FIRST_SMOOTH; i < FIRST_PAD_SETTING; i++) now[i] += (target[i] - now[i]) * amount;
+        for (let i = FIRST_AMOUNT; i < SETTINGS; i++) now[i] += (target[i] - now[i]) * amount;
         for (let i = 0; i < 4; i++) knobs[i] = now[P.macro1 + i];
         this.amp.sustain = clamp(now[P.ampSustain], 0, 1);
         this.mod.sustain = clamp(now[P.modSustain], 0, 1);
