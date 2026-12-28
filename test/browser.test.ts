@@ -308,3 +308,38 @@ test('a drum step with another kit is heard as that kit', async () => {
     assert.ok(starts[1] < starts[0] * .6, `${starts}`);
     await page.close();
 });
+
+test('the modulation grid on the page is what the engine plays', async () => {
+    const page = await open(), sides = async () => {
+        await page.evaluate('recorded = []');
+        await page.keyboard.down('a');
+        await page.waitForTimeout(400);
+        await page.keyboard.up('a');
+        const { left, right } = await take(page);
+        await page.waitForTimeout(700);
+        return loudness(left) / loudness(right);
+    };
+    await page.click('.brand');
+    await page.evaluate("track().values.track[1] = .5; track().values['env-amp'][3] = .2; refresh()");
+    const before = await sides();
+    await page.keyboard.press('0');
+    await page.keyboard.press('0');
+    /* Keys, a low note and velocity all come from one key press. Velocity to pan, all the way */
+    await page.click('[data-cross="6:3"]');
+    await page.keyboard.press("'");
+    await page.keyboard.type('100');
+    await page.keyboard.press('Enter');
+    const after = await sides();
+    assert.ok(before > .7 && before < 1.4, `in the middle: ${before}`);
+    assert.ok(after < .5, `to the right: ${after}`);
+    await page.close();
+});
+
+test('Alt 1 and Alt 2 turn the track into a synth or drums', async () => {
+    const page = await open();
+    await page.keyboard.press('Alt+Digit2');
+    assert.equal(await page.evaluate('track().source'), 'drum');
+    await page.keyboard.press('Alt+Digit1');
+    assert.equal(await page.evaluate('track().source'), 'synth');
+    await page.close();
+});

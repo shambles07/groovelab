@@ -39,7 +39,36 @@ Tap a step to switch it on or off, or hold it and turn a knob to change that kno
 
 Choose a knob with C, V, B or N, then turn it with the up and down arrows; Shift makes smaller steps. The keyboard helper (Shift ' or Settings) stands beside the panel. It shows the keys you hold down, and what each key does at that moment, such as the value an arrow would bring. Shift / shows the keys on the buttons themselves.
 
+| Keys | What they do |
+| --- | --- |
+| 1 to 4 | Synth, Drum, Tape, Mixer |
+| Shift 1 to Shift 6 | Track 1 to 6. With Alt as well, select several |
+| Alt 1, Alt 2 | Turn this track into a synth, or into drums |
+| 5 to 0 | Filter, Drive, FX 1, FX 2, Envelope, Motion |
+| 0 again | The modulation grid |
+
+On Linux, Chrome keeps Alt 1 and Alt 2 for its tabs. There, hold Shift and click Synth or Drum.
+
 The colour, slant and boldness of the displays are in Settings. Seven segments cannot draw every word, so long ones are shortened: Minor 7 is MIN7.
+
+## How loud each drum is
+
+Scroll over a drum pad. By touch, press the on-screen Shift button and drag up or down on a pad; Shift and a mouse drag do the same. A double-click with Shift goes back to 0 dB. The line at the bottom of each pad shows its level.
+
+## Motion
+
+Every track has two LFOs and a grid that says what moves what. Open **Motion** (0), then **Grid** (0 again).
+
+- **Grid**: seven sources down the side, eight targets across. Choose a crossing, then turn the last knob, or drag or scroll on the crossing itself. The amount is part of the target knob's whole travel, up or down; for Pitch, 100 is an octave. Click a target to point its column at another knob.
+- **Velo + Touch** adds up how hard you hit a key and how hard you press on after that. Click the name to use only one. The wheel and pressure need a MIDI keyboard, so they do not work on an iPad, whose browsers have no MIDI.
+- **Wave**: triangle, sine, square, saw, expo, ramp or random. Expo and ramp push one way only.
+- **Rate**: in Hz, or with Sync in note lengths: 1/8. is dotted, 1/8T a triplet. Random takes eight new values each turn.
+- **Start**: where in the wave a note begins. For random it is **Smooth**. Its button says what a note does: Free runs on, Trig starts again, Hold keeps the value it finds, One stops after a turn and Half after half of one.
+- **Fade**: left of the middle fades in, right fades out.
+
+The scope shows the waves as they play. If notes restart the LFO, the wave stands still and each restart is marked. If it runs free, the wave rolls past and notes leave a tick. **X/Y** draws LFO 1 across and LFO 2 up and down; rates that fit together, such as 3 and 2 Hz, close into a figure.
+
+Every note has its own LFOs and envelopes. Volume, pan and sends move for each note. Drive placed after the filter works on the whole track, so it follows the newest note.
 
 On the hats, cymbal, ride, cowbell and clang the fourth knob is **Inharmonicity**. Low is close to a clear note, 50% is the drum as designed, high is a wild clash. Hold a step and turn it to change it for that step.
 
@@ -60,7 +89,7 @@ There are eight banks, A to H, of 16 patterns. Each holds the steps of all six t
 
 Press the name of the sound, then **Presets**.
 
-- **Save this sound** keeps how the track sounds: engine, knobs, filter, drive, envelopes, motion, chords, level, pan and sends. The steps are not part of it. Type a name, or save to keep the one it suggests. A drum preset holds all 16 sounds.
+- **Save this sound** keeps how the track sounds: engine, knobs, filter, drive, envelopes, LFOs, modulation grid, chords, level, pan and sends. The steps are not part of it. Type a name, or save to keep the one it suggests. A drum preset holds all 16 sounds.
 - Tap a preset to load it onto the track. Undo brings the old sound back. **Edit**, then a preset, renames or deletes it.
 - A step can play a preset instead of the sound of its track: hold the step and press **Sound**, or use the **Sound** lane. Synth tracks take synth presets, drum tracks take drum presets. A dot marks the step. Knobs you turn while holding it change that step only.
 - Volume, pan, mute and the order of filter and drive stay with the track. A song keeps its own copy of the sounds its steps use, so it stays the same when you change or delete a preset.

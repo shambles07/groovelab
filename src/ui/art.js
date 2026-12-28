@@ -140,11 +140,6 @@ const ART = {
         const on = [...new Set(sounding.map(n => n % 12))].sort((a, b) => a - b), at = n => polar(104, n / 12);
         return range(12).map(n => circle(...at(n), on.includes(n) ? 17 + e * 4 : 8, on.includes(n) ? C(0) : '#4b4f55')).join('') + (on.length > 1 ? `<path d="M${on.map(n => at(n).map(r1).join(' ')).join('L')}Z" fill="${C(1)}" fill-opacity=".35" stroke="${C(1)}" stroke-width="6" stroke-linejoin="round"/>` : '');
     },
-    motion([rate, shape, fade, amount], alt, e, t) {
-        const [x, y, w, h] = BOX, cycles = 1 + Math.round(rate * 11), mid = y + h / 2, size = k => clamp(fade ? k / (fade * .8) : 1) * amount * h * .48;
-        const at = k => [x + k * w, mid - (alt[3] ? -1 : 1) * size(k) * wave(k * cycles, shape)], edge = s => line(20, k => [x + (s < 0 ? 1 - k : k) * w, mid - s * size(s < 0 ? 1 - k : k)]);
-        return `<path d="${edge(1)}${edge(-1).replace('M', 'L')}Z" fill="${C(3)}" opacity=".3"/>${range(cycles + 1).map(i => rect(x + i / cycles * w - 1.5, y + h - 8, 3, 8, C(0))).join('')}${stroke(`M${x} ${mid}h${r1(fade * .8 * w)}`, C(2), 3)}${stroke(line(300, at), C(1), 3)}${circle(...at((t * .12) % 1), 6, C(0))}`;
-    },
     /* Tape: six rings, one lap is what the lanes show. The playhead is a clock hand. */
     tape([, speed], alt, e, t, { levels, selected, tape: { head, loop, lanes, turned } }) {
         const [start, end] = loop || [];

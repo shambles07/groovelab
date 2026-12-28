@@ -1,6 +1,6 @@
 /* One sounding note: generator > (drive) > filter > loudness. A track owns several. */
 
-import { P, FIRST_PAD_SETTING, PAD_SETTINGS, FIRST_PAD_NOTE, PADS, PAD_SENDS, EFFECT_SLOTS, SOURCE } from './parameters.ts';
+import { P, FIRST_PAD_SETTING, PAD_SETTINGS, FIRST_PAD_NOTE, PADS, PAD_LEVEL, PAD_SENDS, EFFECT_SLOTS, SOURCE } from './parameters.ts';
 import { CHUNK, clamp, glideAmount, noteToHz } from './maths.ts';
 import { Envelope } from './envelope.ts';
 import { StereoFilter } from './filter.ts';
@@ -190,7 +190,7 @@ export class Voice {
         const before = this.gain;
         loudness.advance(n, amp);
         if (this.choked) this.open = Math.max(0, this.open - n / (this.sampleRate * CHOKE));
-        this.gain = loudness.level * VOICE_LEVEL * this.velocity ** 1.5 * this.open * modulation.volume;
+        this.gain = loudness.level * VOICE_LEVEL * this.velocity ** 1.5 * this.open * modulation.volume * (this.isDrum ? 10 ** (settings[FIRST_PAD_SETTING + this.pad * PAD_SETTINGS + PAD_LEVEL] / 20) : 1);
         const slope = (this.gain - before) / n, fromLeft = this.sideLeft, fromRight = this.sideRight;
         this.sideLeft = sideGain(-modulation.pan);
         this.sideRight = sideGain(modulation.pan);

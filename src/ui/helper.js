@@ -16,7 +16,7 @@ const KEYBOARD = [
 
 /** What the chosen knob would say after one press of an arrow */
 function afterArrow(by, fine) {
-    const p = variant().params[state.knob], now = shownValue(state.knob);
+    const p = paramAt(state.knob), now = shownValue(state.knob);
     if (p.speed) return printReal(p, stepSpeed(by) * 100);
     if (p.snap) return print(p, snapped(p, now, by));
     const step = arrowStep(p, fine) * (p.clock ? shownBars() * barSeconds() / TAPE_SECONDS : 1), next = clamp(now + by * step);
@@ -25,7 +25,7 @@ function afterArrow(by, fine) {
 
 /* Each row: the keys, what they do now, and, for a knob, its colour */
 function helperRows() {
-    const params = variant().params, p = params[state.knob], name = i => knobTitle(params[i], i, `Track ${state.lead + 1}`);
+    const params = range(4).map(paramAt), p = params[state.knob], name = i => knobTitle(params[i], i, `Track ${state.lead + 1}`);
     const alt = p?.alt?.states[(alts()[state.knob] + 1) % p.alt.states.length];
     const pageKeys = [['Digit5', 'Filter'], ['Digit6', 'Drive'], ['Digit7', 'FX 1'], ['Digit8', 'FX 2'], ['Digit9', 'Envelope'], ['Digit0', 'Motion']];
     return [
@@ -41,13 +41,13 @@ function helperRows() {
             [['KeyM', 'Shift+KeyM'], `Tap tempo, click ${state.click ? 'off' : 'on'}`],
         ]],
         ['Go to', [
-            [MODES.map((_, i) => `Digit${i + 1}`), 'Synth, Drum, Tape, Mixer'], [pageKeys.map(([code]) => code), pageKeys.map(([, page]) => page).join(', ')],
-            track().source === 'drum' ? [['Shift+Digit7'], 'Sends'] : [['Shift+Digit7', 'Backslash'], 'Sends, chord mode'], [['ArrowLeft', 'ArrowRight'], state.mode === 'tape' ? 'Slower, faster' : `Other ${(PAGES[pageId()].about || 'sound').toLowerCase()}`], [['Shift+Digit1', 'Shift+Digit6'], 'Track 1 to 6'],
+            [MODES.map((_, i) => `Digit${i + 1}`), 'Synth, Drum, Tape, Mixer'], [pageKeys.map(([code]) => code), pageKeys.map(([, page]) => page).join(', ')], [['Alt+Digit1', 'Alt+Digit2'], 'Make this track a synth, drums'],
+            track().source === 'drum' ? [['Shift+Digit7'], 'Sends'] : [['Shift+Digit7', 'Backslash'], 'Sends, chord mode'], matrixOpen() && [['Comma', 'Period'], 'Grid: up, down'], [['ArrowLeft', 'ArrowRight'], matrixOpen() ? 'Grid: left, right' : state.mode === 'tape' ? 'Slower, faster' : `Other ${(PAGES[pageId()].about || 'sound').toLowerCase()}`], [['Shift+Digit1', 'Shift+Digit6'], 'Track 1 to 6'],
         ]],
         ['Notes and steps', [
             [['Backquote'], `Letters ${state.input === 'steps' ? 'play notes' : 'work the steps'}`], [['KeyZ', 'KeyX'], 'Octave down, up'],
             [['BracketLeft', 'BracketRight'], 'Page of steps'], [['Shift+BracketLeft', 'Shift+BracketRight'], 'Pattern'],
-            state.mode === 'tape' ? [['Comma', 'Period'], `Skim ${state.jump}`] : [['Comma', 'Period', 'Slash'], 'Move along the steps, switch one'],
+            matrixOpen() ? null : state.mode === 'tape' ? [['Comma', 'Period'], `Skim ${state.jump}`] : [['Comma', 'Period', 'Slash'], 'Move along the steps, switch one'],
             state.mode === 'tape' && [['Shift+Comma', 'Shift+Period'], 'Loop in, loop out'], [['Shift+Backslash'], `${state.lanesOpen ? 'Hide' : 'Show'} the lanes`], state.lanesOpen && [['PageUp', 'PageDown'], 'Scroll the lanes'],
         ]],
         ['Screen', [
@@ -55,7 +55,7 @@ function helperRows() {
         ]],
     ].map(([title, rows]) => [title, rows.filter(Boolean).map(([codes, text, knob]) => ({ codes, text, knob }))]);
 }
-const isPressed = code => { const parts = code.split('+'); return pressed.has(parts.at(-1)) && (parts.length > 1) === pressed.has('Shift'); };
+const isPressed = code => { const parts = code.split('+'); return pressed.has(parts.at(-1)) && ['Shift', 'Alt'].every(held => parts.includes(held) === pressed.has(held)); };
 
 function paintHelper() {
     body.classList.toggle('helping', state.helper); if (!state.helper) return;
@@ -70,7 +70,7 @@ const shortKeys = codes => codes.length > 4 ? [keyText(codes[0]), '…', keyText
 
 /* Runs before the key does its work, so the list still says what is about to happen */
 function helperKey(event, down) {
-    const code = event.key === 'Shift' ? 'Shift' : event.code;
+    const code = /^(Shift|Alt)$/.test(event.key) ? event.key : event.code;
     if (down) pressed.add(code); else pressed.delete(code);
     if (!state.helper) return;
     if (down && code !== 'Shift') {

@@ -33,7 +33,7 @@ const safeText = text => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 /* ---------- To and from a track ---------- */
 
-const soundIds = kind => ['track', ...(kind === 'drum' ? ['pads'] : []), ...SOUND_PAGES[kind].flatMap(page => Object.keys(PAGES[page].variants))];
+const soundIds = kind => ['track', 'matrix', 'columns', ...(kind === 'drum' ? ['pads', 'padLevels'] : []), ...SOUND_PAGES[kind].flatMap(page => Object.keys(PAGES[page].variants))];
 /** A track's sound, or a step's, short enough to save. Mute and solo stay behind */
 function keepSound({ source, variant, values, alts }) {
     const ids = soundIds(source), pick = (from, change) => Object.fromEntries(ids.filter(id => from[id]).map(id => [id, change(from[id])]));

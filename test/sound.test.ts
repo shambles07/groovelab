@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DRIVE_NAMES, EFFECT, FILTER, FIRST_PAD_NOTE, FIRST_PAD_SETTING, P, PADS, PAD_SENDS, PAD_SETTINGS, SETTINGS, SOURCE, SYNTH, TRACKS } from '../src/engine/parameters.ts';
+import { DRIVE_NAMES, EFFECT, FILTER, FIRST_PAD_NOTE, FIRST_PAD_SETTING, P, PADS, PAD_LEVEL, PAD_SENDS, PAD_SETTINGS, SETTINGS, SOURCE, SYNTH, TRACKS } from '../src/engine/parameters.ts';
 import { change, decibels, lift, loudest, loudness, makeEngine, PLAIN, play, press, RATE, render, setPads, sharpestBend, step, strengthAt, tempo, type Settings } from './helpers.ts';
 import { Voice } from '../src/engine/voice.ts';
 import { Patch } from '../src/engine/patch.ts';
@@ -364,4 +364,16 @@ test('many locked sounds in a row, with long notes, never run out or go wild', (
     play(engine);
     const { left } = render(engine, 4);
     assert.ok(left.every(Number.isFinite) && loudest(left) <= 1 && engine.tracks[0].soundingVoices <= 8);
+});
+
+test('each drum has its own level, and it leaves the others alone', () => {
+    const heard = (pad: number, dB: number) => {
+        const engine = makeEngine({ source: SOURCE.drum });
+        setPads(engine, 0, 0, 300, .5, .3);
+        engine.handle({ type: 'settings', track: 0, changes: [[FIRST_PAD_SETTING + PAD_LEVEL, dB]] });
+        press(engine, FIRST_PAD_NOTE + pad);
+        return loudness(render(engine, .3).left);
+    };
+    assert.ok(Math.abs(heard(0, -12) / heard(0, 0) - 10 ** (-12 / 20)) < .02);
+    assert.equal(heard(1, -12), heard(1, 0));
 });

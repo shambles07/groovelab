@@ -25,6 +25,14 @@ const LOOP_LENGTHS = ['1 beat', '2 beats', '1 bar', '2 bars', '3 bars', '4 bars'
 /* How much faster the bending wave runs than the note. "snap" is what one press of an arrow moves it by */
 const RATIO = { ...stepped('Ratio', .125, 8, .125, '', 3 / 7), snap: .5, prefix: 'x' };
 
+/* The LFOs. "Expo" and Ramp only push one way, the others both ways */
+const LFO_WAVES = ['Triangle', 'Sine', 'Square', 'Saw', 'Expo', 'Ramp', 'Random'];
+/* What a note does to it. Free runs on, Trig starts again, Hold keeps the value it finds, One and Half stop after one turn or half of one */
+const LFO_MODES = ['Free', 'Trig', 'Hold', 'One', 'Half'];
+/* How long one turn takes in step with the tempo: in quarter notes, or in bars */
+const LFO_LENGTHS = [['8 bars', 0, 8], ['4 bars', 0, 4], ['2 bars', 0, 2], ['1 bar', 0, 1], ['1/2', 2], ['1/4.', 1.5], ['1/2T', 4 / 3], ['1/4', 1], ['1/8.', .75], ['1/4T', 2 / 3], ['1/8', .5], ['1/16.', .375], ['1/8T', 1 / 3], ['1/16', .25], ['1/16T', 1 / 6], ['1/32', .125], ['1/64', .0625]];
+const LFO_RATE = logScale('Rate', .02, 100, 'Hz', .5), LFO_FADE = { ...signed('Fade', 's', 5), fine: true, note: 'Left of the middle fades in, right fades out' };
+
 /* ---------- Pages. "variants" fill the slot at the top of the picture. "later" marks
    what the sound engine cannot do yet: it is shown, but cannot be chosen, or says so ---------- */
 const PAGES = {
@@ -60,8 +68,8 @@ const PAGES = {
     /* See sends.js. The first two knobs move what is chosen, the last two everything in view */
     sends: { name: 'Sends', about: 'Tracks or drums', toggle: true, variants: Object.fromEntries([['tracks', 'Tracks', 'The six tracks'], ['drums', 'Drums', 'Every sound of a drum track by itself']].map(([id, name, about]) => [`sends-${id}`, { name, about, kind: 'sends', params: [percent('FX 1', 0), percent('FX 2', 0), percent('FX 1, all', 0), percent('FX 2, all', 0)] }])) },
     motion: {
-        later: true, name: 'Motion', about: 'Which LFO', toggle: true, variants: Object.fromEntries([1, 2].map(n => [`lfo-${n}`, {
-            name: `LFO ${n}`, kind: 'motion', params: [sync(logScale('Rate', .05, 1100, 'Hz', n === 1 ? .4 : .25)), percent('Shape', n === 1 ? .1 : .8), percent('Fade in', .3), withAlt(percent('Amount', .6), 'Flip the direction', 'Up', 'Down')],
+        name: 'Motion', about: 'Which LFO', toggle: true, variants: Object.fromEntries([1, 2].map(n => [`lfo-${n}`, {
+            name: `LFO ${n}`, kind: 'motion', params: [choice('Wave', LFO_WAVES, (n - 1) / (LFO_WAVES.length - 1)), { ...sync({ ...LFO_RATE, start: n === 1 ? .55 : .4 }), synced: choice('Rate', LFO_LENGTHS.map(([name]) => name), .5) }, withAlt(percent('Start', 0), 'What a note does to the LFO', ...LFO_MODES), LFO_FADE],
         }])),
     },
     chord: {
@@ -132,6 +140,7 @@ function printReal(p, real) {
     if (p.unit === 'Hz' && real >= 1000) return `${(real / 1000).toFixed(1)} kHz`;
     if (p.unit === 'dB' && !p.signed) return `${+real.toFixed(1)} dB`;
     if (p.snap) return `${p.prefix}${real}`;
+    if (p.fine) return `${real > 0 ? '+' : ''}${+real.toFixed(1)} ${p.unit}`;
     const digits = p.unit === '%' || p.signed || p.step >= 1 || real >= 10 ? 0 : p.step ? 1 : 2;
     const text = real.toFixed(digits), plus = p.signed && +text > 0 ? '+' : '';
     return (p.prefix || '') + plus + text + (p.unit === '%' || p.unit === ':1' ? '' : ' ') + p.unit;
@@ -143,7 +152,7 @@ function snapped(p, v, by) {
 }
 const print = (p, v) => printReal(p, toReal(p, v));
 /* Typing is always digits only, in the unit shown beside the box */
-function editText(p, v) { const real = toReal(p, v); return String(+real.toFixed(p.speed ? 1 : p.snap ? 3 : p.unit === '%' || p.signed || p.step >= 1 || real >= 100 ? 0 : 2)); }
+function editText(p, v) { const real = toReal(p, v); return String(+real.toFixed(p.speed || p.fine ? 1 : p.snap ? 3 : p.unit === '%' || p.signed || p.step >= 1 || real >= 100 ? 0 : 2)); }
 const digitsOnly = (p, text) => { const minus = p.signed && text.trim().startsWith('-') ? '-' : ''; return minus + text.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); };
 function parse(p, text) { const clean = digitsOnly(p, text); return /\d/.test(clean) ? toUnit(p, +clean) : null; }
 

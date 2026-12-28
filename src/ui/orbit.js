@@ -15,11 +15,13 @@ const STEPS = 16, MAX_PAGES = 8;
 const allVariants = Object.values(PAGES).flatMap(page => Object.entries(page.variants));
 const newStep = (...midi) => ({ notes: midi.map(note => ({ note, velocity: .8, length: .8 })), ratchet: 1, chance: 100, condition: 'Always', locks: {}, sound: null });
 /* Drums start with the filter open and an envelope that lets each drum ring for as long as its own Decay */
+/* Where the level of a drum begins: 0 dB. A quarter is left to go up */
+const USUAL_LEVEL = .75;
 const DRUM_START = { 'env-amp': [0, .9, 1, 1], 'filter-Low-pass': [1, .15, .67, 0], 'filter-Band-pass': [.62, .15, .33, 0], 'filter-High-pass': [.2, .15, .33, 0] };
 const newSound = source => ({
     /* "pads" is what each drum sends to the first effect, then to the second */
-    values: { pads: Array(PADS_IN_KIT * 2).fill(0), ...Object.fromEntries(allVariants.map(([id, v]) => [id, v.params.map(p => p ? p.start : 0)])), ...(source === 'drum' ? structuredClone(DRUM_START) : {}) },
-    alts: Object.fromEntries(allVariants.map(([id, v]) => [id, [...v.alts || [0, 0, 0, 0]]])),
+    values: { pads: Array(PADS_IN_KIT * 2).fill(0), padLevels: Array(PADS_IN_KIT).fill(USUAL_LEVEL), ...newMatrix(source).values, ...Object.fromEntries(allVariants.map(([id, v]) => [id, v.params.map(p => p ? p.start : 0)])), ...(source === 'drum' ? structuredClone(DRUM_START) : {}) },
+    alts: { ...newMatrix(source).alts, ...Object.fromEntries(allVariants.map(([id, v]) => [id, [...v.alts || [0, 0, 0, 0]]])) },
 });
 function newTrack(source, engine, bars, root = 60) {
     return {
@@ -45,7 +47,8 @@ const state = {
     /* Used by all tracks: the tape, the master and the two send effects */
     shared: { variant: { fx1: 'fx1-delay', fx2: 'fx2-reverb' }, values: {}, alts: {}, exact: {} },
     /* How it looks, remembered between visits */
-    browse: { view: 'list' }, background: 'alive', tapeStep: 'percent', buttons: 'icons', lanes: Object.keys(STEP_LANES), laneTop: 0, screen: 'fine', zoom: 1, mini: false, display: 'red', slant: 5, weight: .5, helper: false, laneSizes: {}, lanesOpen: false, stepHides: [],
+    crossing: { source: 0, column: 1 }, scope: 'wave', shimmer: true,
+    browse: { view: 'list' }, background: 'alive', tapeStep: 'percent', buttons: 'icons', lanes: Object.keys(STEP_LANES), laneTop: 0, screen: 'fine', zoom: 1, mini: false, display: 'green', slant: 5, weight: .14, look: 2, helper: false, laneSizes: {}, lanesOpen: false, stepHides: [],
 };
 for (const [id, v] of allVariants) if (/^(tape|master|fx[12]-.*)$/.test(id)) { state.shared.values[id] = v.params.map(p => p.start); state.shared.alts[id] = [0, 0, 0, 0]; }
 state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.74, .5, 0, .1], [.5, .25, .15, .5], [.6, .72, .3, .6], [.42, .6, .5, .25], [.7, .5, 0, .4]][i];      /* level, pan, two sends */
@@ -64,8 +67,11 @@ state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.
 /* Everything that belongs to the music and not to the screen */
 const PROJECT = ['tracks', 'shared', 'patterns', 'patternAt', 'bpm', 'tapeBpm', 'signature', 'swing', 'lastOf', 'clips', 'paths', 'snippets', 'sounds'];
 const FIRST_PROJECT = structuredClone(Object.fromEntries(PROJECT.map(key => [key, state[key]])));
-const PREFS = ['background', 'jump', 'tapeStep', 'saveDepth', 'light', 'palette', 'colours', 'browse', 'buttons', 'lanes', 'screen', 'zoom', 'mini', 'display', 'slant', 'weight', 'helper', 'laneSizes', 'lanesOpen', 'stepHides'];
-try { const saved = JSON.parse(localStorage.getItem('humdrum-look')) || {}; PREFS.forEach(key => { if (key in saved) state[key] = saved[key]; }); } catch { /* private window: start from the defaults */ }
+const PREFS = ['background', 'jump', 'tapeStep', 'saveDepth', 'light', 'palette', 'colours', 'browse', 'buttons', 'lanes', 'screen', 'zoom', 'mini', 'display', 'slant', 'weight', 'helper', 'laneSizes', 'lanesOpen', 'stepHides', 'shimmer', 'look'];
+try { const saved = JSON.parse(localStorage.getItem('humdrum-look')) || {};
+    /* The displays became thin and green. What was chosen for the old ones does not fit them */
+    if (saved.look !== 2) for (const key of ['display', 'slant', 'weight', 'look']) delete saved[key];
+    PREFS.forEach(key => { if (key in saved) state[key] = saved[key]; }); } catch { /* private window: start from the defaults */ }
 state.lanes = cleanLanes(state.lanes);
 
 /* Common tempos. They fill in the number pad; Set makes the change */
@@ -104,6 +110,7 @@ function slot(i) {
         if (t.source === 'drum') { const at = padSend(fx, padChosen(t)); return { list: sound.values.pads, at, lock: page === 'sends' ? null : ['pads', at] }; }
         return { list: sound.values.track, at: 2 + fx, lock: ['track', 2 + fx] };
     }
+    if (page === 'motion' && i === 3 && matrixOpen()) { const at = crossing(state.crossing.source, state.crossing.column); return { list: store().values.matrix, at, lock: ['matrix', at] }; }
     if (page === 'tape' && i >= 2) return { list: knobPath().values, at: i, lock: null };
     return { list: store().values[id], at: i, lock: store() !== state.shared && !variant().perTrack && page !== 'chord' ? [id, i] : null };
 }
@@ -176,10 +183,10 @@ const commands = {
     variantTo(id) { if (guestShown() && /^(synth|filter|drive)$/.test(pageId())) return toast(`Part of ${guestName(editing().sound)}, the sound of this step`); if (pageId() === 'sends') return commands.sends(id.slice(6)); if (state.mode === 'mixer') state.mixerView = id; else if (state.mode !== 'tape') (pageId() in state.shared.variant ? state.shared : track()).variant[pageId()] = id; if (state.mode !== 'mixer') live.energy = 1; },
     knob(i) { state.knob = (i + 4) % 4; },
     turn(i, by) {
-        if (!variant().params[i]) return;
+        if (!paramAt(i)) return;
         state.knob = i;
-        if (variant().params[i].speed) return turnSpeed(by);
-        if (variant().params[i].clock) by *= shownBars() * barSeconds() / TAPE_SECONDS;
+        if (paramAt(i).speed) return turnSpeed(by);
+        if (paramAt(i).clock) by *= shownBars() * barSeconds() / TAPE_SECONDS;
         if (locking(i)) {
             setLock(i, (lockOf(editing(), i)?.v ?? values()[i]) + by);
             if (live.press) live.press.used = true;
@@ -193,14 +200,14 @@ const commands = {
         targets.forEach(v => { v[at] = clamp(v[at] + by); });
         if (loopKnob) turnedLoopKnob(i);
     },
-    set(i, value) { if (value !== null) { remember(); state.knob = i; if (variant().params[i].speed) value = snapSpeed(value); if (locking(i)) setLock(i, value); else if (pageId() === 'tape' && i >= 2) { loopTargets().forEach(path => { path.values[i] = value; }); turnedLoopKnob(i); } else if (pageId() === 'sends' && i >= 2) sendLevels(i - 2).forEach((_, n) => setSendAt(i - 2, n, value)); else { const { list, at } = slot(i); if (list === track().values.track && at >= 2) moveTrackSend(track(), at - 2, value); else list[at] = value; } } },
+    set(i, value) { if (value !== null) { remember(); state.knob = i; if (paramAt(i).speed) value = snapSpeed(value); if (locking(i)) setLock(i, value); else if (pageId() === 'tape' && i >= 2) { loopTargets().forEach(path => { path.values[i] = value; }); turnedLoopKnob(i); } else if (pageId() === 'sends' && i >= 2) sendLevels(i - 2).forEach((_, n) => setSendAt(i - 2, n, value)); else { const { list, at } = slot(i); if (list === track().values.track && at >= 2) moveTrackSend(track(), at - 2, value); else list[at] = value; } } },
     /* One press of an arrow, for knobs that have musical steps */
-    snap(i, by) { commands.set(i, snapped(variant().params[i], shownValue(i), by)); },
-    reset(i) { if (variant().params[i]) commands.set(i, variant().params[i].start); },
+    snap(i, by) { commands.set(i, snapped(paramAt(i), shownValue(i), by)); },
+    reset(i) { if (paramAt(i)) commands.set(i, paramAt(i).start); },
     /* Tape speed, where 1 is the project tempo */
     speedTo(speed) { remember(); state.knob = 1; state.shared.values.tape[1] = toUnit(SPEED, speed * 100); },
     tapeStep(kind) { state.tapeStep = kind; if (kind === 'fraction') state.shared.values.tape[1] = snapSpeed(state.shared.values.tape[1]); },
-    alt(i) { if (store() === guestShown()) return toast(`Part of ${guestName(editing().sound)}, the sound of this step`); const p = variant().params[i]; if (p?.alt) { remember(); const next = (alts()[i] + 1) % p.alt.states.length; (state.mode === 'tape' ? loopTargets().map(path => path.alts) : [alts()]).forEach(list => { list[i] = next; }); state.knob = i; } },
+    alt(i) { if (store() === guestShown()) return toast(`Part of ${guestName(editing().sound)}, the sound of this step`); const p = paramAt(i); if (p?.alt) { remember(); const next = (alts()[i] + 1) % p.alt.states.length; (state.mode === 'tape' ? loopTargets().map(path => path.alts) : [alts()]).forEach(list => { list[i] = next; }); if (pageId() === 'motion' && i === 1) keepRate(); state.knob = i; } },
     track(i, add) {
         if (!add) state.selected = new Set([i]);
         else if (state.selected.has(i) && state.selected.size > 1) state.selected.delete(i);
@@ -259,7 +266,10 @@ const commands = {
     },
     swing(unit) { state.swing = clamp(unit); },
     click() { state.click = !state.click; },
-    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands, ...presetCommands, ...displayCommands,
+    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands, ...presetCommands, ...displayCommands, ...matrixCommands,
+    shimmer(on) { state.shimmer = on; },
+    /* How loud one drum is, next to the others */
+    padLevel(pad, level) { track().values.padLevels[pad] = clamp(level); toast(`${DRUMS[pad]} ${padDecibels(clamp(level))}`); },
     undo() { const { lostPreset, ...last } = undoStack.pop() ?? {}; if (lostPreset) bringBack(lostPreset); if (last.tracks) { const moved = last.patternAt !== state.patternAt; Object.assign(state, last); if (moved) settlePattern(); state.sheet = Math.min(state.sheet, sheetCount() - 1); if (state.mode in SOURCES) state.mode = track().source; } },
     light(id) { state.light = id; }, dayNight() { state.light = isNight() ? 'day' : 'night'; }, palette(id) { state.palette = id; },  colours(id) { state.colours = id; }, hints(on) { state.hints = on; }, helper(on) { state.helper = on; }, debug(on) { state.debug = on; },
     drawer(id, pinned) { drawer = drawer.id === id && (drawer.pinned || !pinned) ? { id: '' } : { id, pinned }; },
@@ -350,6 +360,7 @@ const deckWords = deck => (deck.playing ? 'playing' : 'stopped') + (deck.recordi
 function paintDebug() {
     const t = track(), at = loaded, value = (id, i) => print(PAGES[id].variants[at(id)].params[i], t.values[at(id)][i]), send = i => print(PAGES.mixer.variants.track.params[i], t.values.track[i]);
     $('#facts').textContent = [
+        `Screen    ${panel.rate} pictures a second, track screen dots of ${panel.pitch} pixels`,
         `Picture   ${stats.fps} fps (rests when nothing moves), ${stats.draw.toFixed(1)} ms per draw`,
         `Audio     ${sound.describe()}`,
         `Page      ${state.mode} / ${pageId()} / ${variantId()}`,
@@ -396,7 +407,7 @@ function build() {
         ${'<i class="screw"></i>'.repeat(4)}
         <header class="top">
             <div class="box brand"><strong>humdrum</strong></div>
-            <nav class="box modes" aria-label="Modes">${tile('mode:synth', 'Synth', 'synth', 'Go to your synth track. With Shift, turn this track into a synth', 'Digit1')}${tile('mode:drum', 'Drum', 'drum', 'Go to your drum track. With Shift, turn this track into drums', 'Digit2')}${tile('mode:tape', 'Tape', 'tape', 'Six stereo tracks. Loop, cut and change speed', 'Digit3')}${tile('mode:mixer', 'Mixer', 'mixer', 'Level, pan, mute and solo, then the master', 'Digit4')}</nav>
+            <nav class="box modes" aria-label="Modes">${tile('mode:synth', 'Synth', 'synth', 'Go to your synth track. Alt 1, or Shift and a click, turns this track into a synth', 'Digit1')}${tile('mode:drum', 'Drum', 'drum', 'Go to your drum track. Alt 2, or Shift and a click, turns this track into drums', 'Digit2')}${tile('mode:tape', 'Tape', 'tape', 'Six stereo tracks. Loop, cut and change speed', 'Digit3')}${tile('mode:mixer', 'Mixer', 'mixer', 'Level, pan, mute and solo, then the master', 'Digit4')}</nav>
             <div class="box tools"><button class="tile" data-do="dayNight" id="daynight"></button>${tile('undo', 'Undo', 'undo', '', 'Backspace')}${tile('settings', 'Settings', 'settings', '', 'Shift+Digit0', 'opener')}</div>
         </header>
         <section class="box knobs" aria-label="Controls">${range(4).map(knob).join('')}</section>
@@ -418,7 +429,7 @@ function build() {
             <div class="sendpage">${sendsHtml}</div>
         </div>
         <div class="row">
-            <div class="box tracks" id="tracks">${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', '')}><i class="lamp"></i><span>${i + 1}</span></button>`).join('')}</div>
+            <div class="box tracks" id="tracks"><canvas id="trackscreen" aria-hidden="true"></canvas><i class="shimmer" aria-hidden="true"></i>${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', `Shift+Digit${i + 1}`)}>${hint(`Shift+Digit${i + 1}`)}</button>`).join('')}</div>
             <div class="box pages">${tile('page:filter', 'Filter', 'filter', 'Synths and drums both pass through here', 'Digit5')}${tile('page:drive', 'Drive', 'drive', 'Six kinds of distortion, for this track only', 'Digit6')}
                 <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', '', 'Digit7')}>${effectIcon(1)}${hint('Digit7')}</button><button data-do="page:fx2" ${tipFor('FX 2', '', 'Digit8')}>${effectIcon(2)}${hint('Digit8')}</button><button data-do="sends" ${tipFor('Sends', 'How much of each track, or of each drum, goes to the two effects', 'Shift+Digit7')}><small>Send FX</small>${hint('Shift+Digit7')}</button></div>
                 ${tile('page:envelope', 'Envelope', 'envelope', 'Amp and filter envelopes', 'Digit9')}${tile('page:motion', 'Motion', 'motion', 'Two LFOs that move other settings', 'Digit0')}</div>
@@ -440,6 +451,7 @@ function build() {
             <div class="line"><span>Zoom</span><div class="stepper"><button data-do="zoom:-0.1" aria-label="Zoom out">${ICONS.minus}</button><b id="zoomtext"></b><button data-do="zoom:0.1" aria-label="Zoom in">${ICONS.plus}</button></div></div>
             <div class="line"><span>Background</span>${toggle('background', [['still', 'Still'], ['alive', 'Moves with sound']])}</div>
             <div class="line"><span>Chord screen</span>${toggle('screen', SCREENS)}</div>
+            <div class="line"><span>Track screen</span>${toggle('shimmer', [['false', 'Still'], ['true', 'Shimmer']])}</div>
             <div class="line"><span>Steps show</span><div class="toggle many" role="group" aria-label="Steps show">${STEP_DETAILS.map(([id, name]) => `<button data-do="stepDetail:${id}"><span>${name}</span></button>`).join('')}</div></div>
             <div class="line keyed"><span>Keyboard helper</span>${toggle('helper', [['false', 'Off'], ['true', 'On']])}</div>
             <div class="line keyed"><span>Show all key hints</span>${toggle('hints', [['false', 'Off'], ['true', 'On']])}</div>
@@ -458,6 +470,7 @@ function build() {
             <div class="line"><div class="swing" id="drawerswing">${swing('drawer')}</div></div>
             <div class="line"><span>Metronome</span>${toggle('click', [['false', 'Off'], ['true', 'On']])}</div></section>
         <section class="drawer presets" data-drawer="presets" aria-label="Presets">${presetsHtml()}</section>
+        <section class="drawer matrixbox" data-drawer="matrix" aria-label="Modulation">${matrixHtml()}</section>
         <section class="drawer browse" data-drawer="browse" aria-label="Browse sounds"><header>${soundTabs('browse')}<h2 id="browsename"></h2>
             <div class="toggle" role="radiogroup" aria-label="View"><button role="radio" data-view="list" ${tipFor('List', '', '')}>${ICONS.list}</button><button role="radio" data-view="icons" ${tipFor('Icons', '', '')}>${ICONS.grid}</button></div>
             <button class="shut" data-do="drawer:browse" aria-label="Close">${ICONS.close}</button></header><div class="items" id="items"></div></section>
@@ -475,7 +488,7 @@ const FIXED = { BracketLeft: '[', BracketRight: ']', Backslash: '\\', Quote: "'"
 const keyLabel = code => (labels[code] || FIXED[code] || code.replace(/Key|Digit/, '').replace(/([a-z])([A-Z])/, '$1 $2')).toUpperCase().replace(/^(SPACE|ENTER|ESC)$/, s => s[0] + s.slice(1).toLowerCase());
 
 /* A key, or several held together, as printed on hints and tips */
-const keyText = code => code.split('+').map(part => ({ Shift: '⇧', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', PageUp: 'PgUp', PageDown: 'PgDn', Backspace: '⌫' }[part] || keyLabel(part))).join(' ');
+const keyText = code => code.split('+').map(part => ({ Shift: '⇧', Alt: /Mac/.test(navigator.platform) ? '⌥' : 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', PageUp: 'PgUp', PageDown: 'PgDn', Backspace: '⌫' }[part] || keyLabel(part))).join(' ');
 
 const darkDevice = matchMedia('(prefers-color-scheme: dark)');
 const isNight = () => state.light === 'night' || (state.light === 'auto' && darkDevice.matches);
@@ -505,7 +518,7 @@ function moveModes() {
 function refresh() {
     followTempo();
     const page = PAGES[pageId()], now = variant(), onTrack = state.mode === 'synth' || state.mode === 'drum';
-    body.className = [state.hints && 'hints', state.debug && 'debugging', state.input === 'steps' && 'letters-steps', state.buttons === 'icons' && 'icons', state.mini && 'mini-keys', ...state.stepHides.map(id => `no-${id}`), ...['touch', 'narrow', 'compact', 'tall'].filter(c => body.classList.contains(c))].filter(Boolean).join(' ');
+    body.className = [state.hints && 'hints', state.debug && 'debugging', state.input === 'steps' && 'letters-steps', state.buttons === 'icons' && 'icons', state.mini && 'mini-keys', state.shimmer && !calm.matches && 'shimmers', ...state.stepHides.map(id => `no-${id}`), ...['touch', 'narrow', 'compact', 'tall'].filter(c => body.classList.contains(c))].filter(Boolean).join(' ');
     body.dataset.colours = state.colours; paintPalette(); paintDisplayLook();
     device.style.setProperty('--hue', C(HUES[state.mode]));
 
@@ -526,28 +539,32 @@ function refresh() {
     $('#zoomtext').textContent = `${Math.round(state.zoom * 100)}%`; $('#minibutton').innerHTML = state.mini ? ICONS.grow : ICONS.shrink;
 
     /* One screen: what this is, its picture, which one is chosen. All of it opens the list. Arrows at both ends */
-    const ids = Object.keys(page.variants), ready = ids.filter(id => !page.variants[id].later), browsable = !page.toggle && ids.length > 2;
+    const ids = Object.keys(page.variants), ready = ids.filter(id => !page.variants[id].later), browsable = !page.toggle && (ids.length > 2);
     $('#slot').innerHTML = state.mode === 'tape' ? `<div class="toggle stack" role="radiogroup" aria-label="Speed steps">${[['percent', 'Percent', 'Speed moves 1% at a time'], ['fraction', 'Fractions', 'Speed snaps to fractions that stay in step with the pattern']].map(([id, name, about]) => `<button role="radio" class="${state.tapeStep === id ? 'on' : ''}" aria-checked="${state.tapeStep === id}" data-tapestep="${id}" data-title="${name}" data-about="${about}"><span>${name}</span></button>`).join('')}</div>`
+        : pageId() === 'motion' ? motionSlot()
         : ids.length === 1 ? `<span class="what plain"><span>${now.name}</span></span>`
         : page.toggle ? `<div class="toggle stack" role="radiogroup" aria-label="${page.about}">${ids.map(id => `<button role="radio" aria-checked="${id === variantId()}" class="${id === variantId() ? 'on' : ''}" data-variant="${id}" data-title="${page.variants[id].about ? page.variants[id].name : ''}" data-about="${page.variants[id].about || ''}"><span>${page.variants[id].name}</span></button>`).join('')}</div>`
         : `<button class="what ${/^(browse|presets)$/.test(drawer.id) ? 'on' : ''}" data-do="drawer:browse" aria-expanded="${drawer.id === 'browse'}" data-title="${now.name}" data-about="${now.about || ''}"><span>${now.name}</span><small>${ready.indexOf(variantId()) + 1} of ${ready.length}${ICONS.down}</small></button>`;
     $$('.arrow').forEach((b, i) => { const tape = state.mode === 'tape'; b.disabled = ids.length === 1 && !tape; b.setAttribute('aria-label', tape ? (i ? 'Faster, next fraction' : 'Slower, next fraction') : `${i ? 'Next' : 'Previous'} ${page.about.toLowerCase()}`); });
-    $('#picture').disabled = $('#where').disabled = !browsable; $('#picture').setAttribute('aria-label', browsable ? `Browse, now ${now.name}` : now.name);
+    const moving = pageId() === 'motion';
+    $('#picture').disabled = $('#where').disabled = !browsable && !moving; $('#picture').setAttribute('aria-label', moving ? 'What moves what' : browsable ? `Browse, now ${now.name}` : now.name);
+    for (const id of ['#picture', '#where']) $(id).dataset.do = moving ? 'drawer:matrix' : 'drawer:browse';
     paintShift();
     const everyone = pageId() in state.shared.variant, chosen = state.selected.size > 1 ? `${state.selected.size} tracks` : `Track ${state.lead + 1}`;
     $('#where').innerHTML = everyone ? `<b>${page.name}</b><span>All tracks</span>` : `<b>${page.name}</b><span>${state.selected.size > 1 ? 'Tracks' : 'Track'} ${[...state.selected].sort().map(i => i + 1).join(' ')}</span>`;
     if (page.later || now.later) $('#where span').textContent = 'No sound yet';
+    if (matrixOpen() && !moving) drawer = { id: '' };
     if (drawer.id === 'browse' && !browsable || drawer.id === 'presets' && !presetsBelong()) drawer = { id: '' };
     if (guestShown() && HAS_KNOBS_OF_SOUND.test(pageId())) $('#where span').textContent = guestName(editing().sound);
     device.querySelector('.bay').dataset.view = state.mode === 'tape' || state.mode === 'mixer' ? state.mode : state.page === 'sends' ? 'sends' : 'steps';
 
     $$('.enc').forEach((el, i) => {
-        const p = now.params[i], knob = $('.knob', el), val = $('.val', el), alt = $('.alt', el), text = p ? loopWords(i) || (p.speed && speedName()) || print(p, shownValue(i)) : '';
+        const p = paramAt(i), knob = $('.knob', el), val = $('.val', el), alt = $('.alt', el), text = p ? loopWords(i) || (p.speed && speedName()) || print(p, shownValue(i)) : '';
         el.classList.toggle('sel', i === state.knob); el.classList.toggle('blank', !p); el.classList.toggle('locked', state.edit !== null && lockOf(editing(), i) !== null);
         $('.name', el).textContent = p ? knobTitle(p, i, chosen) : 'Not used';
         paintDisplay(val, p?.clock ? `Bar ${tapePlace(tapeKnobs()[0])}` : text); val.setAttribute('aria-label', p ? `${p.name}: ${text}` : 'Not used');
         knob.setAttribute('aria-label', p ? knobTitle(p, i, chosen) : 'Not used'); knob.setAttribute('aria-valuenow', Math.round((values()[i] || 0) * 100)); knob.setAttribute('aria-valuetext', text);
-        knob.dataset.title = p ? knobTitle(p, i, chosen) : ''; knob.dataset.about = 'Drag, scroll or use the up and down arrows. Double-click to reset'; knob.dataset.tipkey = KNOB_KEYS[i];
+        knob.dataset.title = p ? knobTitle(p, i, chosen) : ''; knob.dataset.about = p?.about || 'Drag, scroll or use the up and down arrows. Double-click to reset'; knob.dataset.tipkey = KNOB_KEYS[i];
         val.dataset.title = p?.options ? text : 'Type a value'; val.dataset.about = p?.options ? 'Click to choose another' : p ? `From ${printReal(p, p.lo)} to ${printReal(p, p.hi)}${p.note ? `. ${p.note}` : ''}` : ''; val.dataset.tipkey = 'Quote';
         const on = p?.alt ? alts()[i] : 0, label = p?.alt?.states[on];
         el.classList.toggle('snapping', !!p?.snap); if (p?.snap) $$('.snaps button', el).forEach(b => { b.dataset.title = `${+b.dataset.snap > 0 ? '+' : '-'}${p.prefix}${p.snap}`; b.dataset.about = `To the next multiple of ${p.snap}. The up and down arrow keys do the same`; });
@@ -563,14 +580,13 @@ function refresh() {
     if (!$('input', tempoVal)) tempoVal.textContent = `${state.bpm} BPM`;
     paintSwing($('#drawerswing'), toReal(SWING, state.swing));
     $$('[data-track]').forEach((b, i) => { const drum = state.tracks[i].source === 'drum'; b.classList.toggle('on', state.selected.has(i)); b.setAttribute('aria-pressed', state.selected.has(i)); b.dataset.title = `Track ${i + 1}, ${drum ? 'drums' : 'synth'}`; b.setAttribute('aria-label', b.dataset.title); b.dataset.kind = drum ? 'drum' : 'synth'; 
-        b.style.setProperty('--led', trackColour(b.dataset.kind));
     });
     $$('[data-input]').forEach(b => { b.classList.toggle('on', b.dataset.input === state.input); });
     $$('[data-set]').forEach(b => { const [name, id] = b.dataset.set.split(':'), on = String(state[name]) === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
     $$('[data-code]').forEach(el => { el.textContent = keyText(el.dataset.code); el.classList.toggle('out', el.textContent.length > 3 || !!el.closest('.side, .fx, .tools')); });
     paintSaving(); $('#midistatus').textContent = midiStatus(); $('#midibutton').hidden = !!midi.access || !navigator.requestMIDIAccess;
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); fit(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); fit(); fitPanel(); paintPanel(); paintPadLevels(); paintMatrix(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.
@@ -579,6 +595,8 @@ const LOWER = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', '
 const UPPER = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'];
 const WHITE = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16], BLACK = [null, 1, 3, null, 6, 8, 10, null, 13, 15];
 const PADS = [...UPPER.slice(0, 8), ...LOWER.slice(0, 8)];
+const padDecibels = level => { const dB = 40 * Math.log10(level / USUAL_LEVEL); return level ? `${dB > .05 ? '+' : ''}${+dB.toFixed(1)} dB` : 'off'; };
+function paintPadLevels() { if (face() === 'drums') $$('#keys .padlevel').forEach(el => el.style.setProperty('--level', track().values.padLevels[+el.parentElement.dataset.note])); }
 const face = () => track().source === 'drum' ? 'drums' : 'piano';
 let builtFace = '', keyParts = new Map();          /* MIDI number to every key that shows it */
 function buildKeys() {
@@ -588,7 +606,7 @@ function buildKeys() {
     const inside = (code, midi, text) => `<span class="long">${text || raised(midiName(midi))}</span><b class="letter">${keyLabel(code)}</b><em>${midi}</em>`, midiOf = n => 60 + n + 12 * state.octave;
     $('#keys').innerHTML = face() === 'piano'
         ? WHITE.map((n, i) => `<div class="key white" data-note="${n}" data-midi="${midiOf(n)}" style="left:${i * 10}%">${inside(LOWER[i], midiOf(n))}</div>`).join('') + BLACK.map((n, i) => n === null ? '' : `<div class="key black" data-note="${n}" data-midi="${midiOf(n)}" style="left:${i * 10 - 3.2}%">${inside(UPPER[i], midiOf(n))}</div>`).join('')
-        : `<div class="pads">${PADS.map((code, i) => { const n = i < 8 ? i + 8 : i - 8; return `<div class="key" data-note="${n}" data-midi="${DRUM_BASE + n}">${DRUM_ICONS[n]}${inside(code, DRUM_BASE + n, DRUMS[n])}<span class="short">${DRUMS_SHORT[n]}</span></div>`; }).join('')}</div>`;
+        : `<div class="pads">${PADS.map((code, i) => { const n = i < 8 ? i + 8 : i - 8; return `<div class="key" data-note="${n}" data-midi="${DRUM_BASE + n}">${DRUM_ICONS[n]}${inside(code, DRUM_BASE + n, DRUMS[n])}<span class="short">${DRUMS_SHORT[n]}</span><i class="padlevel"></i></div>`; }).join('')}</div>`;
     /* The small keyboard: C1 to C8, or the 16 pads */
     const notes = range(85).map(i => 24 + i), whites = notes.filter(n => ![1, 3, 6, 8, 10].includes(n % 12)), wide = 100 / whites.length;
     $('#mini').innerHTML = face() === 'drums' ? DRUMS.map((name, i) => `<i class="pad16" data-midi="${DRUM_BASE + i}" title="${name}"></i>`).join('')
@@ -649,7 +667,6 @@ function paintArt() {
         $('.fill', el).style.strokeWidth = r1(5 + 4 * (live.turning[i] || 0));
         $('.turn', el).setAttribute('transform', `rotate(${r1(-135 + turned * 270)} 60 60)`);
     });
-    $$('.lamp').forEach((el, i) => el.style.setProperty('--level', live.lamps[i].toFixed(2)));
 }
 /* The arm crosses the notch exactly on each beat. That is the click, and the arm flares and cools */
 function paintMetronome() {
@@ -733,6 +750,8 @@ function frame(now) {
     paintClocks(); paintNotes();
     live.levels = live.levels.map((l, i) => { const floor = sound.running ? Math.min(1, sound.levels[i] * 1.6) : live.held.size && i === state.lead ? .85 : 0, next = Math.max(floor, l * Math.exp(-dt * 5)); if (next > .01) moving = true; return next > .01 ? next : 0; });
     if (fadeLamps(dt)) moving = true;
+    paintPanel();
+    if (pageId() === 'motion' && !calm.matches) moving = true;
     if (runMeters(dt)) moving = true;
     if (runAura(dt)) moving = true;
     live.energy = calm.matches ? 0 : Math.max(live.held.size ? .5 : 0, live.energy * Math.exp(-dt * 5));
@@ -761,7 +780,7 @@ function entryFor(el) {
         case 'unit': return plain(UNIT, state.signature[1], v => run('signature', 1, v));
         case 'length': return plain(LENGTH, track().steps.length, v => run('length', v));
     }
-    const i = +el.closest('.enc').dataset.enc, p = variant().params[i];
+    const i = +el.closest('.enc').dataset.enc, p = paramAt(i);
     return p && { p, get: () => shownValue(i), set: v => run('set', i, v) };
 }
 /* Puts a small window next to the button that opened it: below, or above when there is no room below */
@@ -775,7 +794,7 @@ function openMenu(anchor, options, current, pick) {
     const menu = $('#menu');
     menu.innerHTML = options.map(o => `<button role="option" aria-selected="${o === current}">${raised(o)}</button>`).join('');
     $$('button', menu).forEach((b, i) => { b.onclick = () => { closeMenu(); pick(options[i], i); }; });
-    menu.classList.add('open'); placeBy(menu, anchor);
+    menu.classList.toggle('many', options.length > 12); menu.classList.add('open'); placeBy(menu, anchor);
 }
 function closeMenu() { $('#menu').classList.remove('open'); }
 /* Click or press ' on a value: pick a word, type in place, or use the number pad on touch */
@@ -849,17 +868,20 @@ function holdForTip(event) {
 }
 addEventListener('pointerdown', event => {
     via = event.pointerType; body.classList.toggle('touch', event.pointerType === 'touch'); hideTip(); pressedIn = popupOf(event.target);
-    const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), cell = t.closest('.cell'), lane = t.closest('.lanename'), fader = t.closest('[data-fader]'), send = t.closest('[data-send]'), lanes = t.closest('.reel'), edge = t.closest('.edge'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
+    const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), cell = t.closest('.cell'), lane = t.closest('.lanename'), cross = t.closest('.crossing'), fader = t.closest('[data-fader]'), send = t.closest('[data-send]'), lanes = t.closest('.reel'), edge = t.closest('.edge'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
     /* The first press outside something open only closes it */
     dismissed = null;
     const opener = t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val');
     if ($('#menu').classList.contains('open') && !t.closest('#menu')) { closeMenu(); dismissed = opener; return; }
     if (padEntry && !t.closest('#pad')) { closePad(); dismissed = opener; return; }
-    if (drawer.id && !t.closest('.drawer, #pad, #menu') && !(t.closest('.opener') && !drawer.pinned)) { drawer = { id: '' }; dismissed = opener; refresh(); return; }
+    const besideGrid = matrixOpen() && t.closest('.knobs, .engine, .keys, .decks, #octaves, #tracks');          /* so that you can turn, play and listen while you connect */
+    if (drawer.id && !besideGrid && !t.closest('.drawer, #pad, #menu') && !(t.closest('.opener') && !drawer.pinned)) { drawer = { id: '' }; dismissed = opener; refresh(); return; }
     if (event.pointerType === 'touch') holdForTip(event);
     if (t.id === 'swing-drawer') remember();
     skipClick = false; const base = { x: event.clientX, y: event.clientY, moved: 0 };
     if (knob) { const i = +knob.parentElement.dataset.enc; remember(); run('knob', i); pointers.set(event.pointerId, { ...base, kind: 'knob', i }); }
+    else if (cross) { remember(); run('cross', ...cross.dataset.cross.split(':').map(Number)); pointers.set(event.pointerId, { ...base, kind: 'knob', i: 3 }); }
+    else if (key && face() === 'drums' && shifted(event)) { remember(); if (t.hasPointerCapture?.(event.pointerId)) t.releasePointerCapture(event.pointerId); const pad = +key.dataset.note; pointers.set(event.pointerId, { ...base, kind: 'padlevel', pad }); run('padLevel', pad, track().values.padLevels[pad]); }
     else if (key) { if (t.hasPointerCapture?.(event.pointerId)) t.releasePointerCapture(event.pointerId); noteOn(+key.dataset.note); pointers.set(event.pointerId, { kind: 'key', note: +key.dataset.note }); }
     else if (edge) pointers.set(event.pointerId, pressEdge(edge, event));
     else if (step) { pressStep(+step.dataset.step); pointers.set(event.pointerId, { kind: 'step' }); }
@@ -882,6 +904,7 @@ addEventListener('pointermove', event => {
     if (!held) return;
     const dx = event.clientX - held.x, dy = held.y - event.clientY;
     if (held.kind === 'knob') { via = event.pointerType; run('turn', held.i, (dx + dy) / 240 * (shifted(event) ? .2 : 1)); held.x = event.clientX; held.y = event.clientY; }
+    if (held.kind === 'padlevel') { run('padLevel', held.pad, track().values.padLevels[held.pad] + dy / 160); held.y = event.clientY; }
     if (held.kind === 'fader') run('fader', held.i, (held.box.bottom - event.clientY) / held.box.height);
     if (held.kind === 'send') run('sendTo', held.fx, held.i, (held.box.bottom - event.clientY) / held.box.height);
     if (held.kind === 'scrub') scrub(event, held.box, held.width);
@@ -902,12 +925,18 @@ for (const type of ['pointerup', 'pointercancel']) addEventListener(type, event 
     if (type === 'pointerup' && held?.kind === 'lane' && !held.moved) pickLane(held.el);
     if (held?.kind === 'track') { clearTimeout(held.timer); if (!held.done && type === 'pointerup') run('track', held.i, shifted(event)); }
 });
+/* One undo step for each time you scroll, not one for each notch */
+let lastScroll = 0;
+function rememberScroll() { const now = performance.now(); if (now - lastScroll > 600) remember(); lastScroll = now; }
 addEventListener('wheel', event => {
     if (event.target.closest?.('.items')) return;
     const enc = event.target.closest?.('.enc'); event.preventDefault();
     const repeats = event.target.closest?.('.cell[data-lane=repeat]');
     if (repeats) { via = 'scroll'; wheelRepeats(repeats, event); }
     else if (event.target.closest?.('.seq')) { via = 'scroll'; wheelLanes(event); }
+    const cross = event.target.closest?.('.crossing'), pad = face() === 'drums' && event.target.closest?.('#keys [data-note]'), by = -(event.deltaY + event.deltaX) / 1600;
+    if (cross) { via = 'scroll'; const [source, column] = cross.dataset.cross.split(':').map(Number); if (source !== state.crossing.source || column !== state.crossing.column) run('cross', source, column); rememberScroll(); run('turn', 3, by); }
+    if (pad) { via = 'scroll'; rememberScroll(); run('padLevel', +pad.dataset.note, track().values.padLevels[+pad.dataset.note] + by); }
     if (enc) { via = 'scroll'; run('turn', +enc.dataset.enc, -(event.deltaY + event.deltaX) / 1600); }
 }, { passive: false });
 for (const type of ['contextmenu', 'gesturestart']) addEventListener(type, event => event.preventDefault());
@@ -923,6 +952,9 @@ addEventListener('click', event => {
     else if (d.quick) fillPad(d.quick);
     else if (d.variant) run('variantTo', d.variant);
     else if (d.by) run('variant', +d.by);
+    else if (d.cross) { if (keyed) run('cross', ...d.cross.split(':').map(Number)); }
+    else if (d.column) pickTarget(t);
+    else if (d.source) { if (+d.source === SOURCE_ROWS.length - 1) pickTouch(t); else run('cross', +d.source, state.crossing.column); }
     else if (t.matches('.lanename')) { if (keyed) pickLane(t); }
     else if (d.input) run('input', d.input);
     else if (d.track && keyed) run('track', +d.track, shifted(event));
@@ -954,6 +986,8 @@ addEventListener('dblclick', event => {
     const enc = event.target.closest('.enc');
     const hit = enc && event.target.closest('.knob, .val'), typed = enc && $('input', enc); if (typed) { typed.onblur = null; typed.parentElement.replaceChildren(); }
     if (hit) { closeMenu(); run('reset', +enc.dataset.enc); }
+    if (event.target.closest('.crossing')) run('reset', 3);
+    const pad = face() === 'drums' && shifted(event) && event.target.closest('#keys [data-note]'); if (pad) run('padLevel', +pad.dataset.note, USUAL_LEVEL);
 });
 
 /* Swing: in the tempo drawer it moves the beat at once, on the number pad it waits for Set */
@@ -1002,18 +1036,19 @@ document.addEventListener('pointerleave', hideTip);
    These always work. The two letter rows do what the on-screen keys say.
    ====================================================================== */
 /* One press moves a stepped or worded knob by one whole step */
-const speedKnob = () => variant().params[state.knob]?.speed;
-const snapKnob = () => variant().params[state.knob]?.snap;
-const arrowStep = (p, fine) => p?.step ? p.step / (p.hi - p.lo) : fine ? .005 : .025, nudge = e => arrowStep(variant().params[state.knob], e.shiftKey);
+const speedKnob = () => paramAt(state.knob)?.speed;
+const snapKnob = () => paramAt(state.knob)?.snap;
+const arrowStep = (p, fine) => p?.step ? p.step / (p.hi - p.lo) : fine ? .005 : .025, nudge = e => arrowStep(paramAt(state.knob), e.shiftKey);
 const KEYS = {
     Space: e => run('play', e.shiftKey ? 'tape' : 'pattern'), Enter: e => run('record', e.shiftKey ? 'tape' : 'pattern'), Backspace: () => run('undo'), Escape: () => $('#menu').classList.contains('open') ? closeMenu() : padEntry ? closePad() : drawer.id ? run('drawer', drawer.id) : state.edit !== null ? run('editStep', null) : run('stopAll'),
     Backquote: e => run(e.shiftKey ? 'mini' : 'input'), IntlBackslash: () => run('input'), KeyZ: () => run('octave', -1), KeyX: () => run('octave', 1), Minus: () => run('zoom', -.1), Equal: () => run('zoom', .1),
     BracketLeft: e => run(e.shiftKey ? 'patternBy' : 'nextSheet', -1), BracketRight: e => run(e.shiftKey ? 'patternBy' : 'nextSheet', 1), Backslash: e => { if (e.shiftKey) run('lanes'); else if (track().source !== 'drum') run('page', 'chord'); },
-    ArrowUp: e => speedKnob() ? run('speedTo', stepSpeed(1)) : snapKnob() ? run('snap', state.knob, 1) : run('turn', state.knob, nudge(e)), ArrowDown: e => speedKnob() ? run('speedTo', stepSpeed(-1)) : snapKnob() ? run('snap', state.knob, -1) : run('turn', state.knob, -nudge(e)), ArrowLeft: () => run('variant', -1), ArrowRight: () => run('variant', 1),
+    ArrowUp: e => speedKnob() ? run('speedTo', stepSpeed(1)) : snapKnob() ? run('snap', state.knob, 1) : run('turn', state.knob, nudge(e)), ArrowDown: e => speedKnob() ? run('speedTo', stepSpeed(-1)) : snapKnob() ? run('snap', state.knob, -1) : run('turn', state.knob, -nudge(e)), ArrowLeft: () => matrixOpen() ? run('crossBy', 0, -1) : run('variant', -1), ArrowRight: () => matrixOpen() ? run('crossBy', 0, 1) : run('variant', 1),
     PageUp: () => run('laneScroll', -1), PageDown: () => run('laneScroll', 1),
-    Comma: e => state.mode !== 'tape' ? run('cursor', -1) : e.shiftKey ? run('loopPoint', 'in') : run('skim', -1), Period: e => state.mode !== 'tape' ? run('cursor', 1) : e.shiftKey ? run('loopPoint', 'out') : run('skim', 1), Slash: e => e.shiftKey ? run('hints', !state.hints) : run('step', state.sheet * STEPS + state.cursor),
+    Comma: e => matrixOpen() ? run('crossBy', -1, 0) : state.mode !== 'tape' ? run('cursor', -1) : e.shiftKey ? run('loopPoint', 'in') : run('skim', -1), Period: e => matrixOpen() ? run('crossBy', 1, 0) : state.mode !== 'tape' ? run('cursor', 1) : e.shiftKey ? run('loopPoint', 'out') : run('skim', 1), Slash: e => e.shiftKey ? run('hints', !state.hints) : run('step', state.sheet * STEPS + state.cursor),
     Quote: e => e.shiftKey ? run('helper', !state.helper) : editValue($('.val', $$('.enc')[state.knob])), KeyM: e => run(e.shiftKey ? 'click' : 'tap'),
-    Digit0: e => e.shiftKey ? run('drawer', 'settings', true) : run('page', 'motion'),
+    /* Once for the LFOs, again for the grid */
+    Digit0: e => e.shiftKey ? run('drawer', 'settings', true) : pageId() === 'motion' ? run('matrix') : run('page', 'motion'),
     ...Object.fromEntries(KNOB_KEYS.map((code, i) => [code, e => run(e.shiftKey ? 'alt' : 'knob', i)])),
     ...Object.fromEntries(MODES.map((id, i) => [`Digit${i + 1}`, () => run('mode', id)])),
     ...Object.fromEntries(['filter', 'drive', 'fx1', 'fx2', 'envelope'].map((id, i) => [`Digit${i + 5}`, e => e.shiftKey && id === 'fx1' ? run('sends') : run('page', id)])),
@@ -1033,6 +1068,8 @@ addEventListener('keydown', event => {
     }
     const digit = event.shiftKey && event.code.match(/^Digit([1-6])$/);
     if (digit) { event.preventDefault(); if (!event.repeat) run('track', +digit[1] - 1, event.altKey); return; }
+    const turnInto = event.altKey && { Digit1: 'synth', Digit2: 'drum' }[event.code];
+    if (turnInto) { event.preventDefault(); if (!event.repeat) { run('makeTrack', turnInto); run('mode', turnInto); } return; }
     if (event.altKey || (/^(Space|Enter)$/.test(event.code) && event.target.matches('button:focus-visible, [role=button]:focus-visible'))) return;
     const always = KEYS[event.code], letter = letterAction(event.code);
     if (!always && !letter) return;
@@ -1045,7 +1082,7 @@ addEventListener('keydown', event => {
 });
 addEventListener('keyup', event => { if (event.key === 'Shift') holdShift(false); helperKey(event, false); if (event.code === heldStep) { heldStep = ''; releaseStep(); }  if (heldKeys.has(event.code)) { via = `key ${keyLabel(event.code)}`; noteOff(heldKeys.get(event.code)); heldKeys.delete(event.code); } });
 addEventListener('blur', () => { holdShift(false); pressed.clear(); paintHelper(); heldKeys.clear(); releaseAll(); });
-addEventListener('resize', fit);
+addEventListener('resize', () => { fit(); fitPanel(); paintPanel(); });
 
 /* ======================================================================
    Start
@@ -1058,7 +1095,7 @@ function lookFromAddress() {
 }
 addEventListener('hashchange', () => { lookFromAddress(); refresh(); }); darkDevice.addEventListener('change', () => refresh());
 openSaved().then(() => {
-    lookFromAddress(); build(); fit(); refresh(); reconnectMidi();
+    lookFromAddress(); build(); fit(); measureScreen(); refresh(); reconnectMidi();
     document.fonts?.ready.then(() => paintNotes(true));
 });
 navigator.keyboard?.getLayoutMap?.().then(map => { labels = Object.fromEntries(map); if (device.childElementCount) refresh(); }).catch(() => {});

@@ -77,12 +77,12 @@ const STEP_LANES = {
     },
     /* The knob you last touched, as a value for every step: the same locks you get by holding a step */
     lock: {
-        always: true, about: 'The knob you touched last, set for one step at a time', param: () => variant().params[state.knob],
-        get name() { return variant().params[state.knob]?.name || 'Knob'; },
-        get problem() { return slot(state.knob).lock && variant().params[state.knob] ? '' : 'This knob is the same for every step'; },
-        read: step => toReal(variant().params[state.knob], lockOf(step, state.knob)?.v ?? values()[state.knob]), write: (step, v) => setLock(state.knob, toUnit(variant().params[state.knob], v), step),
+        always: true, about: 'The knob you touched last, set for one step at a time', param: () => paramAt(state.knob),
+        get name() { return paramAt(state.knob)?.name || 'Knob'; },
+        get problem() { return slot(state.knob).lock && paramAt(state.knob) ? '' : 'This knob is the same for every step'; },
+        read: step => toReal(paramAt(state.knob), lockOf(step, state.knob)?.v ?? values()[state.knob]), write: (step, v) => setLock(state.knob, toUnit(paramAt(state.knob), v), step),
         clear: step => { const [id, at] = slot(state.knob).lock; if (step.locks[id]) step.locks[id][at] = null; },
-        text(step) { const lock = lockOf(step, state.knob); return lock ? raised(print(variant().params[state.knob], lock.v)).replace(/%$/, '') : ''; },
+        text(step) { const lock = lockOf(step, state.knob); return lock ? raised(print(paramAt(state.knob), lock.v)).replace(/%$/, '') : ''; },
         draw(step, text) { const lock = lockOf(step, state.knob); return lock ? level(lock.v, text) : `<s class="top" style="bottom:${r1(values()[state.knob] * 100)}%"></s>`; },
     },
 };

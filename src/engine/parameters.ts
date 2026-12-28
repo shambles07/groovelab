@@ -25,8 +25,10 @@ export const FIRST_SMOOTH = P.macro1;
 /** After the named settings come seven for each drum pad: pitch, decay, tone, punch, 1 for its second drum,
     and how much of it goes to each effect */
 export const FIRST_PAD_SETTING = NAMES.length;
-export const PAD_SETTINGS = 7;
+export const PAD_SETTINGS = 8;
 export const PAD_SENDS = 5;
+/** Last, how much louder or softer the drum is, in dB */
+export const PAD_LEVEL = 7;
 
 /** Then six for each LFO: its wave, how fast it turns (in Hz, or in turns per beat when it follows the tempo),
     1 if it does, what a note does to it, where the wave starts (for random: how smooth it is), and its fade

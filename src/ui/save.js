@@ -34,7 +34,7 @@ const eachStep = (pattern, change) => pattern && pattern.map(track => Object.fro
 
 const packPattern = pattern => pattern && eachStep(pattern, packStep);
 const packProject = () => ({
-    version: 3, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
+    version: 4, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
     tracks: state.tracks.map(({ source, variant, values, alts, parked }) => ({ source, variant, values, alts, parked: parked && { values: parked.values, alts: parked.alts } })),
     sounds: packSounds(), pattern: packPattern(takeOut()),
     waiting: Object.fromEntries(range(PATTERNS).filter(i => state.patterns[i] !== shelf.has[i]).map(i => [i, packPattern(state.patterns[i])])),
@@ -64,13 +64,25 @@ function fill(to, from) {
     for (const [id, was] of Object.entries(to)) if (Array.isArray(from?.[id]) && from[id].length === was.length) to[id] = from[id].map((v, i) => Number.isFinite(v) ? v : was[i]);
 }
 const known = (variants, from) => Object.fromEntries(Object.entries(variants).map(([page, id]) => [page, PAGES[page]?.variants[from?.[page]] && !PAGES[page].variants[from[page]].later ? from[page] : id]));
-function fillSound(to, from) { fill(to.values, from.values); fill(to.alts, from.alts); return to; }
+/* Before there was a grid, the LFOs made no sound and their knobs meant something else */
+const isLfo = id => id.startsWith('lfo-'), withoutLfos = lists => Object.fromEntries(Object.entries(lists || {}).filter(([id]) => !isLfo(id)));
+function fillSound(to, from) {
+    const old = !from.values?.matrix;
+    fill(to.values, old ? withoutLfos(from.values) : from.values); fill(to.alts, old ? withoutLfos(from.alts) : from.alts);
+    return to;
+}
+function dropLfoLocks(step) { if (step?.l) step.l = withoutLfos(step.l); return step; }
+function dropOldLfos(saved) {
+    for (const pattern of [saved.pattern, ...Object.values(saved.waiting)]) eachStep(pattern, dropLfoLocks);
+    return { ...saved, version: 4 };
+}
 
 function unpackProject(saved) {
     const first = structuredClone(FIRST_PROJECT);
     if (saved.version === 1) saved = upgrade(saved);
     if (saved.version === 2) saved = stretchDecay(saved);
-    if (saved.version !== 3 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
+    if (saved.version === 3) saved = dropOldLfos(saved);
+    if (saved.version !== 4 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
     const patterns = shelf.has.map((kept, i) => i in saved.waiting ? eachStep(saved.waiting[i], unpackStep) : kept), patternAt = clamp(saved.patternAt, 0, PATTERNS - 1), now = eachStep(saved.pattern, unpackStep);
     const tracks = first.tracks.map((t, n) => {
         const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = now?.[n], track = fillSound({ source, variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);
@@ -90,11 +102,11 @@ function unpackProject(saved) {
 const shelf = { base: null, has: Array(PATTERNS).fill(null), busy: false };
 const finished = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 async function openShelf() {
-    const request = indexedDB.open('humdrum', 2);
+    const request = indexedDB.open('humdrum', 3);
     request.onupgradeneeded = ({ oldVersion }) => {
         if (oldVersion < 1) { request.result.createObjectStore('patterns'); return; }
         const walk = request.transaction.objectStore('patterns').openCursor();
-        walk.onsuccess = () => { const at = walk.result; if (at) { at.update(eachStep(at.value, stretchLocks)); at.continue(); } };
+        walk.onsuccess = () => { const at = walk.result; if (at) { at.update(eachStep(oldVersion < 2 ? eachStep(at.value, stretchLocks) : at.value, dropLfoLocks)); at.continue(); } };
     };
     const base = await finished(request), store = base.transaction('patterns').objectStore('patterns');
     const [places, kept] = await Promise.all([finished(store.getAllKeys()), finished(store.getAll())]);

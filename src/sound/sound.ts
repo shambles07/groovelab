@@ -4,7 +4,8 @@
    what the engine needs to hear about and sends only that. Nothing here makes sound or
    keeps time; it also reports back what is being heard right now, for the lights. */
 
-import { DRIVE_NAMES, EFFECT, FIRST_PAD_NOTE, FIRST_PAD_SETTING, P, PADS, PAD_SENDS, PAD_SETTINGS, SETTINGS, SOURCE, SYNTH, TRACKS, type ParameterName } from '../engine/parameters.ts';
+import { COLUMNS, COLUMN_SETTINGS, DRIVE_NAMES, EFFECT, FIRST_AMOUNT, FIRST_COLUMN, FIRST_PAD_NOTE, FIRST_PAD_SETTING, LFO, P, PADS, PAD_LEVEL, PAD_SENDS, PAD_SETTINGS, PITCH, SETTINGS, SOURCE, SYNTH, TOUCH_MODE, TRACKS, type ParameterName } from '../engine/parameters.ts';
+import { fadeAt, lengthOf, lfoSetting, restOf, waveAt } from '../engine/lfo.ts';
 import { PAGE_SIZE } from '../engine/tape.ts';
 import type { MixdownJob, MixdownNews } from './mixdown.ts';
 import type { Clip, Condition, FromEngine, Lock, Step, TapeSettings, ToEngine } from '../engine/messages.ts';
@@ -13,6 +14,9 @@ import type { Clip, Condition, FromEngine, Lock, Step, TapeSettings, ToEngine } 
 
 interface UiParameter {
     unit: string;
+    lo: number;
+    hi: number;
+    log?: boolean;
 }
 interface UiStep {
     notes: { note: number; velocity: number; length: number }[];
@@ -55,6 +59,9 @@ declare const change: { number: number };
 declare function waitingSteps(): UiStep[][] | null;
 declare const PAGES: Record<string, { variants: Record<string, { params: (UiParameter | null)[] }> }>;
 declare const SWING: UiParameter;
+/* From modulation.js */
+declare function lfoBeats(position: number): number;
+declare function targetPlace(sound: UiSound, target: number): { id: string; knob: number } | null;
 declare function toReal(parameter: UiParameter, unit: number): number;
 declare function audible(track: number): boolean;
 declare function toast(text: string): void;
@@ -88,13 +95,19 @@ function parametersFor(variant: string): (UiParameter | null)[] {
 }
 
 /** A knob position as a value the engine understands: percentages become 0 to 1 */
-function valueOf(variant: string, knob: number, position: number): number {
+function valueOf(variant: string, knob: number, position: number, track?: UiSound): number {
     if (variant === 'pads') return position;
+    if (variant === 'matrix') return position * 2 - 1;
+    /* In step with the tempo, the Rate knob picks a note length */
+    if (isLfo(variant) && knob === 1 && track?.alts[variant][1]) return 1 / lfoBeats(position);
     const parameter = parametersFor(variant)[knob];
     if (!parameter) return 0;
     const real = toReal(parameter, position);
     return parameter.unit === '%' ? real / 100 : real;
 }
+
+const LFO_KNOBS = [LFO.wave, LFO.rate, LFO.start, LFO.fade];
+const isLfo = (variant: string): boolean => variant.startsWith('lfo-');
 
 /** The sends of the drums: 16 for the first effect, then 16 for the second */
 const padSetting = (at: number): number => FIRST_PAD_SETTING + (at % PADS) * PAD_SETTINGS + PAD_SENDS + Math.floor(at / PADS);
@@ -103,17 +116,45 @@ const padSetting = (at: number): number => FIRST_PAD_SETTING + (at % PADS) * PAD
 function settingFor(track: UiSound, variant: string, knob: number): number {
     if (variant.startsWith('drum-')) return FIRST_PAD_SETTING + Number(variant.slice(5)) * PAD_SETTINGS + knob;
     if (variant === 'pads') return padSetting(knob);
+    if (variant === 'matrix') return FIRST_AMOUNT + knob;
+    if (isLfo(variant)) return lfoSetting(Number(variant.slice(4)) - 1, LFO_KNOBS[knob]);
     if (variant in KNOBS) return P[KNOBS[variant][knob]];
     const page = ['synth', 'filter', 'drive'].find(id => track.variant[id] === variant);
     return page ? P[KNOBS[page][knob]] : -1;
 }
 
+/** How far a full push takes a drum's or a synth's pitch, in semitones, and how loud a drum is with its level at the usual place */
+const PITCH_REACH = 12, USUAL_LEVEL = .75;
+/** A level from 0 to 1 in dB, with the same curve as the faders */
+const levelInDb = (level: number): number => (level > 0 ? 40 * Math.log10(level / USUAL_LEVEL) : -120);
+
+/** One column of the grid: what it moves, how far, whether that is a factor, and the limits */
+function columnOf(track: UiSound, target: number): number[] {
+    const place = targetPlace(track, target);
+    if (!place) return target === 1 ? [PITCH, PITCH_REACH, 0, -48, 48] : [0, 0, 0, 0, 0];
+    const { id, knob } = place;
+    /* Each drum has its own sends */
+    if (track.source === 'drum' && id === 'track' && knob >= 2) return [FIRST_PAD_SETTING + PAD_SENDS + knob - 2, 1, 0, 0, 1];
+    const setting = settingFor(track, id, knob), parameter = parametersFor(id)[knob];
+    if (!parameter) return [0, 0, 0, 0, 0];
+    if (isLfo(id)) return [setting, 1000, 1, .005, 200];
+    const share = parameter.unit === '%' ? 100 : 1, lowest = parameter.lo / share, highest = parameter.hi / share;
+    return parameter.log ? [setting, highest / lowest, 1, lowest, highest] : [setting, highest - lowest, 0, lowest, highest];
+}
+
 function settingsOf(track: UiSound, isAudible: boolean): Float64Array {
     const all = new Float64Array(SETTINGS), { synth, filter, drive } = track.variant, put = (name: ParameterName, value: number) => { all[P[name]] = value; };
-    const variants = [synth, filter, drive, 'env-amp', 'env-filter', 'track', ...Array.from({ length: PADS }, (_, pad) => `drum-${pad}`)];
-    for (const id of variants) for (let knob = 0; knob < 4; knob++) all[settingFor(track, id, knob)] = valueOf(id, knob, track.values[id][knob]);
+    const variants = [synth, filter, drive, 'env-amp', 'env-filter', 'lfo-1', 'lfo-2', 'track', ...Array.from({ length: PADS }, (_, pad) => `drum-${pad}`)];
+    for (const id of variants) for (let knob = 0; knob < 4; knob++) all[settingFor(track, id, knob)] = valueOf(id, knob, track.values[id][knob], track);
     for (let pad = 0; pad < PADS; pad++) all[FIRST_PAD_SETTING + pad * PAD_SETTINGS + 4] = track.alts[`drum-${pad}`][0];
     track.values.pads.forEach((send, at) => { all[padSetting(at)] = send; });
+    track.values.padLevels.forEach((level, pad) => { all[FIRST_PAD_SETTING + pad * PAD_SETTINGS + PAD_LEVEL] = levelInDb(level); });
+    ['lfo-1', 'lfo-2'].forEach((id, which) => {
+        [, all[lfoSetting(which, LFO.sync)], all[lfoSetting(which, LFO.mode)]] = track.alts[id];
+    });
+    all[TOUCH_MODE] = track.alts.matrix[0];
+    track.values.matrix.forEach((amount, at) => { all[FIRST_AMOUNT + at] = valueOf('matrix', at, amount); });
+    for (let column = 0; column < COLUMNS; column++) all.set(columnOf(track, track.values.columns[column]), FIRST_COLUMN + column * COLUMN_SETTINGS);
     put('source', SOURCE[track.source]);
     put('synth', SYNTH[synth as keyof typeof SYNTH] ?? SYNTH.analog);
     put('filterType', FILTERS.indexOf(filter));
@@ -156,7 +197,7 @@ function stepOf(track: UiTrack, step: UiStep): Step {
         const setting = lock ? settingFor(played, variant, knob) : -1;
         /* A send of the whole track, locked before each drum had its own: it means the drums on this step */
         if (lock && track.source === 'drum' && variant === 'track' && knob >= 2) return step.notes.map(({ note }) => ({ setting: padSetting(note - FIRST_PAD_NOTE + (knob - 2) * PADS), value: lock.v, glide: lock.glide }));
-        return lock && setting >= 0 ? [{ setting, value: valueOf(variant, knob, lock.v), glide: lock.glide }] : [];
+        return lock && setting >= 0 ? [{ setting, value: valueOf(variant, knob, lock.v, played), glide: lock.glide }] : [];
     }));
     return { notes: step.notes, repeats: step.ratchet, chance: step.chance / 100, condition: conditionOf(step.condition), locks, sound: guest ? soundNumber(step.sound!) : 0 };
 }
@@ -186,6 +227,8 @@ class Sound {
     /** What the VU meters read, left and right, and how far the limiter turns the mix down (1 is not at all) */
     loudness: number[] = [0, 0];
     limiter = 1;
+    /** The waves as the engine makes them, for the scope */
+    readonly lfo = { waveAt, fadeAt, lengthOf, restOf };
     /** The newest pattern the engine went to, and the position where it began */
     arrived: { number: number; start: number } | null = null;
 
@@ -494,6 +537,30 @@ class Sound {
         if (track === undefined) return;
         this.heldOn.delete(note);
         this.send({ type: 'noteOff', track, note });
+    }
+
+    /** The modulation wheel, and pressure on one key, or on all when "note" is -1. Both 0 to 1 */
+    wheel(track: number, value: number): void {
+        this.send({ type: 'wheel', track, value });
+    }
+
+    touch(track: number, note: number, value: number): void {
+        this.send({ type: 'touch', track, note, value });
+    }
+
+    /** What the LFOs of a track are doing as you hear it, or null without sound. "now" is a time in seconds,
+        "turns" how far the ones that run on have come, "age" how long the newest note has sounded, or below 0 */
+    motion(track: number): { now: number; turns: number[]; age: number; serial: number } | null {
+        const { status } = this;
+        if (!status || !this.running) return null;
+        const at = track * 6, now = this.heardTime(), passed = now - status.time, [one, two, , , age, serial] = status.lfos.slice(at, at + 6);
+        return { now, turns: [one, two].map((turns, i) => turns + passed * this.lfoSpeed(track, i)), age: age < 0 ? -1 : Math.max(0, age + passed), serial };
+    }
+
+    /** Turns per second */
+    private lfoSpeed(track: number, which: number): number {
+        const settings = this.toldSettings[track];
+        return settings[lfoSetting(which, LFO.rate)] * (settings[lfoSetting(which, LFO.sync)] ? state.bpm / 60 : 1);
     }
 
     allNotesOff(): void {

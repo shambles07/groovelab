@@ -1,14 +1,15 @@
 'use strict';
 /* The red displays of the four knobs. Each has five digits of seven segments that never
-   move, and the unit in ordinary letters beside them. Digits after a decimal point are smaller. */
+   move, and the unit in ordinary letters beside them. All digits are the same size; only a text
+   that needs more than five of them makes the whole display smaller. */
 
 const DISPLAYS = {
-    red: { name: 'Red', on: '#ff3b2a' }, amber: { name: 'Amber', on: '#ffb000' },
-    green: { name: 'Green', on: '#3fe08a' }, white: { name: 'White', on: '#f1f1ef' },
+    green: { name: 'Green', on: '#9dcbaa' }, amber: { name: 'Amber', on: '#ffb000' },
+    red: { name: 'Red', on: '#ff3b2a' }, white: { name: 'White', on: '#f1f1ef' },
 };
-const DIGITS = 5, DIGIT_PITCH = 35, BASELINE = 40, SMALL = .7;
+const DIGITS = 5, DIGIT_PITCH = 35, BASELINE = 40;
 /* How far the display can lean, in degrees, and the thinnest and thickest segment */
-const SLANT = { lo: 0, hi: 14 }, THICKNESS = [2, 7.4], UNIT_WEIGHTS = [400, 500, 600, 700];
+const SLANT = { lo: 0, hi: 14 }, THICKNESS = [1.6, 7.4], UNIT_WEIGHTS = [400, 500, 600, 700];
 
 /* Which segments each character lights. They run clockwise from the top (a to f); g is the middle.
    Seven segments cannot draw an M, so it gets a roof and two legs */
@@ -19,17 +20,17 @@ const LIT = {
 /* Each segment: where it starts and ends */
 const SEGMENTS = { a: [5, 4, 23, 4], b: [23, 4, 23, 22], c: [23, 22, 23, 40], d: [5, 40, 23, 40], e: [5, 22, 5, 40], f: [5, 4, 5, 22], g: [5, 22, 23, 22] };
 /* Words that need more than five letters, or letters that read better another way */
-const CODES = { Major: 'MAJ', Minor: 'MIN', 'Major 7': 'MAJ7', 'Minor 7': 'MIN7', 'Add 9': 'ADD9', Fifth: '5TH', Octave: 'OCT', 'Drop 2': 'DROP2', Spread: 'SPRD' };
+const CODES = { Major: 'MAJ', Minor: 'MIN', 'Major 7': 'MAJ7', 'Minor 7': 'MIN7', 'Add 9': 'ADD9', Fifth: '5TH', Octave: 'OCT', 'Drop 2': 'DROP2', Spread: 'SPRD', Triangle: 'TRI', Square: 'SQR', Random: 'RAND' };
 
-/** Splits what a knob says into characters for the digits and a unit. "small" is how many of them follow a decimal point */
+/** Splits what a knob says into characters for the digits and a unit */
 function displayParts(text) {
     const fraction = SPEEDS.find(([, name]) => `${name}x` === text); if (fraction) text = `x${+fraction[0].toFixed(3)}`;
-    const note = text.match(/^([A-G])(♯?)$/); if (note) return { shown: note[1], unit: note[2], small: 0 };
+    const note = text.match(/^([A-G])(♯?)$/); if (note) return { shown: note[1], unit: note[2] };
     const number = text.match(/^(x|Bar )?\+?(-?[\d.]+)(\/\d+)?\s*(.*)$/);
-    if (!number) return { shown: CODES[text] || text.toUpperCase().replace(/[^A-Z\d]/g, ''), unit: '', small: 0 };
+    if (!number) return { shown: CODES[text] || text.toUpperCase().replace(/[^A-Z\d]/g, ''), unit: '' };
     const [, before, shown, share, after] = number;
-    const unit = before === 'x' ? 'x' : before ? 'bar' : share || after.replace(/^(bar|beat)s$/, '$1').replace(/^(st|nd|rd) inv$/, 'inv');
-    return { shown, unit, small: before === 'Bar ' || shown.split('.').length !== 2 ? 0 : shown.split('.')[1].length };
+    const unit = before === 'x' ? 'x' : before ? 'bar' : share ? share + (/^[.T]$/.test(after) ? after : '') : after.replace(/^(bar|beat)s$/, '$1').replace(/^(st|nd|rd) inv$/, 'inv');
+    return { shown, unit };
 }
 
 /** One segment as a six-sided bar with pointed ends */
@@ -41,19 +42,17 @@ function segmentPath(id, thick, place) {
     return `M${points.map(point => place(point).map(r1).join(' ')).join('L')}Z`;
 }
 /** The digits as a picture. A point belongs to the digit before it, as on a real display */
-function digitsSvg({ shown, small }, slant, weight) {
+function digitsSvg({ shown }, slant, weight) {
     const cells = [];
     for (const char of shown) if (char === '.' && cells.length) cells.at(-1).point = true; else cells.push({ char, point: false });
     while (cells.length < DIGITS) cells.unshift({ char: ' ', point: false });
-    const paths = { on: '', off: '' }, thick = mix(...THICKNESS, weight), dot = 1.4 + thick * .3;
-    cells.slice(-DIGITS).forEach(({ char, point }, i) => {
-        /* Small digits move up to the point. The large ones always keep their places */
-        const after = i - (DIGITS - small), size = after >= 0 ? SMALL : 1, left = after >= 0 ? (DIGITS - small + after * SMALL) * DIGIT_PITCH : i * DIGIT_PITCH;
-        const place = ([x, y]) => [left + x * size, BASELINE - (BASELINE - y) * size], [x, y] = place([30.5, BASELINE - .4]);
+    const paths = { on: '', off: '' }, thick = mix(...THICKNESS, weight), dot = 1.2 + thick * .3;
+    cells.forEach(({ char, point }, i) => {
+        const place = ([x, y]) => [i * DIGIT_PITCH + x, y], [x, y] = place([30.5, BASELINE - .4]);
         for (const id of Object.keys(SEGMENTS)) paths[(LIT[char] || '').includes(id) ? 'on' : 'off'] += segmentPath(id, thick, place);
         paths[point ? 'on' : 'off'] += `M${r1(x - dot)} ${r1(y)}a${r1(dot)} ${r1(dot)} 0 1 0 ${r1(dot * 2)} 0a${r1(dot)} ${r1(dot)} 0 1 0 ${r1(-dot * 2)} 0Z`;
     });
-    return `<svg viewBox="-4 -2 184 48" aria-hidden="true"><g transform="translate(${r1(22 * Math.tan(slant * Math.PI / 180))} 0) skewX(${-slant})"><path class="off" d="${paths.off}"/><path class="on" d="${paths.on}"/></g></svg>`;
+    return `<svg viewBox="-4 -2 ${cells.length * DIGIT_PITCH + 9} 48" preserveAspectRatio="xMaxYMid meet" aria-hidden="true"><g transform="translate(${r1(22 * Math.tan(slant * Math.PI / 180))} 0) skewX(${-slant})"><path class="off" d="${paths.off}"/><path class="on" d="${paths.on}"/></g></svg>`;
 }
 
 /** Shows a value on the display of a knob, unless you are typing in it */
@@ -65,7 +64,7 @@ function paintDisplay(el, text) {
 }
 /** The look of all displays, and of the units on them */
 function paintDisplayLook() {
-    const { on } = DISPLAYS[state.display] || DISPLAYS.red;
+    const { on } = DISPLAYS[state.display] || DISPLAYS.green;
     body.style.setProperty('--seg', on); body.style.setProperty('--unit-slant', `${-state.slant}deg`);
     body.style.setProperty('--unit-weight', UNIT_WEIGHTS[Math.min(3, Math.floor(state.weight * 4))]);
     for (const [id, value, words] of [['slant', state.slant, `${state.slant}°`], ['weight', state.weight * 100, `${Math.round(state.weight * 100)}%`]]) { $(`#look-${id}`).value = value; $(`#look-${id}`).previousElementSibling.textContent = words; }
