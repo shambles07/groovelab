@@ -80,7 +80,7 @@ function followPattern(position) {
     if (!arrived) return false;
     live.start = arrived.start;
     if (arrived.number <= change.number) return false;
-    putBack(change.asked.get(arrived.number)); change.number = arrived.number; live.follow = true;
+    finishTakes(); putBack(change.asked.get(arrived.number)); change.number = arrived.number; live.follow = true;
     if (state.nextPattern?.number === arrived.number) state.nextPattern = null;
     return true;
 }

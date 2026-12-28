@@ -112,6 +112,14 @@ export class Patch {
         return false;
     }
 
+    /** The step goes on into the next one, so its glides have arrived and stay there */
+    endGlides(): void {
+        for (let i = 0; i < this.lockCount; i++) if (this.lockGlides[i]) {
+            this.target[this.lockSetting[i]] = this.lockTo[i];
+            this.lockGlides[i] = 0;
+        }
+    }
+
     /** Moves on by n samples. progress is how far the current step has come, 0 to 1 */
     advance(n: number, progress: number): void {
         for (let i = 0; i < this.lockCount; i++) if (this.lockGlides[i]) this.target[this.lockSetting[i]] = mix(this.lockFrom[i], this.lockTo[i], progress);

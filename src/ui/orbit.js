@@ -136,7 +136,7 @@ function setLock(i, v, step = editing()) {
 }
 const allLocks = step => Object.values(step.locks).flat().filter(Boolean);
 
-const live = { turning: [], held: new Map(), glow: new Map(), fires: [], subs: [], progress: 0, elapsed: 0, seq: { notes: [], until: 0 }, chord: null, chordKey: '', shift: { latch: false, held: false }, speed: null, levels: Array(TRACKS).fill(0), lamps: Array(TRACKS).fill(0), loudest: Array(TRACKS).fill(0), energy: 0, phase: 0, beats: 0, position: -1, start: 0, shown: [0, 0, 0, 0], shownFor: '', press: null };
+const live = { turning: [], held: new Map(), taking: new Map(), glow: new Map(), fires: [], progress: 0, elapsed: 0, seq: { notes: [], until: 0 }, chord: null, chordKey: '', shift: { latch: false, held: false }, speed: null, levels: Array(TRACKS).fill(0), lamps: Array(TRACKS).fill(0), loudest: Array(TRACKS).fill(0), energy: 0, phase: 0, beats: 0, position: -1, start: 0, shown: [0, 0, 0, 0], shownFor: '', press: null };
 const running = () => state.pattern.playing || state.tape.playing;
 const ticking = () => running() || state.click;
 const undoStack = [];
@@ -248,6 +248,7 @@ const commands = {
             toast('To record on a track, turn its own loop and Reverse off first');
             if ([...state.selected].every(goesOwnWay)) return;
         }
+        if (which === 'pattern') finishTakes();
         deck.recording = !deck.recording;
         if (deck.recording) { if (which === 'pattern') remember(); if (!deck.playing) commands.play(which); }
     },
@@ -304,6 +305,7 @@ function toast(text) { const el = $('#toast'); el.textContent = text; el.classLi
 /* A fresh start puts the shared clock back on the first beat */
 function start(which, on) {
     const deck = state[which]; if (deck.playing === on) return;
+    if (which === 'pattern') finishTakes();
     if (on && !running()) { live.beats = 0; live.position = -1; live.start = 0; }
     if (on && which === 'pattern') { live.beats = 0; live.position = -1; live.start = 0; live.elapsed = 0; live.follow = true; }
     if (on && which === 'tape') cueTape();
@@ -334,14 +336,23 @@ function noteOn(key, velocity = .8, midi = null) {
     /* Live recording: the notes land on the nearest step */
     if (state.pattern.recording && state.pattern.playing) {
         const steps = track().steps, step = steps[stepAt(Math.round(live.beats * 4), steps.length)];
-        notes.forEach(n => { if (!step.notes.some(have => have.note === n)) step.notes.push(...newStep(n).notes.map(note => ({ ...note, velocity }))); });
+        const added = notes.filter(n => !step.notes.some(have => have.note === n)).flatMap(n => newStep(n).notes.map(note => ({ ...note, velocity })));
+        step.notes.push(...added); live.taking.set(key, { notes: added, from: live.beats });
         sound.sync(); saveSoon(); log('recordNote', notes.map(midiName));
     }
     if (drums) { track().variant.drum = `drum-${pad}`; refresh(); }
     log('noteOn', notes.map(midiName)); wake();
 }
-function noteOff(key) { const notes = live.held.get(key); if (!notes) return; live.held.delete(key); notes.forEach(n => { if (!isHeld(n)) sound.noteOff(n); }); log('noteOff', notes.map(midiName)); wake(); }
-function releaseAll() { live.held.clear(); sound.allNotesOff(); wake(); }
+/* A recorded note is as long as you held its key. That is known when you let go, or when recording stops */
+function finishTake(key) {
+    const take = live.taking.get(key); if (!take) return;
+    live.taking.delete(key); const length = tidyLength((live.beats - take.from) * 4);
+    take.notes.forEach(note => { note.length = length; });
+    if (take.notes.length) { sound.sync(); saveSoon(); buildSteps(); }
+}
+const finishTakes = () => { for (const key of [...live.taking.keys()]) finishTake(key); };
+function noteOff(key) { const notes = live.held.get(key); if (!notes) return; finishTake(key); live.held.delete(key); notes.forEach(n => { if (!isHeld(n)) sound.noteOff(n); }); log('noteOff', notes.map(midiName)); wake(); }
+function releaseAll() { finishTakes(); live.held.clear(); sound.allNotesOff(); wake(); }
 /* What you hear on this track right now: held keys first, otherwise the pattern */
 const sounding = () => live.held.size ? [...new Set([...live.held.values()].flat())] : state.pattern.playing && live.beats < live.seq.until ? live.seq.notes : [];
 
@@ -475,7 +486,7 @@ function build() {
             <div class="toggle" role="radiogroup" aria-label="View"><button role="radio" data-view="list" ${tipFor('List', '', '')}>${ICONS.list}</button><button role="radio" data-view="icons" ${tipFor('Icons', '', '')}>${ICONS.grid}</button></div>
             <button class="shut" data-do="drawer:browse" aria-label="Close">${ICONS.close}</button></header><div class="items" id="items"></div></section>
         <div class="menu" id="menu" role="listbox"></div><div class="toast" id="toast" role="status"></div>
-        <div class="pad" id="pad" role="dialog" aria-label="Number pad"><output></output><small id="padrange"></small><div class="quick" role="group" aria-label="Common values"></div><div class="swing" id="padswing">${swing('pad')}</div><div class="grid">${['7', '8', '9', '⌫', '4', '5', '6', 'Set', '1', '2', '3', '−', '0', '.'].map(k => `<button data-pad="${k}" class="${k === 'Set' ? 'enter word' : ''}">${k}</button>`).join('')}<button class="word" data-pad="Reset" style="grid-column:span 2">Reset</button><button class="word" data-pad="Cancel" style="grid-column:span 2">Cancel</button></div></div>`;
+        <div class="pad" id="pad" role="dialog" aria-label="Number pad"><output></output><small id="padrange"></small><div class="which" role="radiogroup" aria-label="Which note"></div><div class="quick" role="group" aria-label="Common values"></div><div class="swing" id="padswing">${swing('pad')}</div><div class="grid">${['7', '8', '9', '⌫', '4', '5', '6', 'Set', '1', '2', '3', '−', '0', '.'].map(k => `<button data-pad="${k}" class="${k === 'Set' ? 'enter word' : ''}">${k}</button>`).join('')}<button class="word" data-pad="Reset" style="grid-column:span 2">Reset</button><button class="word" data-pad="Cancel" style="grid-column:span 2">Cancel</button></div></div>`;
 
     $('#debug').innerHTML = '<pre id="facts"></pre><pre id="log"></pre>';
 }
@@ -694,29 +705,34 @@ function fit() {
 const audible = i => { const mixer = state.tracks.map(t => t.alts.track), solo = mixer.some(a => a[1]); return !mixer[i][0] && (!solo || mixer[i][1]); };
 let raf = 0, last = 0;
 function wake() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+/* Whether a long note is still going, so that the lights follow its repeats. An undo can empty a step */
+const goesOn = fire => fire && fire.step.notes.length && live.position - fire.from < longest(fire.step);
 /* Position is worked out from the clock each time, so swing and tempo changes cannot drift */
 function advancePattern() {
     const sixteenths = live.beats * 4, pair = Math.floor(sixteenths / 2), late = 2 * toReal(SWING, state.swing) / 100, second = sixteenths - pair * 2 >= late, position = pair * 2 + (second ? 1 : 0);
     live.progress = clamp(second ? (sixteenths - pair * 2 - late) / (2 - late) : (sixteenths - pair * 2) / late);
     if (position !== live.position) {
-        live.position = position; live.subs = [];
+        const before = live.fires;
+        live.position = position;
         if (followPattern(position)) refresh();
         live.fires = state.tracks.map((t, i) => { const step = t.steps[stepAt(position, t.steps.length)], played = sound.played(position, i); if (played !== null) return played && step.notes.length && audible(i) ? step : null; return step.notes.length && audible(i) && conditionMet(step.condition, Math.floor((position - live.start) / t.steps.length)) && Math.random() * 100 < step.chance ? step : null; });
+        live.fires = live.fires.map((step, i) => step ? { step, from: position } : goesOn(before[i]) ? before[i] : null);
         const now = stepAt(position, track().steps.length);
         if (live.follow && state.edit === null && Math.floor(now / STEPS) !== state.sheet) { state.sheet = Math.floor(now / STEPS); buildSteps(); }
         else if (state.pattern.recording) buildSteps();
         paintSteps(); if (state.debug) paintDebug();
     }
     /* Repeats split the step into equal parts */
-    live.fires.forEach((step, i) => {
-        if (!step) return;
-        const part = Math.min(step.ratchet - 1, Math.floor(live.progress * step.ratchet));
-        if (part === live.subs[i]) return;
-        live.subs[i] = part; flash(i); if (!sound.running) live.levels[i] = Math.max(.15, state.tracks[i].values.track[0] * step.notes[0].velocity * 1.2);
+    live.fires.forEach((fire, i) => {
+        if (!fire) return;
+        const { step, from } = fire, length = Math.max(1, longest(step)), part = Math.min(step.ratchet - 1, Math.floor((live.position - from + live.progress) / length * step.ratchet));
+        if (part === fire.part) return;
+        fire.part = part; flash(i); if (!sound.running) live.levels[i] = Math.max(.15, state.tracks[i].values.track[0] * step.notes[0].velocity * 1.2);
         if (i !== state.lead) return;
         $$('.step.now .parts i').forEach((cut, n) => cut.classList.toggle('hit', n === part));
-        animate($('.step.now'), HIT); live.energy = 1; const until = live.beats + step.notes[0].length / 4 / step.ratchet;
-        step.notes.forEach(n => light(n.note, until)); live.seq = { notes: step.notes.map(n => n.note).sort((a, b) => a - b), until: live.beats + .25 };
+        animate($('.step.now'), HIT); live.energy = 1; const hit = length / 4 / step.ratchet;
+        const sounds = step.notes.filter(n => n.length * step.ratchet > part * length || length === 1);
+        sounds.forEach(n => light(n.note, live.beats + (length > 1 ? Math.min(hit, n.length / 4 - part * hit) : n.length * hit))); live.seq = { notes: sounds.map(n => n.note).sort((a, b) => a - b), until: live.beats + Math.max(.25, hit) };
     });
 }
 /* The engine moves the tape. This only shows where it is */
@@ -812,6 +828,7 @@ function openPad(entry, anchor) {
     const pad = $('#pad'), { quick = [], names } = entry.p;
     closeMenu(); padEntry = entry; padText = ''; padSwing = entry.p === TEMPO ? toReal(SWING, state.swing) : null;
     $('.quick', pad).innerHTML = quick.map((n, i) => `<button data-quick="${n}">${names ? `<small>${names[i]}</small>` : ''}<b>${n}</b></button>`).join('');
+    $('.which', pad).innerHTML = (entry.parts || []).map((name, i) => `<button role="radio" data-part="${i}">${raised(name)}</button>`).join('');
     pad.classList.toggle('styles', !!names); $('#padswing').hidden = padSwing === null; if (padSwing !== null) paintSwing($('#padswing'), padSwing);
     pad.classList.add('open'); paintPad();
     if (body.classList.contains('touch')) pad.style.left = pad.style.top = ''; else placeBy(pad, anchor);
@@ -821,6 +838,7 @@ function paintPad() {
     $('#pad output').innerHTML = `<span class="${padText ? '' : 'whole'}">${padText || editText(padEntry.p, padEntry.get())}</span><i>${padEntry.p.unit}</i><small>${padEntry.p.name}</small>`;
     const shown = padText === '' ? Math.round(toReal(padEntry.p, padEntry.get())) : +padText;
     $$('[data-quick]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.quick === shown));
+    $$('[data-part]').forEach(b => b.setAttribute('aria-checked', +b.dataset.part === padEntry.part));
     $('#pad [data-pad=Reset]').textContent = padEntry.clear ? 'Unlock' : 'Reset';
     $('#padrange').textContent = `${printReal(padEntry.p, padEntry.p.lo).replace(' steps', '')} to ${printReal(padEntry.p, padEntry.p.hi)}`;
 }
@@ -830,7 +848,7 @@ function pressPad(key) {
     if (key === 'Reset') return fillPad(editText(padEntry.p, padEntry.p.start));
     if (key === 'Set') {
         const entry = padEntry, v = parse(entry.p, padText), swing = padSwing === null ? null : toUnit(SWING, padSwing);
-        closePad(); if (v !== null) entry.set(v);
+        closePad(); if (v !== null) entry.set(v, entry.part);
         if (swing !== null && Math.abs(swing - state.swing) > .001) run('swing', swing);
         return;
     }
@@ -868,7 +886,7 @@ function holdForTip(event) {
 }
 addEventListener('pointerdown', event => {
     via = event.pointerType; body.classList.toggle('touch', event.pointerType === 'touch'); hideTip(); pressedIn = popupOf(event.target);
-    const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), cell = t.closest('.cell'), lane = t.closest('.lanename'), cross = t.closest('.crossing'), fader = t.closest('[data-fader]'), send = t.closest('[data-send]'), lanes = t.closest('.reel'), edge = t.closest('.edge'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
+    const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), step = t.closest('.step'), grip = t.closest('.grip'), cell = t.closest('.cell'), lane = t.closest('.lanename'), cross = t.closest('.crossing'), fader = t.closest('[data-fader]'), send = t.closest('[data-send]'), lanes = t.closest('.reel'), edge = t.closest('.edge'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
     /* The first press outside something open only closes it */
     dismissed = null;
     const opener = t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val');
@@ -884,6 +902,7 @@ addEventListener('pointerdown', event => {
     else if (key && face() === 'drums' && shifted(event)) { remember(); if (t.hasPointerCapture?.(event.pointerId)) t.releasePointerCapture(event.pointerId); const pad = +key.dataset.note; pointers.set(event.pointerId, { ...base, kind: 'padlevel', pad }); run('padLevel', pad, track().values.padLevels[pad]); }
     else if (key) { if (t.hasPointerCapture?.(event.pointerId)) t.releasePointerCapture(event.pointerId); noteOn(+key.dataset.note); pointers.set(event.pointerId, { kind: 'key', note: +key.dataset.note }); }
     else if (edge) pointers.set(event.pointerId, pressEdge(edge, event));
+    else if (grip && (event.pointerType !== 'touch' || state.edit === +grip.dataset.grip)) pointers.set(event.pointerId, pressGrip(grip, event));
     else if (step) { pressStep(+step.dataset.step); pointers.set(event.pointerId, { kind: 'step' }); }
     else if (cell) { const held = pressCell(cell, event); if (held) pointers.set(event.pointerId, held); }
     else if (lane) pointers.set(event.pointerId, pressLane(lane, event));
@@ -909,6 +928,7 @@ addEventListener('pointermove', event => {
     if (held.kind === 'send') run('sendTo', held.fx, held.i, (held.box.bottom - event.clientY) / held.box.height);
     if (held.kind === 'scrub') scrub(event, held.box, held.width);
     if (held.kind === 'cell') { via = event.pointerType; dragCell(held, event); }
+    if (held.kind === 'grip') { via = event.pointerType; dragGrip(held, event); }
     if (held.kind === 'lane') dragLane(held, event);
     if (held.kind === 'edge') dragEdge(held, event);
     if (held.kind === 'tempo') { held.moved = Math.max(held.moved, Math.abs(dy)); if (held.moved > 4) { skipClick = true; run('tempo', held.bpm + dy / 3); } }
@@ -949,6 +969,7 @@ addEventListener('click', event => {
     const d = t.dataset, keyed = event.detail === 0;
     if (!keyed && (skipClick || (dismissed && dismissed === t.closest('.what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val')))) { skipClick = false; dismissed = null; return; }
     if (d.pad) pressPad(d.pad);
+    else if (d.part) { padEntry.part = +d.part; padText = ''; paintPad(); }
     else if (d.quick) fillPad(d.quick);
     else if (d.variant) run('variantTo', d.variant);
     else if (d.by) run('variant', +d.by);

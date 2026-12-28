@@ -12,26 +12,28 @@ import { Track } from './track.ts';
 import { EffectSlot } from './effects.ts';
 import { Limiter } from './limiter.ts';
 import { Tape } from './tape.ts';
-import { conditionMet, stepBeat, STEPS_IN_BEAT } from './sequencer.ts';
+import { conditionMet, placeBeat, stepBeat, STEPS_IN_BEAT } from './sequencer.ts';
 
 const NOTE_ON = 1, NOTE_OFF = 2, LIVE_NOTE_ON = 3;
 const MOST_EVENTS = 512;
 /** Brings a normal mix close to full level. The limiter catches what goes over */
 const MASTER_LEVEL = 1.4;
 
-/** Things that will happen at an exact sample. A fixed set of slots, reused */
+/** Things that will happen at a certain time. A fixed set of slots, reused */
 class Agenda {
     readonly time = new Float64Array(MOST_EVENTS).fill(Infinity);
     readonly kind = new Uint8Array(MOST_EVENTS);
     readonly track = new Uint8Array(MOST_EVENTS);
     readonly note = new Uint8Array(MOST_EVENTS);
     readonly velocity = new Float32Array(MOST_EVENTS);
-    /** NOTE_ON: how long it sounds, in samples. NOTE_OFF: which note it ends */
+    /** NOTE_ON: how long it sounds. NOTE_OFF: which note it ends */
     readonly extra = new Float64Array(MOST_EVENTS);
+    /** For long notes: the position of the step they belong to */
+    readonly from = new Float64Array(MOST_EVENTS);
     /** The time of the next one */
     next = Infinity;
 
-    add(time: number, kind: number, track: number, note: number, velocity: number, extra: number): void {
+    add(time: number, kind: number, track: number, note: number, velocity: number, extra: number, from = 0): void {
         const slot = this.time.indexOf(Infinity);
         if (slot < 0) return;
         this.time[slot] = time;
@@ -40,6 +42,7 @@ class Agenda {
         this.note[slot] = note;
         this.velocity[slot] = velocity;
         this.extra[slot] = extra;
+        this.from[slot] = from;
         this.next = Math.min(this.next, time);
     }
 
@@ -85,7 +88,10 @@ export class Engine {
     private readonly slots: EffectSlot[];
     private readonly mixLeft = new Float32Array(CHUNK);
     private readonly mixRight = new Float32Array(CHUNK);
+    /** Everything within one step, in samples */
     private readonly agenda = new Agenda();
+    /** The later part of notes longer than a step. In steps, so that they follow tempo and swing */
+    private readonly held = new Agenda();
     private readonly dice = new Noise(977);
 
     private bpm = 120;
@@ -105,6 +111,10 @@ export class Engine {
     private clickHz = 0;
     /** When each note was last played by hand, so that a note being recorded is not heard twice */
     private readonly playedAt = new Float64Array(TRACKS * 128).fill(-Infinity);
+    /** The last step whose locks each track took on */
+    private readonly enteredAt = new Float64Array(TRACKS);
+    /** The keys that are down now */
+    private readonly keysDown = new Uint8Array(TRACKS * 128);
 
     constructor(sampleRate: number) {
         this.sampleRate = sampleRate;
@@ -132,6 +142,7 @@ export class Engine {
                 this.patternNumber = message.number;
                 if (this.waiting && this.waiting.number <= message.number) this.waiting = null;
                 this.tracks[message.track].steps = message.steps;
+                this.reviseLongNotes(message.track);
                 break;
             case 'nextPattern': this.waiting = message.tracks.length && message.number > this.patternNumber ? message : null; break;
             case 'effect': this.slots[message.slot].change(message.settings); break;
@@ -152,6 +163,7 @@ export class Engine {
                 break;
             case 'noteOn': this.agenda.add(this.clock + Math.round(message.delay * this.sampleRate), LIVE_NOTE_ON, message.track, message.note, message.velocity, 0); break;
             case 'noteOff':
+                this.keysDown[message.track * 128 + message.note] = 0;
                 this.forgetLiveNote(message.track, message.note);
                 this.tracks[message.track].liveNoteOff(message.note);
                 break;
@@ -159,6 +171,7 @@ export class Engine {
             case 'touch': this.tracks[message.track].press(message.note, message.value); break;
             case 'allNotesOff':
                 this.agenda.clear(LIVE_NOTE_ON);
+                this.keysDown.fill(0);
                 for (const track of this.tracks) track.releaseAll(true);
                 break;
             case 'lane': this.tape.setLane(message.track, message.lane); break;
@@ -193,6 +206,8 @@ export class Engine {
         this.recording = recording;
         if (!pattern || restart) {
             this.agenda.clear(NOTE_ON);
+            this.held.clear(NOTE_ON);
+            this.held.clear(NOTE_OFF);
             for (const track of this.tracks) {
                 track.releaseAll(false);
                 track.leaveStep();
@@ -210,7 +225,10 @@ export class Engine {
     /** Samples until something happens. Rendering stops exactly there */
     private samplesToNext(): number {
         let beats = Infinity;
-        if (this.counting && this.patternOn) beats = this.nextStepBeat - this.beat;
+        if (this.counting && this.patternOn) {
+            beats = this.nextStepBeat - this.beat;
+            if (this.held.next < this.position + 1) beats = Math.min(beats, placeBeat(this.held.next, this.swing) - this.beat);
+        }
         if (this.counting && this.clicking) beats = Math.min(beats, this.nextClickBeat - this.beat);
         return Math.max(1, Math.min(this.agenda.next - this.clock, Math.ceil(beats / this.beatsPerSample - 1e-6)));
     }
@@ -220,7 +238,10 @@ export class Engine {
         const now = this.beat + this.beatsPerSample / 2;
         if (this.agenda.next <= this.clock) this.runAgenda();
         if (!this.counting) return;
-        if (this.patternOn && now >= this.nextStepBeat) this.startStep();
+        if (this.patternOn) {
+            if (this.held.next < Infinity && now >= placeBeat(this.held.next, this.swing)) this.runLongNotes(now);
+            if (now >= this.nextStepBeat) this.startStep();
+        }
         if (this.clicking && now >= this.nextClickBeat) {
             this.clickAge = 0;
             this.clickHz = this.nextClickBeat % this.beatsInBar === 0 ? 1800 : 1200;
@@ -239,7 +260,10 @@ export class Engine {
             const track = agenda.track[i], note = agenda.note[i], live = agenda.kind[i] === LIVE_NOTE_ON, length = agenda.extra[i];
             agenda.remove(i);
             const serial = this.tracks[track].noteOn(note, agenda.velocity[i], live);
-            if (live) this.playedAt[track * 128 + note] = clock;
+            if (live) {
+                this.playedAt[track * 128 + note] = clock;
+                this.keysDown[track * 128 + note] = 1;
+            }
             else agenda.add(clock + length, NOTE_OFF, track, note, 0, serial);
         }
         agenda.findNext();
@@ -257,10 +281,17 @@ export class Engine {
             const track = this.tracks[i], count = track.steps.length;
             if (!count) continue;
             const step = track.steps[place % count];
-            track.enterStep(step, step.sound ? this.sounds.get(step.sound) : undefined);
             /* Where a track has tape, the tape plays it. Otherwise every loop would double the pattern */
-            if (this.tape.covers(i)) continue;
-            if (!step.notes.length || !conditionMet(step.condition, Math.floor(place / count)) || (this.dice.next() + 1) / 2 >= step.chance) continue;
+            const covered = this.tape.covers(i);
+            const plays = !covered && step.notes.length > 0 && conditionMet(step.condition, Math.floor(place / count)) && (this.dice.next() + 1) / 2 < step.chance;
+            if (covered) this.endLongNotes(i);
+            /* Long notes keep the locks of their step, until a step with something on it brings others */
+            if (!plays && !step.locks.length && !step.sound && this.holdsLongNote(i, this.enteredAt[i])) track.stayOnStep();
+            else {
+                track.enterStep(step, step.sound ? this.sounds.get(step.sound) : undefined);
+                this.enteredAt[i] = position;
+            }
+            if (!plays) continue;
             played |= 1 << i;
             this.playStep(i, step, samples);
         }
@@ -283,13 +314,77 @@ export class Engine {
         this.waiting = null;
     }
 
-    /** Repeats split the step into equal parts, each with its own notes */
+    /** Repeats split the step into equal parts, each with its own notes. When the longest note is longer than the step, they split that note */
     private playStep(track: number, step: Step, samples: number): void {
-        const part = samples / step.repeats;
+        let longest = 1;
+        for (const { length } of step.notes) longest = Math.max(longest, length);
         for (const { note, velocity, length } of step.notes) {
-            if (this.recording && this.clock - this.playedAt[track * 128 + note] < this.sampleRate * 60 / this.bpm / STEPS_IN_BEAT) continue;
-            for (let i = 0; i < step.repeats; i++) this.agenda.add(this.clock + Math.round(i * part), NOTE_ON, track, note, velocity, Math.max(1, Math.round(part * length)));
+            /* Notes sound together, but the same note starts afresh. A drum rings on under its next hit */
+            if (!this.tracks[track].isDrum) this.endLongNotes(track, note);
+            if (this.recording && this.justPlayed(track, note)) continue;
+            if (longest > 1) this.playLongNote(track, note, velocity, length, longest / step.repeats);
+            else for (let i = 0, part = samples / step.repeats; i < step.repeats; i++) this.agenda.add(this.clock + Math.round(i * part), NOTE_ON, track, note, velocity, Math.max(1, Math.round(part * length)));
         }
+    }
+
+    /** While recording, a note you have just played or still hold is already heard */
+    private justPlayed(track: number, note: number): boolean {
+        const key = track * 128 + note;
+        return (this.keysDown[key] === 1 && !this.tracks[track].isDrum) || this.clock - this.playedAt[key] < this.sampleRate * 60 / this.bpm / STEPS_IN_BEAT;
+    }
+
+    /* ---------- Notes longer than a step ---------- */
+
+    /** "part" is the time from one repeat to the next, in steps. In a chord, a short note leaves out the last ones */
+    private playLongNote(track: number, note: number, velocity: number, length: number, part: number): void {
+        const { held, position } = this;
+        for (let at = 0; at < length - 1e-6; at += part) {
+            const sounds = Math.min(part, length - at);
+            if (at === 0) held.add(position + sounds, NOTE_OFF, track, note, 0, this.tracks[track].noteOn(note, velocity, false), position);
+            else held.add(position + at, NOTE_ON, track, note, velocity, sounds, position);
+        }
+    }
+
+    private runLongNotes(now: number): void {
+        const { held, swing } = this;
+        for (let i = 0; i < MOST_EVENTS; i++) if (held.kind[i] === NOTE_OFF && held.time[i] < Infinity && placeBeat(held.time[i], swing) <= now) this.endLongNote(i);
+        for (let i = 0; i < MOST_EVENTS; i++) if (held.kind[i] === NOTE_ON && held.time[i] < Infinity && placeBeat(held.time[i], swing) <= now) {
+            const track = held.track[i], note = held.note[i], ends = held.time[i] + held.extra[i];
+            held.remove(i);
+            held.add(ends, NOTE_OFF, track, note, 0, this.tracks[track].noteOn(note, held.velocity[i], false), held.from[i]);
+        }
+        held.findNext();
+    }
+
+    private endLongNote(slot: number): void {
+        const { held } = this;
+        if (held.kind[slot] === NOTE_OFF) this.tracks[held.track[slot]].noteOff(held.extra[slot]);
+        held.remove(slot);
+    }
+
+    /** "note" is the one to end, or -1 for all */
+    private endLongNotes(track: number, note = -1): void {
+        const { held } = this;
+        for (let i = 0; i < MOST_EVENTS; i++) if (held.time[i] < Infinity && held.track[i] === track && (note < 0 || held.note[i] === note)) this.endLongNote(i);
+        held.findNext();
+    }
+
+    /** Whether a note of the step at position "from" still sounds */
+    private holdsLongNote(track: number, from: number): boolean {
+        const { held } = this;
+        for (let i = 0; i < MOST_EVENTS; i++) if (held.time[i] < Infinity && held.track[i] === track && held.from[i] === from) return true;
+        return false;
+    }
+
+    /** The steps have changed. A long note that was taken out stops at once, and one with another length ends there instead */
+    private reviseLongNotes(track: number): void {
+        const { held } = this, { steps } = this.tracks[track];
+        for (let i = 0; i < MOST_EVENTS; i++) if (held.time[i] < Infinity && held.track[i] === track) {
+            const from = held.from[i], step = steps[Math.max(0, from - this.patternStart) % steps.length], note = step?.notes.find(({ note }) => note === held.note[i]);
+            if (!note) this.endLongNote(i);
+            else if (step.repeats === 1 && held.kind[i] === NOTE_OFF) held.time[i] = from + note.length;
+        }
+        held.findNext();
     }
 
     /** A strummed note that is let go before it starts never sounds */

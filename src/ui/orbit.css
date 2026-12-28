@@ -203,6 +203,15 @@ body[data-sizing=one], body[data-sizing=one] * { cursor: row-resize; }
 .step.now .parts i, .cell.now { background-color: color-mix(in srgb, var(--hue) 34%, #2b2d31); } .step.lit.now .parts i { background-color: color-mix(in srgb, var(--hue) 72%, #fff); } .step.lit.now .parts i.hit { background-color: color-mix(in srgb, var(--hue) 30%, #fff); }
 .step.cur { outline: max(1px, .1em) solid #9a9da1; outline-offset: .06em; } .step.edit { outline: max(2px, .22em) solid #fff; outline-offset: .02em; }
 
+/* A long note goes on over the steps after its own, dimmer. A chord with different lengths has a row for each note.
+   Where another step plays on top, only a strip at its top edge shows */
+.held { position: absolute; inset: 0; display: flex; flex-direction: column; gap: max(1px, .1em); } .held i, .cell .held i { position: static; flex: 1; min-height: 0; background: color-mix(in srgb, var(--hue) 46%, #101113); }
+.step.now .held i { background: color-mix(in srgb, var(--hue) 62%, #2b2d31); } .step.lit .held { bottom: auto; height: max(4px, .32em); } .step.lit .held i { background: color-mix(in srgb, var(--hue) 46%, #101113); }
+.step .cut { position: absolute; top: 0; bottom: 0; width: max(1.5px, .14em); translate: -50%; background: var(--cut); }
+/* The end of a note, to drag. By touch it appears when you hold the step open */
+.step > .grip { position: absolute; top: 0; bottom: 0; width: max(9px, .9em); translate: -100%; cursor: ew-resize; pointer-events: auto; text-decoration: none; } .grip::after { content: ''; position: absolute; right: .22em; top: 28%; bottom: 28%; width: max(2px, .2em); border-radius: 1em; background: #111; opacity: .28; } .step:not(.lit) .grip::after { background: #fff; opacity: .5; } .grip:hover::after, .grip.open::after { opacity: 1; }
+.touch .step > .grip:not(.open) { display: none; } .touch .step > .grip.open { width: max(26px, 2.2em); z-index: 1; } .touch .grip.open::after { width: max(5px, .5em); top: 12%; bottom: 12%; }
+
 /* A cell of a lane. <i> is the bright layer, cut to size; <b> is the number; <s> are lines */
 .cell { background: var(--half); cursor: ns-resize; } .cell.off { background: var(--off); cursor: default; } .cell.unlocked { background: var(--off); cursor: ns-resize; }
 .cell i { position: absolute; inset: 0; background: var(--hue); color: #111; } .cell.now i { background: color-mix(in srgb, var(--hue) 72%, #fff); }
@@ -354,6 +363,7 @@ body.touch:not(.hints) .letter { display: none; } body.letters-steps .key .lette
 .swing input::-webkit-slider-thumb { appearance: none; width: 20px; height: 26px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); }
 .swing input::-moz-range-thumb { width: 16px; height: 22px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); }
 /* A mouse needs far less room than a finger */
+.pad .which { display: flex; flex-wrap: wrap; gap: 5px; margin-top: .6em; } .pad .which:empty { display: none; } .pad .which button { flex: 1; min-width: 0; padding: 0 .3em; font-size: max(12px, 1.1em); } .pad .which [aria-checked=true] { background: var(--ink); color: var(--face); }
 body:not(.touch) .pad { transform: none; width: max(172px, 15.6em); padding: .7em; } body:not(.touch) .pad button { height: max(26px, 2em); font-size: max(13px, 1.25em); } body:not(.touch) .pad .word { font-size: max(11px, 1.05em); } body:not(.touch) .pad .enter { height: auto; } body:not(.touch) .pad.styles { width: max(248px, 22em); } body:not(.touch) .pad.styles .quick button { height: max(34px, 2.6em); } body:not(.touch) .pad output { font-size: max(17px, 1.8em); } body:not(.touch) .pad .grid, body:not(.touch) .pad .quick { gap: 3px; }
 .menu { position: absolute; z-index: 7; display: none; grid-template-columns: repeat(3, auto); gap: .3em; padding: .5em; background: var(--face); border: var(--edge); border-radius: calc(var(--r) * 1.5); } .menu.open { display: grid; } body:not(.narrow) .menu.many { grid-template-columns: repeat(6, auto); } .menu.many button { min-width: 0; height: max(32px, 2.8em); } .menu button { min-width: 5em; height: max(38px, 3.2em); padding: 0 .8em; background: var(--panel); border: var(--edge); border-radius: var(--r); font-size: max(13px, 1.2em); font-weight: 500; } .menu [aria-selected=true] { background: var(--ink); color: var(--face); }
 .toast { position: absolute; z-index: 8; left: 50%; top: 46%; transform: translate(-50%, -50%); background: var(--ink); color: var(--face); padding: .7em 1.2em; border-radius: var(--r); font-size: max(14px, 1.4em); font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .15s; } .toast.show { opacity: 1; } .drawer.presets.open ~ .toast { top: 19%; }

@@ -343,3 +343,35 @@ test('Alt 1 and Alt 2 turn the track into a synth or drums', async () => {
     assert.equal(await page.evaluate('track().source'), 'synth');
     await page.close();
 });
+
+test('dragging the end of a note makes it longer, and a double-click types its length', async () => {
+    const page = await open(), length = (): Promise<number> => page.evaluate('track().steps[1].notes[0].length');
+    await page.click('.brand');
+    await page.evaluate("run('track', 0); track().steps = emptySteps(); run('step', 1)");
+    await page.waitForTimeout(600);
+    const grip = (await page.locator('.grip[data-grip="1"]').boundingBox())!, end = (await page.locator('.step').nth(5).boundingBox())!;
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(end.x + end.width - 3, grip.y + 20, { steps: 6 });
+    await page.mouse.up();
+    assert.equal(await length(), 5);
+    const step = (await page.locator('.step').nth(1).boundingBox())!;
+    await page.mouse.dblclick(step.x + 15, step.y + 30);
+    await page.keyboard.type('20');
+    await page.keyboard.press('Enter');
+    assert.equal(await length(), 20);
+    await page.close();
+});
+
+test('a recorded note is as long as its key was held', async () => {
+    const page = await open();
+    await page.click('.brand');
+    await page.evaluate("run('track', 0); track().steps = emptySteps(); run('record', 'pattern')");
+    await page.waitForTimeout(400);
+    await page.keyboard.down('a');
+    await page.waitForTimeout(800);
+    await page.keyboard.up('a');
+    const [length, bpm] = await page.evaluate('[track().steps.flatMap(step => step.notes)[0].length, state.bpm]') as [number, number];
+    assert.ok(Math.abs(length - .8 * bpm / 15) < 1.5, `${length}`);
+    await page.close();
+});

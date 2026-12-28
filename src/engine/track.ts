@@ -81,6 +81,11 @@ export class Track {
         }
     }
 
+    /** Nothing happens on this step and a long note goes on, with the locks it began with */
+    stayOnStep(): void {
+        this.stepPatch.endGlides();
+    }
+
     leaveStep(): void {
         if (this.stepPatch !== this.own) this.stepPatch.keepLocks();
         this.stepPatch = this.own;
@@ -127,6 +132,10 @@ export class Track {
     /** Lets go of every note that the pattern plays, or that the keys play */
     releaseAll(live: boolean): void {
         for (const voice of this.voices) if (voice.live === live) voice.release();
+    }
+
+    get isDrum(): boolean {
+        return this.own.now[P.source] === SOURCE.drum;
     }
 
     get soundingVoices(): number {

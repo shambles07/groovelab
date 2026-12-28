@@ -26,9 +26,13 @@ If a device cannot find your computer by name, use its IP address: `make up HUMD
 
 ## Steps
 
-Tap a step to switch it on or off, or hold it and turn a knob to change that knob for one step. **Lanes** (Shift \) opens the lanes below the steps, and hides them again. Each lane holds one setting:
+Tap a step to switch it on or off, or hold it and turn a knob to change that knob for one step. To make a note longer, drag its right-hand end; hold Shift for in-between lengths. By touch, hold the step first, then drag the handle.
 
-- **Velocity**, **Repeat** (1 to 8 hits in one step), **Chance** (how often the step plays), **Length**, **Note**, **Plays** (only on some rounds of the loop, 1:2 is every other one), and the knob you touched last.
+Double-click a step to type its length in 16ths: 1 is a 16th, 4 is a beat. For a chord you can choose one note and change only that. A note can last up to 128 steps, also past the end of the pattern, and other notes sound on top of it. The same note starts afresh. Knob locks last until the next step that has something on it. Recorded notes are as long as you held the key.
+
+**Lanes** (Shift \) opens the lanes below the steps, and hides them again. Each lane holds one setting:
+
+- **Velocity**, **Repeat** (1 to 8 hits, spread over the step or over a longer note), **Chance** (how often the step plays), **Length**, **Note**, **Plays** (only on some rounds of the loop, 1:2 is every other one), and the knob you touched last.
 - Drag up or down in a lane to change a step, and on sideways to copy the value along. Tap to pick from a list or type a number.
 - Scroll with a mouse wheel or touchpad over a step in the **Repeat** lane to set its number. Anywhere else, scrolling moves through the lanes, as the arrows, Page up and Page down do.
 - Drag a lane's name to move it, or tap the name to swap it for another.

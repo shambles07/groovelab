@@ -3,7 +3,7 @@
 export interface Note {
     note: number;
     velocity: number;
-    /** Part of the step it sounds for, 0 to 1 */
+    /** How long it sounds, in steps. More than 1 holds it over the steps after its own */
     length: number;
 }
 
