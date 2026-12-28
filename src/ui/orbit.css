@@ -13,7 +13,7 @@ body {
     --screen: #17181a; --screen-ink: #f1f1ef; --screen-dim: #b4b7bb;
     --key: color-mix(in srgb, var(--panel) 35%, #fff); --key-ink: #17181a; --key-dark: #26282b;
     --c0: var(--own0); --c1: var(--own1); --c2: var(--own2); --c3: var(--own3);
-    --r: .55em; --edge: max(1.5px, .15em) solid var(--line); --font: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+    --r: .95em; --edge: max(1.5px, .2em) solid var(--line); --lip: 0 max(2px, .24em) 0 var(--line); --font: Fredoka, "Arial Rounded MT Bold", "Barlow Semi Condensed", "Arial Narrow", sans-serif;
     color-scheme: light;
 }
 body[data-light=night] {
@@ -25,6 +25,9 @@ body[data-light=night] {
     --key: color-mix(in srgb, var(--ink) 80%, var(--face)); --key-dark: color-mix(in srgb, var(--face) 45%, #000);
     color-scheme: dark;
 }
+/* Toybox draws its outlines with a dark pen, by day and by night */
+body[data-palette=toybox] { --line: #3a2440; --screen: #3a2440; --screen-ink: #fff3dc; --screen-dim: #d9c5cf; --key-dark: #3a2440; --bg: #ffdca6; --well: color-mix(in srgb, var(--face) 60%, #fff3dc); }
+body[data-palette=toybox][data-light=night] { --line: #1d1026; --screen: #24142d; --key-dark: #2b1836; --bg: #2e1b38; --well: #3c2548; }
 /* Colour-vision palettes, chosen by simulating each condition */
 body[data-colours=redgreen]   { --c0: #ffb000; --c1: #ffffff; --c2: #4aa8ff; --c3: #009e73; }
 body[data-colours=blueyellow] { --c0: #e0561b; --c1: #ffb000; --c2: #ffffff; --c3: #56b4e9; }
@@ -35,7 +38,7 @@ body[data-colours=mono]       { --c0: #ffffff; --c1: #cfcfcf; --c2: #9d9d9d; --c
 /* clip, not hidden: nothing may scroll the panel out of place, not even the browser itself */
 html, body { height: 100%; overflow: clip; }
 body {
-    margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.3 var(--font);
+    margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.3 var(--font); font-stretch: 78%;
     overflow: clip; overscroll-behavior: none;
     user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none;
 }
@@ -78,6 +81,9 @@ button, .step, .lanename { transition: translate .12s, scale .12s, filter .12s; 
 .screw:nth-of-type(1) { left: .35em; top: .35em; --turn: 35deg; } .screw:nth-of-type(2) { right: .35em; top: .35em; --turn: 110deg; }
 .screw:nth-of-type(3) { left: .35em; bottom: .35em; --turn: 160deg; } .screw:nth-of-type(4) { right: .35em; bottom: .35em; --turn: 70deg; }
 
+/* Buttons stand on a thick lower lip, and sink into it when pressed */
+:is(.tile:not(.fx, .switch), .plain, .alt, .stepper button, .shut, .pill, .chip) { box-shadow: var(--lip); }
+:is(.tile, .plain, .alt, .stepper button, .shut, .pill, .chip):not(:disabled)[data-down] { box-shadow: none !important; translate: 0 max(2px, .24em); }
 /* A group is a box on the panel; a tile is a button in it */
 .box { background: var(--well); border: var(--edge); border-radius: calc(var(--r) * 1.5); padding: .5em; }
 .tile { background: var(--panel); border: var(--edge); border-radius: var(--r); display: grid; place-items: center; align-content: center; gap: .3em; position: relative; }
@@ -87,7 +93,7 @@ button, .step, .lanename { transition: translate .12s, scale .12s, filter .12s; 
 /* Icon-only buttons: the name is in the tip and for screen readers */
 .icons .tile[data-do] > small, .icons .switch small { display: none; }
 .icons .pages .tile[data-do] > svg, .icons .modes .tile > svg { width: max(24px, 3.2em); height: max(24px, 3.2em); }
-.tile.active { background: var(--screen); color: var(--hue); box-shadow: inset 0 -.25em 0 var(--hue); } .tile.active small { color: var(--screen-ink); }
+.tile.active { background: var(--hue); color: #2b1a30; } .tile.active small { color: inherit; }
 /* Key hints: one look everywhere, on buttons, keys, steps and tips. One that is too wide for its button floats on the top edge */
 .hint, .key b.letter, .step b.letter { display: inline-block; box-sizing: border-box; height: 1.6em; min-width: 1.6em; padding: 0 .38em; border: 1px solid #85888d; border-radius: .3em; background: #e6e7e9; color: #17181a; font: 600 max(10px, 1.05em)/calc(1.6em - 2px) var(--font); text-align: center; white-space: nowrap; }
 .fx button { position: relative; } .fx button:nth-child(3) .hint.out { top: auto; bottom: 0; translate: -50% 60%; } .hints .tile.fx { overflow: visible; } .hints .fx button { border-radius: var(--r); } .tile .hint { position: absolute; right: .35em; top: .35em; z-index: 2; pointer-events: none; } .tile .hint.out { right: auto; left: 50%; top: 0; translate: -50% -50%; box-shadow: 0 .15em .4em rgb(0 0 0 / .35); }
@@ -115,17 +121,14 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .knob { grid-row: 1 / 3; width: 7.7em; height: 7.7em; border-radius: 50%; cursor: grab; align-self: center; }
 .caption { display: flex; align-items: center; justify-content: space-between; gap: .5em; min-width: 0; }
 .knob:active { cursor: grabbing; } .knob svg { width: 100%; height: 100%; }
-.knob .ticks { stroke: var(--dim); } .knob .track { stroke: var(--screen); stroke-width: 11; } .knob .fill { stroke: var(--c); stroke-width: 5; }
-.knob .disc { fill: var(--panel); stroke: var(--line); stroke-width: 2; } .knob .grip { stroke: var(--line); stroke-width: 5; stroke-dasharray: 1.6 5.94; stroke-linecap: butt; } .knob .mark { stroke: var(--ink); stroke-width: 5; }
+/* A knob is a flower in its own colour. The dark arc round it says how far it is turned */
+.knob svg { overflow: visible; } .knob .track { stroke: var(--ink); stroke-width: 9; opacity: .18; } .knob .fill { stroke: var(--ink); stroke-width: 9; }
+.knob .shade { fill: var(--line); } .knob .disc { fill: var(--c); stroke: var(--line); stroke-width: 5; } .knob .mark { stroke: #2b1a30; stroke-width: 8; }
 .enc .name { flex: 1; font-size: max(12px, 1.35em); font-weight: 500; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .enc.sel .name { font-weight: 600; text-decoration: underline; text-decoration-thickness: .12em; text-underline-offset: .2em; }
 .val { font-size: max(16px, 2em); font-weight: 500; line-height: 1.1; min-width: 44px; min-height: 32px; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; touch-action: manipulation; }
 .val input { background: transparent; border: 0; border-bottom: 1px solid currentColor; outline: 0; padding: 0; font-size: max(16px, 1em); max-width: 4.2em; } .val .unit { color: var(--dim); margin-left: .2em; font-size: .8em; }
-/* A display: five digits that never move, then the unit. See display.js */
-.enc .val { font-size: 1em; --unlit: color-mix(in srgb, var(--seg) 17%, #0c0807); display: flex; align-items: center; justify-content: flex-end; height: 100%; min-height: 0; min-width: 0; padding: 0 .35em 0 .3em; background: color-mix(in srgb, var(--seg) 5%, #0c0807); color: var(--seg); border: var(--edge); border-radius: var(--r); box-shadow: inset 0 .1em .3em #000; overflow: hidden; }
-.enc .val svg { flex: 1; height: 72%; } .enc .val .on { fill: var(--seg); } .enc .val .off { fill: var(--unlit); }
-.enc .val u { flex: none; width: 2.1em; font-size: max(10px, 1.35em); font-weight: var(--unit-weight); text-align: right; text-decoration: none; transform: skewX(var(--unit-slant)); }
-.enc .val input { max-width: 5em; font-size: max(16px, 2em); font-weight: 600; } .enc .val .unit { color: inherit; font-size: max(10px, 1.35em); }
+.enc .val { min-height: 0; min-width: 0; padding: 0; font-size: max(16px, 2.3em); font-weight: 600; } .enc .val input { max-width: 5em; font-weight: 600; } .enc .val .unit { color: inherit; font-size: max(11px, .6em); }
 .enc .hint { position: absolute; left: .4em; top: .4em; }
 /* The small button beside a knob: its second job. Lit only when it has one */
 .alt { min-width: 4.6em; height: max(24px, 2.4em); border: var(--edge); background: var(--panel); border-radius: var(--r); display: inline-flex; align-items: center; justify-content: center; gap: .4em; padding: 0 .5em; white-space: nowrap; }
@@ -143,7 +146,7 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .matrix { display: grid; grid-template-columns: 9.4em repeat(8, minmax(0, 1fr)); grid-template-rows: 2.6em repeat(7, 3em); gap: .4em; }
 .columnhead { font-size: max(10px, 1.1em); font-weight: 600; min-width: 0; padding: 0; line-height: 1; border: max(1px, .1em) solid var(--line); border-radius: var(--r); background: var(--panel); } .columnhead.free { font-weight: 400; } .columnhead.on { background: var(--ink); color: var(--face); }
 .rowhead { display: grid; align-content: center; justify-items: start; gap: .1em; padding: 0 .5em; line-height: 1.05; white-space: nowrap; border-radius: var(--r); min-width: 0; } .rowhead b { font-size: max(11px, 1.2em); font-weight: 600; } .rowhead small { font-size: max(10px, 1em); opacity: .7; } .rowhead small:empty { display: none; } .rowhead.on { background: var(--ink); color: var(--face); }
-.crossing { position: relative; overflow: hidden; min-width: 0; background: #17181a; color: #fff; border-radius: var(--r); cursor: ns-resize; touch-action: none; } .crossing.free { opacity: .35; } .crossing i { position: absolute; inset-block: 0; background: var(--c); opacity: .8; } .crossing b { position: relative; font-size: max(11px, 1.25em); font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #000, 0 0 2px #000; } .crossing.on { outline: max(2px, .2em) solid var(--ink); outline-offset: max(1px, .1em); }
+.crossing { position: relative; overflow: hidden; min-width: 0; background: #17181a; color: #fff; border-radius: var(--r); cursor: ns-resize; touch-action: none; } .crossing.free { opacity: .35; } .crossing i { position: absolute; inset-block: 0; background: var(--c); opacity: .8; } .crossing b { position: relative; font-size: max(11px, 1.25em); font-weight: 600; font-variant-numeric: tabular-nums;  } .crossing.on { outline: max(2px, .2em) solid var(--ink); outline-offset: max(1px, .1em); }
 
 /* ---------- Middle: time, the sound with its picture dead centre, notes ---------- */
 .strip { grid-area: strip; display: grid; grid-template-columns: 30.4em 1fr 30.4em; gap: .9em; }
@@ -184,7 +187,7 @@ body[data-sizing=one], body[data-sizing=one] * { cursor: row-resize; }
 .touch .steps .edge { display: none; } .touch .edge { height: 12px; margin-top: calc(-.17em - 6px); }
 .steps { grid-template-columns: repeat(4, 1fr) .25em repeat(4, 1fr) .25em repeat(4, 1fr) .25em repeat(4, 1fr); padding: .35em; background: var(--screen); border: var(--edge); border-radius: var(--r); }
 .lanenames { grid-template-columns: minmax(0, 1fr); padding-block: calc(.35em + max(1.5px, .15em)); }
-.step, .cell { --off: color-mix(in srgb, var(--hue) 17%, #101113); --half: color-mix(in srgb, var(--hue) 38%, #101113); --cut: #17181a; position: relative; overflow: hidden; min-width: 0; min-height: 0; border-radius: calc(var(--r) * .55); background: var(--off); color: #f1f1ef; font-variant-numeric: tabular-nums; line-height: 1;
+.step, .cell { --off: color-mix(in srgb, var(--hue) 5%, var(--key)); --half: color-mix(in srgb, var(--hue) 42%, var(--key)); --cut: var(--screen); position: relative; overflow: hidden; min-width: 0; min-height: 0; border-radius: calc(var(--r) * .55); background: var(--off); color: #2b1a30; font-variant-numeric: tabular-nums; line-height: 1;
     grid-column: calc(var(--col) + 1 + round(down, var(--col) / 4, 1)); grid-row: calc(var(--row) + 1); }
 .step > *, .cell > * { pointer-events: none; }
 .step { cursor: pointer; } .step.past, .cell.past { opacity: .35; } .step.past { cursor: default; }
@@ -200,13 +203,13 @@ body[data-sizing=one], body[data-sizing=one] * { cursor: row-resize; }
 /* Switched off in Settings */
 .no-number .step em, .no-note .step .name, .no-locks .step .locks { display: none; } .no-repeats .step .parts i + i { display: none; } .no-chance .step.maybe .parts i { background-image: none; }
 .locks { position: absolute; right: .35em; top: .38em; display: flex; gap: .2em; font-size: max(8px, .85em); line-height: .7; } .locks i { width: .62em; height: .62em; background: currentColor; } .locks .glide { width: 1.1em; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
-.step.now .parts i, .cell.now { background-color: color-mix(in srgb, var(--hue) 34%, #2b2d31); } .step.lit.now .parts i { background-color: color-mix(in srgb, var(--hue) 72%, #fff); } .step.lit.now .parts i.hit { background-color: color-mix(in srgb, var(--hue) 30%, #fff); }
+.step.now .parts i, .cell.now { background-color: color-mix(in srgb, var(--hue) 26%, #cbbfcb); } .step.lit.now .parts i { background-color: color-mix(in srgb, var(--hue) 72%, #fff); } .step.lit.now .parts i.hit { background-color: color-mix(in srgb, var(--hue) 30%, #fff); }
 .step.cur { outline: max(1px, .1em) solid #9a9da1; outline-offset: .06em; } .step.edit { outline: max(2px, .22em) solid #fff; outline-offset: .02em; }
 
 /* A long note goes on over the steps after its own, dimmer. A chord with different lengths has a row for each note.
    Where another step plays on top, only a strip at its top edge shows */
-.held { position: absolute; inset: 0; display: flex; flex-direction: column; gap: max(1px, .1em); } .held i, .cell .held i { position: static; flex: 1; min-height: 0; background: color-mix(in srgb, var(--hue) 46%, #101113); }
-.step.now .held i { background: color-mix(in srgb, var(--hue) 62%, #2b2d31); } .step.lit .held { bottom: auto; height: max(4px, .32em); } .step.lit .held i { background: color-mix(in srgb, var(--hue) 46%, #101113); }
+.held { position: absolute; inset: 0; display: flex; flex-direction: column; gap: max(1px, .1em); } .held i, .cell .held i { position: static; flex: 1; min-height: 0; background: color-mix(in srgb, var(--hue) 46%, var(--key)); }
+.step.now .held i { background: color-mix(in srgb, var(--hue) 62%, #cbbfcb); } .step.lit .held { bottom: auto; height: max(4px, .32em); } .step.lit .held i { background: color-mix(in srgb, var(--hue) 46%, var(--key)); }
 .step .cut { position: absolute; top: 0; bottom: 0; width: max(1.5px, .14em); translate: -50%; background: var(--cut); }
 /* The end of a note, to drag. By touch it appears when you hold the step open */
 .step > .grip { position: absolute; top: 0; bottom: 0; width: max(9px, .9em); translate: -100%; cursor: ew-resize; pointer-events: auto; text-decoration: none; } .grip::after { content: ''; position: absolute; right: .22em; top: 28%; bottom: 28%; width: max(2px, .2em); border-radius: 1em; background: #111; opacity: .28; } .step:not(.lit) .grip::after { background: #fff; opacity: .5; } .grip:hover::after, .grip.open::after { opacity: 1; }
@@ -217,7 +220,7 @@ body[data-sizing=one], body[data-sizing=one] * { cursor: row-resize; }
 .cell i { position: absolute; inset: 0; background: var(--hue); color: #111; } .cell.now i { background: color-mix(in srgb, var(--hue) 72%, #fff); }
 .cell i { font-style: normal; } .cell .chip { left: 0; bottom: 0; padding: .28em .3em; background: var(--off); }
 .cell b { position: absolute; left: .3em; bottom: .28em; font-size: max(10px, 1.05em); font-weight: 600; white-space: nowrap; }
-.cell s { position: absolute; } .cell .cut { top: 0; bottom: 0; width: max(1.5px, .14em); translate: -50%; background: var(--cut); } .cell .faint { background: repeating-linear-gradient(var(--cut) 0 2px, transparent 2px 5px); opacity: .55; }
+.cell s { position: absolute; } .cell .top, .cell .end { filter: brightness(.55); } .cell .cut { top: 0; bottom: 0; width: max(1.5px, .14em); translate: -50%; background: var(--cut); } .cell .faint { background: repeating-linear-gradient(var(--cut) 0 2px, transparent 2px 5px); opacity: .55; }
 .cell .top { left: 0; right: 0; height: max(1.5px, .15em); translate: 0 50%; background: color-mix(in srgb, var(--hue) 35%, #fff); } .cell[data-lane=velocity] .top { left: 2.3em; } .cell .end { top: 0; bottom: 0; width: max(1.5px, .15em); translate: -100%; background: color-mix(in srgb, var(--hue) 35%, #fff); } .cell.unlocked .top { opacity: .45; }
 .cell .at { left: 12%; right: 12%; height: max(2px, .28em); background: var(--hue); }
 .times { position: absolute; left: .3em; right: .3em; top: .4em; height: .75em; display: flex; gap: 2px; } .times s { position: static; flex: 1; background: var(--off); } .times .on { background: var(--hue); }
@@ -445,7 +448,7 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 @media (max-width: 639px) and (max-height: 720px) { .drawer.patterns { gap: 4px; padding: 6px; } .slots { grid-template-rows: repeat(4, 36px); gap: 4px; } .banks { gap: 4px; } }
 /* On phones a knob, its name, its value and its button stand in one column */
 .narrow .enc .knob { grid-area: 1 / 1; } .narrow .enc .name { grid-area: 2 / 1; align-self: center; } .narrow .enc .val { grid-area: 3 / 1; } .narrow .enc .alt, .narrow .enc.snapping .snaps { grid-area: 4 / 1; }
-.narrow .enc.snapping .alt { display: none; } .narrow .enc .val { width: 100%; min-height: 0; padding: 0 2px; font-size: 1em; } .narrow .enc .alt { height: 20px; } .narrow .enc .val svg { height: 70%; } .narrow .enc .val u { font-size: 10px; width: 20px; } .narrow .drawer.settings { grid-template-columns: 1fr; padding-block: 6px; } .narrow .settings .swatches { padding-bottom: 4px; } .narrow .settings .swatches button { min-height: 40px; gap: 1px; } .narrow .settings h3 { margin: 4px 0 2px; } .narrow .settings .swing { grid-template-columns: 5.5em 1fr 3em; align-items: center; } .narrow .settings .swing input { grid-area: 1 / 2; } .narrow .settings .swing b { grid-area: 1 / 3; text-align: right; }
+.narrow .enc.snapping .alt { display: none; } .narrow .enc .val { width: 100%; min-height: 0; padding: 0; font-size: max(14px, 2.1em); text-align: center; } .narrow .enc .alt { height: 20px; } .narrow .drawer.settings { grid-template-columns: 1fr; padding-block: 6px; } .narrow .settings .swatches { padding-bottom: 4px; } .narrow .settings .swatches button { min-height: 40px; gap: 1px; } .narrow .settings h3 { margin: 4px 0 2px; } .narrow .settings .swing { grid-template-columns: 5.5em 1fr 3em; align-items: center; } .narrow .settings .swing input { grid-area: 1 / 2; } .narrow .settings .swing b { grid-area: 1 / 3; text-align: right; }
 .narrow .line .alt { width: auto; flex: none; padding: 0 1em; }
 @media (max-width: 639px) and (max-height: 760px) { .settings .line:has([data-set^=debug]) { display: none; } .settings .line { min-height: 32px; } .settings .line .toggle button { height: 26px; } .settings .swatches button { min-height: 34px; } .settings .swatches svg { height: 12px; } .touch .settings .swing input { height: 30px; } }
 /* A small panel beside the helper has no room on a pad for a letter, a name and a number */

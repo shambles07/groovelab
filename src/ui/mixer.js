@@ -53,11 +53,11 @@ const meters = { ladders: Array(TRACKS * 2).fill(-Infinity), needles: [0, 0].map
 
 /* What the knobs and buttons say */
 function paintStrips() {
-    if (state.mode !== 'mixer') return;
+    if (!inView('mixer')) return;
     $$('.strip6').forEach((el, i) => {
-        const t = state.tracks[i], name = `${i + 1} ${t.source === 'drum' ? 'Drums' : PAGES.synth.variants[t.variant.synth].name}`;
+        const t = state.tracks[i], name = `${i + 1}<span> ${t.source === 'drum' ? 'Drums' : PAGES.synth.variants[t.variant.synth].name}</span>`;
         el.classList.toggle('on', state.selected.has(i)); el.style.setProperty('--led', trackColour(t.source));
-        $('b', el).textContent = name;
+        setText($('b', el), name);
         $('.fader i', el).style.height = `${t.values.track[0] * 100}%`;
         $$('.sends i', el).forEach((bar, n) => bar.style.setProperty('--send', t.values.track[2 + n].toFixed(3)));
         $$('button', el).forEach((b, n) => { b.classList.toggle('on', !!t.alts.track[n]); b.setAttribute('aria-pressed', !!t.alts.track[n]); });
@@ -87,7 +87,7 @@ function runMeters(dt) {
     return moving || meters.overload > 0;
 }
 function paintMeters() {
-    if (state.mode !== 'mixer') return;
+    if (!inView('mixer')) return;
     $$('.ladder').forEach((el, n) => el.style.setProperty('--lit', LADDER.filter(limit => meters.ladders[n] >= limit).length));
     $$('.needle').forEach((el, side) => el.setAttribute('transform', `rotate(${r1((meters.needles[side].at * 2 - 1) * VU.swing)} ${PIVOT.join(' ')})`));
     $$('.overload').forEach(el => el.classList.toggle('on', meters.overload > 0));

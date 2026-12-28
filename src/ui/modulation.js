@@ -39,7 +39,13 @@ function targetName(sound, n) {
 
 /* ---------- The knobs of the page ---------- */
 
-const matrixOpen = () => drawer.id === 'matrix';
+/* The grid is a drawer, or has its own place in the large layout. There, its amount never takes over the last knob of an LFO */
+const matrixDrawer = () => drawer.id === 'matrix';
+const matrixShown = () => matrixDrawer() || inPlace('matrix');
+const matrixOpen = () => large() ? panelNow === 'grid' : matrixDrawer();
+/** Any command of the grid. In the large layout another page can be open */
+const runGrid = (what, ...args) => large() ? run('dial', 'grid', what, ...args) : run(what, ...args);
+const onGrid = work => large() ? asPanel('grid', work) : work();
 const crossing = (source, column) => source * GRID_COLUMNS + column;
 const amountOf = v => Math.round(v * 200 - 100);
 const AMOUNT = { ...signed('Amount', '%', 100), about: 'How far the chosen source moves the chosen target' };
@@ -73,15 +79,15 @@ const matrixCommands = {
     column(column, target) { if (store() === guestShown()) return toast(`Part of ${guestName(editing().sound)}, the sound of this step`); remember(); store().values.columns[column] = target; commands.cross(state.crossing.source, column); },
     touchMode(n) { if (store() === guestShown()) return toast(`Part of ${guestName(editing().sound)}, the sound of this step`); remember(); store().alts.matrix[0] = n; },
     scope(kind) { state.scope = kind; },
-    matrix() { if (state.page !== 'motion' || pageId() !== 'motion') commands.page('motion'); commands.drawer('matrix', true); },
+    matrix() { if (inPlace('matrix')) return; if (pageId() !== 'motion') commands.page('motion'); commands.drawer('matrix', true); },
 };
 /** Every target that makes sense for this sound: a drum's own Pitch knob is the same as Pitch */
 const targetChoices = () => range(TARGETS.length).filter(n => !(n === 2 && track().source === 'drum'));
 function pickTarget(el) {
-    const column = +el.dataset.column, sound = store(), choices = targetChoices(), names = choices.map(n => targetName(sound, n) || 'Nothing');
-    openMenu(el, names, targetName(sound, sound.values.columns[column]) || 'Nothing', (_, i) => run('column', column, choices[i]));
+    const column = +el.dataset.column, sound = onGrid(store), choices = targetChoices(), names = choices.map(n => targetName(sound, n) || 'Nothing');
+    openMenu(el, names, targetName(sound, sound.values.columns[column]) || 'Nothing', (_, i) => runGrid('column', column, choices[i]));
 }
-const pickTouch = el => openMenu(el, TOUCH_MODES, TOUCH_MODES[store().alts.matrix[0]], (_, i) => run('touchMode', i));
+const pickTouch = el => openMenu(el, TOUCH_MODES, TOUCH_MODES[onGrid(store).alts.matrix[0]], (_, i) => runGrid('touchMode', i));
 
 /* ---------- The grid ---------- */
 
@@ -89,8 +95,8 @@ const matrixHtml = () => `<header><h2>Modulation</h2><output id="crossingname"><
     <div class="matrix"><i></i>${range(GRID_COLUMNS).map(c => `<button class="columnhead chooser" data-column="${c}" ${tipFor('Target', 'Click to point this column at something else', '')}></button>`).join('')}
     ${SOURCE_ROWS.map(({ name, colour, about }, s) => `<button class="rowhead chooser" data-source="${s}" data-title="${name}" data-about="${about}"><b>${name}</b><small></small></button>${range(GRID_COLUMNS).map(c => `<button class="crossing" data-cross="${s}:${c}" style="--c:${C(colour)}"><i></i><b></b></button>`).join('')}`).join('')}</div>`;
 
-function paintMatrix() {
-    if (!matrixOpen()) return;
+function paintMatrix() { if (matrixShown()) onGrid(drawMatrix); }
+function drawMatrix() {
     const sound = store(), { source, column } = state.crossing, names = sound.values.columns.map(n => targetName(sound, n)), chosen = amountOf(shownValue(3)), size = `${chosen > 0 ? '+' : ''}${chosen}`;
     const effect = names[column] === 'Pitch' && chosen ? ` (${+(chosen * .12).toFixed(1)} semitones)` : '';
     $('#crossingname').innerHTML = names[column] ? `${SOURCE_ROWS[source].name} to ${names[column]} <b>${size}</b>${effect}` : 'Choose a target for this column first';

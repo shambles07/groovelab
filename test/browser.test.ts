@@ -420,3 +420,47 @@ test('all drums: one drag draws a row, one undo takes it away', async () => {
     await page.waitForFunction("document.querySelectorAll('.tick.now').length === 16");
     await page.close();
 });
+
+test('the large layout: a knob of each panel turns, locks, and undoes, and zooming out adds parts', async () => {
+    const page = await open(), { evaluate } = { evaluate: (code: string): Promise<any> => page.evaluate(code) };
+    await page.setViewportSize({ width: 2560, height: 1400 });
+    await page.waitForFunction("large() && desk.size === 'middle'");
+    const drag = async (dial: string, up: number): Promise<void> => {
+        const { x, y, width, height } = (await page.locator(`[data-dial="${dial}"] .knob`).boundingBox())!;
+        await page.mouse.move(x + width / 2, y + height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + width / 2, y + height / 2 - up);
+        await page.mouse.up();
+    };
+    const panels = ['sound', 'filter', 'drive', 'voices', 'amp', 'fenv', 'lfo1', 'lfo2', 'fx1', 'fx2', 'mixer'];
+    for (const id of panels) {
+        const value = (): Promise<number> => evaluate(`readDial('${id}', 1).value`), before = await value();
+        await drag(`${id}:1`, before > .5 ? -40 : 40);
+        assert.notEqual(await value(), before, id);
+        await page.keyboard.press('Backspace');
+        assert.equal(await value(), before, `${id} after undo`);
+    }
+    /* Two panels, one open step */
+    await evaluate("run('editStep', 1)");
+    await drag('drive:0', 40);
+    await drag('fenv:0', 40);
+    assert.deepEqual(await evaluate('Object.keys(track().steps[1].locks).sort()'), ['drive-saturator', 'env-filter']);
+    await evaluate("run('editStep', null)");
+    /* The tape takes the place of the steps, and turning a knob elsewhere leaves it there */
+    await page.locator('[data-do="mode:tape"]').click();
+    await drag('filter:0', -30);
+    assert.ok(await page.locator('#lanes').isVisible());
+    await evaluate("run('mode', 'synth')");
+    /* Smaller parts: the tape and all drums come out as well. The drums show while you are on a synth */
+    await evaluate("state.deskZoom = .5, run('knob', 0)");
+    assert.ok(await page.locator('#lanes').isVisible() && await page.locator('.seq').isVisible());
+    const hits = (): Promise<number[]> => evaluate('[0, 1].map(i => state.tracks[i].steps[2].notes.filter(({ note }) => note === DRUM_BASE + 6).length)');
+    const before = await hits();
+    await page.locator('[data-hit="6:2"]').click();
+    assert.deepEqual(await hits(), [before[0], before[1] + 1]);
+    /* A small window goes back to the compact layout */
+    await page.setViewportSize({ width: 1180, height: 760 });
+    await page.waitForFunction('!large()');
+    assert.ok(await page.locator('.knobs').isVisible());
+    await page.close();
+});

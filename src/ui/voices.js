@@ -18,7 +18,7 @@ const voiceCommands = {
     stack(id, value) { track().stack[id] = value; },
     trackSettings() { commands.drawer('voices', true); },
     /* The grid needs a drum track, so go to one if this is not */
-    allDrums() { if (!onDrums()) commands.mode('drum'); if (onDrums()) commands.drawer('drumgrid', true); },
+    allDrums() { if (inPlace('drumgrid')) return; if (!onDrums()) commands.mode('drum'); if (onDrums()) commands.drawer('drumgrid', true); },
 };
 
 const voicesHtml = () => `<h2></h2><div class="stack">${VOICE_SLIDERS.map(({ id, name, lo, hi }) => `<div class="line"><div class="swing"><label for="stack-${id}">${name}</label><b></b><input type="range" id="stack-${id}" data-stack="${id}" min="${lo}" max="${hi}" step="1"></div></div>`).join('')}</div><p class="dim"></p>`;

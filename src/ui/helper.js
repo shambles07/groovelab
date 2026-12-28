@@ -42,16 +42,16 @@ function helperRows() {
         ]],
         ['Go to', [
             [MODES.map((_, i) => `Digit${i + 1}`), 'Synth, Drum, Tape, Mixer'], [pageKeys.map(([code]) => code), pageKeys.map(([, page]) => page).join(', ')], [['Alt+Digit1', 'Alt+Digit2'], 'Make this track a synth, drums'], [['Alt+Digit3', 'Alt+Digit4'], 'Track settings, all drums'],
-            track().source === 'drum' ? [['Shift+Digit7'], 'Sends'] : [['Shift+Digit7', 'Backslash'], 'Sends, chord mode'], matrixOpen() && [['Comma', 'Period'], 'Grid: up, down'], [['ArrowLeft', 'ArrowRight'], matrixOpen() ? 'Grid: left, right' : state.mode === 'tape' ? 'Slower, faster' : `Other ${(PAGES[pageId()].about || 'sound').toLowerCase()}`], [['Shift+Digit1', 'Shift+Digit6'], 'Track 1 to 6'],
+            track().source === 'drum' ? [['Shift+Digit7'], 'Sends'] : [['Shift+Digit7', 'Backslash'], 'Sends, chord mode'], matrixDrawer() && [['Comma', 'Period'], 'Grid: up, down'], [['ArrowLeft', 'ArrowRight'], matrixDrawer() ? 'Grid: left, right' : state.mode === 'tape' ? 'Slower, faster' : `Other ${(PAGES[pageId()].about || 'sound').toLowerCase()}`], [['Shift+Digit1', 'Shift+Digit6'], 'Track 1 to 6'],
         ]],
         ['Notes and steps', [
             [['Backquote'], `Letters ${state.input === 'steps' ? 'play notes' : 'work the steps'}`], [['KeyZ', 'KeyX'], 'Octave down, up'],
             [['BracketLeft', 'BracketRight'], 'Page of steps'], [['Shift+BracketLeft', 'Shift+BracketRight'], 'Pattern'],
-            matrixOpen() ? null : state.mode === 'tape' ? [['Comma', 'Period'], `Skim ${state.jump}`] : [['Comma', 'Period', 'Slash'], 'Move along the steps, switch one'],
+            matrixDrawer() ? null : state.mode === 'tape' ? [['Comma', 'Period'], `Skim ${state.jump}`] : [['Comma', 'Period', 'Slash'], 'Move along the steps, switch one'],
             state.mode === 'tape' && [['Shift+Comma', 'Shift+Period'], 'Loop in, loop out'], [['Shift+Backslash'], `${state.lanesOpen ? 'Hide' : 'Show'} the lanes`], state.lanesOpen && [['PageUp', 'PageDown'], 'Scroll the lanes'],
         ]],
         ['Screen', [
-            [['Minus', 'Equal'], 'Zoom'], [['Shift+Backquote'], `${state.mini ? 'Large' : 'Small'} keyboard`], [['Shift+Digit0'], 'Settings'], [['Shift+Slash', 'Shift+Quote'], 'Key hints, this helper'],
+            [['Minus', 'Equal'], large() ? 'Smaller or larger parts' : 'Zoom'], [['Alt+Enter'], 'Full screen'], [['Shift+Backquote'], `${state.mini ? 'Large' : 'Small'} keyboard`], [['Shift+Digit0'], 'Settings'], [['Shift+Slash', 'Shift+Quote'], 'Key hints, this helper'],
         ]],
     ].map(([title, rows]) => [title, rows.filter(Boolean).map(([codes, text, knob]) => ({ codes, text, knob }))]);
 }

@@ -51,6 +51,20 @@ The sliders beside the track lamps (Alt 3) set how a synth track plays its notes
 
 Voices in unison share one filter and one drive, so they distort together as one sound. Each drum has two voices, so a hit rings on under the next one. The hats still cut each other off.
 
+## Two layouts
+
+A window of 1400 by 740 or more gets the **large** layout: sound, filter, drive, both envelopes and both LFOs together, each with a small screen that follows its knobs. Smaller windows, tablets and phones get the **compact** one, with four knobs for one page at a time. Settings can pick either.
+
+In the large layout, zooming out (− and +) makes the parts smaller, so more of them fit:
+
+| Zoom | On the page |
+| --- | --- |
+| 90 to 100% | Sound, filter, drive, envelopes, LFOs, steps, keyboard. Tape, mixer, effects and sends take the place of the steps when you open them |
+| 70 to 80% | Also voices, modulation, both effects and the mixer |
+| 40 to 60% | Also the tape, and all drums beside the steps |
+
+It starts at the smallest size that is easy to read in your window. The panel with the dark name is the one C, V, B, N and the arrows work on; touch a knob to move there. The button with four corners, or Alt Enter, fills the whole screen.
+
 ## Knobs and keys
 
 Choose a knob with C, V, B or N, then turn it with the up and down arrows; Shift makes smaller steps. The keyboard helper (Shift ' or Settings) stands beside the panel. It shows the keys you hold down, and what each key does at that moment, such as the value an arrow would bring. Shift / shows the keys on the buttons themselves.
@@ -61,12 +75,12 @@ Choose a knob with C, V, B or N, then turn it with the up and down arrows; Shift
 | Shift 1 to Shift 6 | Track 1 to 6. With Alt as well, select several |
 | Alt 1, Alt 2 | Turn this track into a synth, or into drums |
 | Alt 3, Alt 4 | Voices and unison, all drums |
+| − and = | Smaller, larger |
+| Alt Enter | Full screen |
 | 5 to 0 | Filter, Drive, FX 1, FX 2, Envelope, Motion |
 | 0 again | The modulation grid |
 
 On Linux, Chrome keeps Alt 1 to Alt 4 for its tabs. There, hold Shift and click Synth or Drum, and use the buttons for the other two.
-
-The colour, slant and boldness of the displays are in Settings. Seven segments cannot draw every word, so long ones are shortened: Minor 7 is MIN7.
 
 ## How loud each drum is
 

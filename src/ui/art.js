@@ -178,7 +178,7 @@ const ICONS = {
     settings: icon('<path d="M3 5h18M3 12h18M3 19h18"/><path d="M8 3v4M15 10v4M10 17v4" stroke-width="3.500" stroke-linecap="butt"/>'),
     filter: icon('<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>'), envelope: icon('<path d="M2 20L8 4l4 8h5l5 8"/>'), motion: icon('<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>'),
     piano: icon('<path d="M3 5h18v14H3zM9 5v14M15 5v14"/><path d="M7.500 5h3v7h-3zM13.500 5h3v7h-3z" fill="currentColor"/>'),
-    shrink: icon('<path d="M4 12h16M8 4l4 4 4-4M8 20l4-4 4 4"/>'), grow: icon('<path d="M4 12h16M8 8l4-4 4 4M8 16l4 4 4-4"/>'),
+    fullscreen: icon('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'), leavescreen: icon('<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>'), shrink: icon('<path d="M4 12h16M8 4l4 4 4-4M8 20l4-4 4 4"/>'), grow: icon('<path d="M4 12h16M8 8l4-4 4 4M8 16l4 4 4-4"/>'),
     jump: icon('<path d="M4 17h8V7h8"/>'), glide: icon('<path d="M4 17c8 0 8-10 16-10"/>'),
     back: icon('<path d="M12 5l-7 7 7 7M20 5l-7 7 7 7"/>'), ahead: icon('<path d="M4 5l7 7-7 7M12 5l7 7-7 7"/>'),
     loopIn: icon('<path d="M12 4H7v16h5M12 12h8"/>'), loopOut: icon('<path d="M12 4h5v16h-5M4 12h8"/>'), turned: icon('<path d="M10 5l-7 7 7 7M3 12h18"/>'),

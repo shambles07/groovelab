@@ -104,7 +104,7 @@ function ownLoop(i, share) {
     return (loop ? `<div class="ownloop" style="left:${share(loop[0])}%;width:${share(loop[1] - loop[0])}%"></div>` : '') + (goesOwnWay(i) ? `<div class="own" data-own="${i}" hidden></div>` : '');
 }
 function paintLanes() {
-    if (state.mode !== 'tape') return;
+    if (!inView('tape')) return;
     paintSplice();
     const shown = shownBars(), loop = loopSeconds(), share = seconds => onLanes(seconds, shown) * 100, key = JSON.stringify([shown, loop, barSeconds(), state.clips, state.paths, [...state.selected]]);
     if (key !== paintedLanes) {

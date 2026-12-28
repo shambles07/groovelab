@@ -52,7 +52,7 @@ const sendCommands = {
 const sendsHtml = '<div class="sendkey" id="sendkey"></div><div class="sendbars" id="sendbars"></div>';
 let sendsBuilt = '';
 function paintSends() {
-    if (pageId() !== 'sends') return;
+    if (!inView('sends')) return;
     const drums = drumBars(), names = drums ? DRUMS_SHORT : range(TRACKS).map(i => `${i + 1}`), key = `${drums}`;
     if (key !== sendsBuilt) {
         sendsBuilt = key; $('#sendbars').className = `sendbars ${drums ? 'drums' : ''}`;

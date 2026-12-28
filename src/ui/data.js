@@ -160,6 +160,7 @@ function parse(p, text) { const clean = digitsOnly(p, text); return /\d/.test(cl
    colours. orbit.css mixes everything else from these, so a custom palette is just
    one more entry here. ---------- */
 const PALETTES = {
+    toybox: { name: 'Toybox', day: ['#ffe9c4', '#fffaf0', '#3a2440'], night: ['#452b52', '#5b3f69', '#fff0d6'], knobs: ['#ff6f61', '#ffb627', '#2fbf9f', '#5b8def'] },
     aluminium: { name: 'Aluminium', day: ['#d6d8da', '#ebecee', '#17181a'], night: ['#34373b', '#44484d', '#f0f0ee'], knobs: ['#ff7352', '#f2c14e', '#5fd0b5', '#7aa7ff'] },
     graphite: { name: 'Graphite', day: ['#b9bdc2', '#cfd2d6', '#141517'], night: ['#232528', '#313438', '#ececea'], knobs: ['#ff6b4a', '#f2c14e', '#5fd0b5', '#7aa7ff'] },
     sand: { name: 'Sand', day: ['#ddd0b8', '#efe6d5', '#2a2118'], night: ['#3d352b', '#50463a', '#f6ecdc'], knobs: ['#e8663d', '#f0b429', '#6bbf9c', '#6fa3c7'] },
