@@ -1028,6 +1028,7 @@ addEventListener('dblclick', event => {
     if (hit) { closeMenu(); run('reset', +enc.dataset.enc); }
     if (event.target.closest('.crossing')) runGrid('reset', 3);
     const dial = event.target.closest('.knob, .val') && dialOf(event.target); if (dial) { const typing = $('input', event.target.closest('.dial')); if (typing) { typing.onblur = null; typing.parentElement.replaceChildren(); } closeMenu(); run('dial', dial.id, 'reset', dial.i); }
+    const { late } = event.target.dataset; if (late) run('deviceLate', late, 0);
     const pad = face() === 'drums' && shifted(event) && event.target.closest('#keys [data-note]'); if (pad) run('padLevel', +pad.dataset.note, USUAL_LEVEL);
 });
 
@@ -1035,6 +1036,7 @@ addEventListener('dblclick', event => {
 $('#stage').addEventListener('input', event => {
     if (event.target.type !== 'range') return;
     const percent = +event.target.value; via = 'slider';
+    if (event.target.dataset.late) { run('deviceLate', event.target.dataset.late, percent); return; }
     if (event.target.dataset.stack) { run('stack', event.target.dataset.stack, percent); return; }
     if (event.target.id === 'swing-drawer') run('swing', toUnit(SWING, percent)); else { padSwing = percent; paintSwing($('#padswing'), percent); }
 });

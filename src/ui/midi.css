@@ -23,3 +23,5 @@
 .narrow .drawer.midi { left: 1em; right: 1em; width: auto; top: 7.4em; }
 button.linkable { outline-offset: -.5em; } .strip6 button.linkable { outline-offset: -2px; } .linkable.chosenlink.chosenlink { outline: max(3px, .35em) solid var(--ink); outline-offset: 0; } .learning .tip { display: none; }
 .drawer.midi .chips .chip { min-height: max(26px, 2.2em); font-size: max(12px, 1.15em); } .drawer.midi .shut { border: 0; box-shadow: none; background: none; }
+/* With many devices the list of links gives way, and scrolls */
+.drawer.midi { display: flex; flex-direction: column; max-height: calc(100vh - max(100px, 9.6em)); } .drawer.midi > * { flex: none; } .drawer.midi > .linklist { flex: 0 1 auto; min-height: 0; }

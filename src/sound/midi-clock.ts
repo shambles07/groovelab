@@ -63,6 +63,13 @@ const AHEAD = 100, AHEAD_AT_REST = 45;
 /** Messages must keep their order, so none goes out at the same moment as the one before */
 const APART = .2;
 
+/** A device that gets our clock */
+export interface ClockListener {
+    send(message: number[], time: number): void;
+    /** How many ms after a tick it sounds, compared with us. Asked every time, so it can change while the music plays */
+    late(): number;
+}
+
 export interface ClockNow {
     /** The pattern or the tape plays */
     playing: boolean;

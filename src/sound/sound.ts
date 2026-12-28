@@ -8,6 +8,7 @@ import { COLUMNS, COLUMN_SETTINGS, DRIVE_NAMES, EFFECT, FIRST_AMOUNT, FIRST_COLU
 import { fadeAt, lengthOf, lfoSetting, restOf, waveAt } from '../engine/lfo.ts';
 import { PAGE_SIZE } from '../engine/tape.ts';
 import { ClockReader, ClockSender } from './midi-clock.ts';
+import type { ClockListener } from './midi-clock.ts';
 import type { MixdownJob, MixdownNews } from './mixdown.ts';
 import type { Clip, Condition, FromEngine, Lock, Step, TapeSettings, ToEngine } from '../engine/messages.ts';
 
@@ -269,7 +270,7 @@ class Sound {
     private pageOffset = NaN;
     private readonly clockIn = new ClockReader();
     private following = false;
-    private clockOut: ClockSender | null = null;
+    private clockOut: { sender: ClockSender; listener: ClockListener }[] = [];
 
     constructor() {
         this.prepare().catch(error => { this.problem = `Sound could not start: ${error.message}`; });
@@ -596,12 +597,13 @@ class Sound {
         return this.clockIn.bpm;
     }
 
-    /** One tick of another device, at a time on the page's clock. "beat" is where in the song it is, or -1 */
-    followTick(time: number, beat: number): void {
+    /** One tick of another device, at a time on the page's clock. "beat" is where in the song it is, or -1.
+        "late" is how many ms after its ticks the device sounds: we play that much later too */
+    followTick(time: number, beat: number, late: number): void {
         this.clockIn.tick(time);
         this.following = true;
         if (Number.isNaN(this.pageOffset)) return;
-        this.send({ type: 'follow', bpm: this.clockIn.bpm || state.bpm, beat, time: (this.clockIn.time - this.pageOffset) / 1000 });
+        this.send({ type: 'follow', bpm: this.clockIn.bpm || state.bpm, beat, time: (this.clockIn.time + late - this.pageOffset) / 1000 });
     }
 
     stopFollowing(): void {
@@ -610,17 +612,19 @@ class Sound {
         this.send({ type: 'follow', bpm: 0, beat: -1, time: 0 });
     }
 
-    /** Hands every message of our own clock to "send", with the time it is due on the page's clock. Null turns it off */
-    clockTo(send: ((message: number[], time: number) => void) | null): void {
-        this.clockOut?.stop(performance.now());
-        this.clockOut = send && new ClockSender(send);
+    /** Hands our own clock to these devices, each message with the time it is due on the page's clock. None turns it off.
+        Each has a sender of its own, because a device that sounds late gets its ticks earlier than the others */
+    clockTo(listeners: ClockListener[]): void {
+        for (const { sender } of this.clockOut) sender.stop(performance.now());
+        this.clockOut = listeners.map(listener => ({ listener, sender: new ClockSender((message, time) => listener.send(message, time)) }));
     }
 
     /** The engine's reports set the pace here, so a hidden page keeps time too. Its timers would not */
     private sendClock(status: Status): void {
-        if (!this.clockOut || Number.isNaN(this.pageOffset) || status.run !== this.run) return;
+        if (!this.clockOut.length || Number.isNaN(this.pageOffset) || status.run !== this.run) return;
         const playing = state.pattern.playing || state.tape.playing, bpm = this.following && this.clockIn.bpm || state.bpm;
-        this.clockOut.update({ playing, run: status.run, beat: status.beat, bpm, time: this.pageOffset + status.time * 1000, now: performance.now() });
+        const time = this.pageOffset + status.time * 1000, now = performance.now();
+        for (const { sender, listener } of this.clockOut) sender.update({ playing, run: status.run, beat: status.beat, bpm, time: time - listener.late(), now });
     }
 
     private compareClocks(): void {

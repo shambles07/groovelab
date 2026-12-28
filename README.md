@@ -148,7 +148,9 @@ Settings, **MIDI**, **Set up** (Alt 5). Chrome asks once whether humdrum may use
 - Nothing jumps. If the knob on your desk stands somewhere else than the one on the page, a dot shows where it is, and it takes over once it gets there.
 - Knobs that turn without end are recognised while you link them. If one jumps or runs the wrong way, click **Knob** beside its link to try the other kinds.
 
-**Follow clock**: that device sets the tempo, and starts and stops the pattern. **Send clock**: that device gets ours. One device can lead, and it gets no clock back. The clock is lined up with what comes out of your speakers, so a device that makes sound late itself will sound late.
+**Follow clock**: that device sets the tempo, and starts and stops the pattern. **Send clock**: that device gets ours. One device can lead, and it gets no clock back. The clock is lined up with what comes out of your speakers.
+
+If a device still sounds early or late, move the slider under it to what you hear, such as **12 ms late**, until both are together. It goes to 100 ms either way, and a double-click sets it back to 0. When humdrum sends the clock, that device gets it earlier. When humdrum follows, it plays later itself.
 
 The pitch wheel bends the synth notes of the track you are on, by 2, 7 or 12 semitones. Drums do not bend, and recorded steps do not keep the bend; the tape does.
 

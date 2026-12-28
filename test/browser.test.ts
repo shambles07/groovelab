@@ -575,3 +575,40 @@ test('the pitch wheel bends the track you are on, and lets go of it when you lea
     assert.deepEqual(sent.map(([track, value]) => [track, value + 0]), [[0, 2], [0, 0], [2, -12], [2, 0]]);
     await page.close();
 });
+
+test('the timing slider: a device that sounds late gets its clock earlier, or is waited for', async () => {
+    const page = await openWithMidi();
+    await page.keyboard.press('ShiftLeft');
+    await page.waitForFunction('sound.running');
+    await page.evaluate("run('midi'), run('sendClock', 'Keys 25'), run('sendClock', 'Drum box')");
+    await page.locator('[data-late="Drum box"]').fill('30');
+    assert.equal(await page.locator('.swing:has([data-late="Drum box"]) b').textContent(), '30 ms late');
+    await page.evaluate("run('play', 'pattern')");
+    await page.waitForTimeout(2500);
+    /* Tick by tick from the same Start, once both have settled */
+    const early: number[] = await page.evaluate(() => {
+        const heard = (window as any).midiHeard as { name: string; message: number[]; time: number }[];
+        const [keys, box] = ['Keys 25', 'Drum box'].map(name => { const own = heard.filter(one => one.name === name); return own.slice(own.findIndex(({ message: [first] }) => first === 0xfa) + 1).filter(({ message: [first] }) => first === 0xf8).map(({ time }) => time); });
+        return keys!.slice(24, 72).map((time, i) => time - box![i + 24]!);
+    });
+    assert.ok(early.length === 48 && early.every(ms => Math.abs(ms - 30) < 2), `${early}`);
+    /* The slider stays the same element while you drag it, and is remembered */
+    assert.equal(await page.evaluate("(() => { const input = $('[data-late^=Drum]'); run('deviceLate', 'Drum box', 31); refresh(); return input.isConnected && input.value; })()"), '31');
+    await page.locator('[data-late="Drum box"]').dblclick();
+    assert.equal(await page.evaluate("lateOf('Drum box')"), 0);
+    await page.evaluate("run('stop', 'pattern'), run('followClock', 'Drum box'), run('deviceLate', 'Drum box', 40)");
+    const behind: number = await page.evaluate(async () => {
+        const w = window as any, gap = 60000 / 120 / 24, from = performance.now() + 20;
+        w.midiSay('Drum box', [0xfa]);
+        for (let tick = 0; tick < 144; tick++) {
+            const due = from + tick * gap;
+            while (performance.now() < due) await new Promise(done => setTimeout(done, 1));
+            w.midiSay('Drum box', [0xf8], due);
+        }
+        return performance.now() - from - (globalThis as any).eval('sound.beat()') * 500;
+    });
+    assert.ok(Math.abs(behind - 40) < 12, `${behind} ms behind`);
+    await page.reload();
+    assert.equal(await page.evaluate("lateOf('Drum box')"), 40);
+    await page.close();
+});

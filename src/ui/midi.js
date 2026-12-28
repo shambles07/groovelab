@@ -12,6 +12,9 @@ const midiSetup = { bend: BENDS[0], devices: {} };
 try { Object.assign(midiSetup, JSON.parse(localStorage.getItem(MIDI_STORE))); } catch { /* nothing saved yet, or a private window */ }
 const saveMidi = () => { try { localStorage.setItem(MIDI_STORE, JSON.stringify(midiSetup)); } catch { /* not saved in private windows */ } };
 const deviceSetup = name => midiSetup.devices[name] ??= { follow: false, send: false, links: [] };
+/** How many ms after its clock a device sounds, compared with humdrum. Below 0 it sounds early */
+const LATEST = 100, lateOf = name => clamp(deviceSetup(name).late || 0, -LATEST, LATEST);
+const lateWords = ms => ms ? `${Math.abs(ms)} ms ${ms > 0 ? 'late' : 'early'}` : 'On time';
 
 const connectedPorts = kind => midi.access ? [...midi.access[kind].values()].filter(port => port.state === 'connected') : [];
 const midiInputs = () => connectedPorts('inputs'), midiOutputs = () => connectedPorts('outputs');
@@ -82,7 +85,7 @@ function setClocks() {
     const outputs = midiOutputs().filter(({ name }) => deviceSetup(name).send && name !== chosen), key = outputs.map(({ id }) => id).join();
     if (key === clock.outputs) return;
     clock.outputs = key;
-    sound.clockTo(outputs.length ? (message, time) => outputs.forEach(output => { if (output.state === 'connected') output.send(message, time); }) : null);
+    sound.clockTo(outputs.map(output => ({ send: (message, time) => { if (output.state === 'connected') output.send(message, time); }, late: () => lateOf(output.name) })));
 }
 function hearClock(status, value, time) {
     if (status === CLOCK.tick) hearTick(time);
@@ -100,9 +103,9 @@ function hearTick(time) {
         clockRun('play'); clock.starts = sound.starts;
     } else if (!ticking()) clock.beat = -1;
     /* You started the music yourself. It falls in with the ticks, wherever the other device is in its song */
-    else if (clock.beat < 0 || clock.starts !== sound.starts) { clock.beat = Math.round((sound.beat() ?? 0) * TICKS) / TICKS; clock.starts = sound.starts; }
+    else if (clock.beat < 0 || clock.starts !== sound.starts) { clock.beat = Math.round(((sound.beat() ?? 0) + lateOf(clock.device) / 60000 * state.bpm) * TICKS) / TICKS; clock.starts = sound.starts; }
     else clock.beat += 1 / TICKS;
-    sound.followTick(time, clock.beat);
+    sound.followTick(time, clock.beat, lateOf(clock.device));
     if (++clock.ticks % (TICKS / 2) === 0) showClockTempo();
 }
 function clockRun(what) { via = 'midi clock'; run(what, 'pattern'); }
@@ -114,7 +117,7 @@ function showClockTempo() {
     state.bpm = bpm; saveSoon(); refresh();
 }
 /* Others must not wait for us for ever */
-addEventListener('pagehide', () => sound.clockTo(null));
+addEventListener('pagehide', () => sound.clockTo([]));
 
 /* ---------- The drawer ---------- */
 
@@ -127,6 +130,7 @@ const midiCommands = {
         Object.assign(deviceSetup(name), { follow: on }, on && { send: false }); saveMidi(); setClocks();
     },
     sendClock(name) { const setup = deviceSetup(name); setup.send = !setup.send; if (setup.send) setup.follow = false; saveMidi(); setClocks(); },
+    deviceLate(name, ms) { deviceSetup(name).late = ms; saveMidi(); },
 };
 
 const midiHtml = () => `<header><h2>MIDI</h2><button class="shut" data-do="drawer:midi" aria-label="Close">${ICONS.close}</button></header>
@@ -140,7 +144,11 @@ function paintMidi() {
     const devices = midiDevices(), inputs = midiInputs().map(({ name }) => name), outputs = midiOutputs().map(({ name }) => name);
     $('#midiwords').textContent = devices.length ? '' : midiStatus();
     const button = (name, what, word, has, on, about) => has.includes(name) ? `<button class="chip ${on ? 'lit' : ''}" style="--c:${C(2)}" aria-pressed="${on}" data-hardware="${what}" data-device="${safeText(name)}" data-title="${word}" data-about="${about}">${word}</button>` : '';
-    $('#mididevices').innerHTML = devices.map(name => { const { follow, send } = deviceSetup(name); return `<div class="line"><span>${safeText(name)}</span><span class="chips">${button(name, 'followClock', 'Follow clock', inputs, follow, 'This device sets the tempo, and starts and stops the music')}${button(name, 'sendClock', 'Send clock', outputs, send, 'This device gets our tempo, start and stop')}</span></div>`; }).join('');
+    const slider = (name, i) => `<div class="line"><div class="swing" data-title="Timing" data-about="If this device sounds late, move this to late until both are together. Double-click for 0"><label for="late-${i}">This device sounds</label><b></b><input type="range" id="late-${i}" data-late="${safeText(name)}" min="${-LATEST}" max="${LATEST}" step="1"></div></div>`;
+    const html = devices.map((name, i) => { const { follow, send } = deviceSetup(name); return `<div class="line"><span>${safeText(name)}</span><span class="chips">${button(name, 'followClock', 'Follow clock', inputs, follow, 'This device sets the tempo, and starts and stops the music')}${button(name, 'sendClock', 'Send clock', outputs, send, 'This device gets our tempo, start and stop')}</span></div>${follow || send ? slider(name, i) : ''}`; }).join('');
+    /* Written only when it changed, or a slider would be replaced under your finger */
+    if (html !== midi.html) $('#mididevices').innerHTML = midi.html = html;
+    $$('[data-late]').forEach(input => { const ms = lateOf(input.dataset.late), words = lateWords(ms); input.value = ms; input.previousElementSibling.textContent = words; input.setAttribute('aria-valuetext', words); });
     $$('[data-do^=bendRange]').forEach(el => { const on = +el.dataset.do.slice(10) === midiSetup.bend; el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); });
     $('[data-do=learn]').disabled = !devices.length;
     paintLinks();
