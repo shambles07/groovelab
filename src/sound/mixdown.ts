@@ -2,7 +2,7 @@
    It is the same engine you hear, so the file sounds the same. */
 
 import { Engine } from '../engine/engine.ts';
-import type { PageReply, TapeSettings, ToEngine } from '../engine/messages.ts';
+import type { Clip, PageReply, TapeSettings, ToEngine } from '../engine/messages.ts';
 import { P, TRACKS } from '../engine/parameters.ts';
 import { PAGE_CELLS } from '../engine/tape.ts';
 import { encode, wavHeader, zip } from './wav.ts';
@@ -51,14 +51,20 @@ class Shelf {
 
     async fetchFor(samples: number, rate: number): Promise<void> {
         const { head } = this.engine.tape, { from, to, loop } = this.job, reach = rate * samples, wanted = new Map<string, [number, number]>();
-        const want = (a: number, b: number): void => {
-            for (const message of this.job.messages) if (message.type === 'clips') for (const clip of message.clips) {
-                const first = Math.max(0, clip.from, Math.min(a, b) - NEAR), last = Math.min(clip.to, Math.max(a, b) + NEAR);
+        const want = (clips: Clip[], a: number, b: number): void => {
+            for (const clip of clips) {
+                const shift = clip.shift ?? 0, first = Math.max(0, Math.max(clip.from, Math.min(a, b) - NEAR) - shift), last = Math.min(clip.to, Math.max(a, b) + NEAR) - shift;
                 for (let page = Math.floor(first / PAGE_CELLS); page * PAGE_CELLS <= last; page++) wanted.set(`${clip.take} ${page}`, [clip.take, page]);
             }
         };
-        want(head, head + reach);
-        if (loop && (head + reach >= to || head + reach <= from)) want(from, to);
+        const turns = loop && (head + reach >= to || head + reach <= from);
+        for (const message of this.job.messages) if (message.type === 'clips') {
+            const track = this.engine.tape.reader(message.track), { place, direction, lane } = track, end = place + reach * direction;
+            want(message.clips, place, end);
+            if (track.hasLoop) {
+                if (Math.max(place, end) >= lane.loopTo || Math.min(place, end) <= lane.loopFrom) want(message.clips, lane.loopFrom, lane.loopTo);
+            } else if (turns) want(message.clips, from, to);
+        }
         for (const [key, [take, page]] of this.held) if (!wanted.has(key)) {
             this.engine.tape.setPage(take, page, undefined);
             this.held.delete(key);
@@ -80,7 +86,7 @@ export async function renderFile(job: MixdownJob, track: number, library: Librar
     const left = new Float32Array(PIECE), right = new Float32Array(PIECE), shelf = new Shelf(engine, library, job);
     /* Faders and filters glide to their places first */
     engine.render(left, right);
-    const tape: TapeSettings = { playing: true, recording: 0, speed: job.speed, bpm: job.tapeBpm, loopFrom: loop ? from : 0, loopTo: loop ? to : 0, end: to, bar: 0, seek: 1, head: rate > 0 ? from : to };
+    const tape: TapeSettings = { playing: true, recording: 0, speed: job.speed, bpm: job.tapeBpm, loopFrom: loop ? from : 0, loopTo: loop ? to : 0, end: to, bar: 0, seek: 1, head: rate > 0 ? from : to, skipped: 0 };
     engine.handle({ type: 'transport', clock: true, pattern: true, recording: false, restart: true, run: 1, tape });
 
     /** Renders "count" samples and passes on all but the first "skip" */

@@ -41,6 +41,15 @@ export interface Clip {
     take: number;
     from: number;
     to: number;
+    /** How far it has been moved from where it was recorded. Several clips can play the same take */
+    shift?: number;
+}
+
+/** How one track goes its own way: backwards, or round a loop of its own. No loop when both are the same */
+export interface Lane {
+    reversed: boolean;
+    loopFrom: number;
+    loopTo: number;
 }
 
 export interface TapeSettings {
@@ -61,6 +70,9 @@ export interface TapeSettings {
     /** When this number changes, the head moves to "head" */
     seek: number;
     head: number;
+    /** All jumps so far added up, in samples along the tape. When it changes, the head jumps by the difference.
+        That keeps the beat, which moving to "head" would not, as the interface knows the head only roughly */
+    skipped: number;
 }
 
 export type ToEngine =
@@ -80,6 +92,7 @@ export type ToEngine =
     | { type: 'allNotesOff' }
     /** "heard" is the newest take the interface knows of */
     | { type: 'clips'; track: number; clips: Clip[]; heard: number }
+    | { type: 'lane'; track: number; lane: Lane }
     /** Empty tape, ready to record on */
     | { type: 'pages'; pages: Int16Array[] }
     /** Takes that can no longer be undone or played */
@@ -114,6 +127,8 @@ export interface TapeStatus {
     used: number;
     /** Tracks whose pattern rests because the tape plays, one bit each */
     covered: number;
+    /** Where each track is that goes its own way, or -1 for those that follow the head */
+    places: number[];
 }
 
 export type FromEngine =

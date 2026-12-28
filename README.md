@@ -57,6 +57,17 @@ Choose one or more tracks and press the red button of the tape (Shift Enter). Ea
 
 MIDI keyboards: Settings, MIDI keyboard, Connect. This works in Chrome and its relatives. Safari has no MIDI, so neither does any browser on an iPad.
 
+## Work on the tape
+
+The row under the six tracks on the Tape page:
+
+- **Back** and **Forward** jump along the tape: tap once, or hold to skim (comma and full stop on the keyboard). The button between them sets how far, from 1/16 to 4 bars. While the tape plays, a jump keeps the beat.
+- **In** and **Out** set the loop at the red line (Shift with comma and full stop), on the nearest sixteenth.
+- **Whole tape** or **Track** decides what In, Out, the loop knobs and Forward/Reverse work on. On **Track**, the selected tracks get a loop and a direction of their own, so loops of different lengths can run against each other. You cannot record on such a track until you turn both off.
+- **Lift** cuts the loop out of the selected tracks, **Copy** leaves it there too. Both put it in one of six places. Choose a place and **Drop** puts it on the tape at the red line, as often as you like, on top of what is there. A piece from one track goes to the track you are on; a piece from several goes back to the same tracks.
+
+Undo works on all of this. Recordings and pieces are gone when you close the page, for now.
+
 ## Where things are
 
 | Folder | What is in it |

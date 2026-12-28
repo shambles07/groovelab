@@ -32,10 +32,11 @@ body[data-colours=mono]       { --c0: #ffffff; --c1: #cfcfcf; --c2: #9d9d9d; --c
 
 /* ---------- Page: one screen, never scrolls ---------- */
 * { box-sizing: border-box; min-width: 0; }
-html, body { height: 100%; }
+/* clip, not hidden: nothing may scroll the panel out of place, not even the browser itself */
+html, body { height: 100%; overflow: clip; }
 body {
     margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.3 var(--font);
-    overflow: hidden; overscroll-behavior: none;
+    overflow: clip; overscroll-behavior: none;
     user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none;
 }
 button, input { font: inherit; color: inherit; }
@@ -45,7 +46,7 @@ button:disabled { cursor: default; }
 svg { display: block; }
 [hidden] { display: none !important; }
 sup { font-size: .62em; line-height: 0; vertical-align: baseline; position: relative; top: -.42em; margin-left: .04em; }
-#stage { height: 100%; overflow: hidden; position: relative; display: flex; justify-content: center; align-items: center; }
+#stage { height: 100%; overflow: clip; position: relative; display: flex; justify-content: center; align-items: center; }
 
 /* ---------- Answers to your hand, see feel.js ---------- */
 [data-down] { translate: 0 max(1px, .12em); scale: .985; filter: brightness(.9); } [data-down]:is(.tile, .plain, .field, .arrow, .alt, .toggle button, .slots button, .banks button, .pad button, .menu button) { box-shadow: inset 0 max(2px, .22em) max(3px, .4em) rgb(0 0 0 / .32); }
@@ -201,8 +202,8 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .lengths { display: flex; gap: .35em; min-height: 0; } .lengths .field { flex: 1; min-width: 0; } .lengths .plain { padding: 0 .4em; }
 .seqtools .toggle { padding: 0; overflow: hidden; } .seqtools .toggle button { flex: 1; height: 100%; display: grid; place-items: center; } .seqtools .toggle svg { width: 1.8em; height: 1.8em; }
 
-.lanes { grid-template: 1fr 1fr / 1fr 5.4em; gap: .4em; } .plain:disabled { opacity: .4; }
-.reel { grid-row: span 2; display: grid; grid-template-rows: repeat(6, 1fr); gap: .4em; position: relative; cursor: ew-resize; min-height: 0; touch-action: none; }
+.lanes { grid-template: minmax(0, 1fr) max(34px, 4em) / minmax(0, 1fr) max(34px, 4em) max(34px, 4em); gap: .5em .35em; } .lanes > .plain { padding: 0; } .plain:disabled { opacity: .4; }
+.reel { grid-column: 1 / -1; display: grid; grid-template-rows: repeat(6, 1fr); gap: .4em; position: relative; cursor: ew-resize; min-height: 0; touch-action: none; }
 .reel > u { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); opacity: .35; z-index: 1; pointer-events: none; }
 .lane { position: relative; background: var(--step); border: var(--edge); border-radius: calc(var(--r) * .7); overflow: hidden; } .lane.on { border-color: var(--ink); } .lane em { position: absolute; left: .5em; top: 50%; transform: translateY(-50%); font: 600 max(11px, 1.1em)/1.3 var(--font); z-index: 1; background: var(--panel); color: var(--ink); padding: 0 .35em; border-radius: .25em; }
 .lane em small { font-size: .85em; margin-left: .3em; color: var(--dim); }
@@ -330,6 +331,17 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 .slots button { background: var(--screen); color: var(--screen-ink); border: var(--edge); border-radius: var(--r); padding: .3em .45em .4em; display: grid; grid-template-rows: auto 1fr; justify-items: start; min-width: 0; } .slots b { font-size: max(11px, 1.15em); font-weight: 600; line-height: 1.1; } .slots svg { width: 100%; height: 100%; min-height: 0; }
 .slots .empty { background: var(--panel); color: var(--ink); } .slots .on { box-shadow: 0 0 0 .2em var(--ink); } .slots .next { box-shadow: 0 0 0 .2em #ff5148; animation: wait .5s steps(2) infinite; } @keyframes wait { 50% { box-shadow: none; } }
 .slottools { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4em; } .slottools .plain { height: max(34px, 3em); }
+
+/* ---------- Under the tape: jumping, loop points, and pieces ---------- */
+.splice { display: flex; gap: .9em; min-width: 0; } .splice .group { display: flex; gap: .35em; } .splice .plain { padding: 0; width: max(34px, 4em); height: 100%; touch-action: manipulation; } .splice .plain.wide { width: max(44px, 5.4em); } .splice .plain:disabled { opacity: .4; }
+.splice .toggle button { height: 100%; padding: 0 .9em; } #tapescope button { min-width: 5.6em; }
+.snippets { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .3em; background: #17181a; border-radius: calc(var(--r) * .7); padding: .3em; min-width: 0; }
+.snippets button { display: flex; align-items: center; justify-content: center; gap: .5em; min-width: 0; overflow: hidden; border-radius: calc(var(--r) * .5); background: #26282b; color: #8d9197; border: max(1px, .15em) solid transparent; white-space: nowrap; } .snippets b { font-size: max(12px, 1.25em); font-weight: 600; } .snippets small { font-size: max(10px, 1.05em); font-weight: 500; }
+.snippets .full { background: var(--hue); color: #17181a; } .snippets .on { border-color: #f1f1ef; }
+.ownloop { position: absolute; top: 0; bottom: 0; border-inline: .3em solid var(--ink); background: color-mix(in srgb, var(--ink) 14%, transparent); z-index: 1; pointer-events: none; } .own { position: absolute; top: 0; bottom: 0; width: .3em; background: #d92f26; z-index: 1; pointer-events: none; } .lane em { white-space: nowrap; } .lane .turned svg { display: inline; width: 1.1em; height: 1.1em; vertical-align: -.15em; stroke-width: 3; }
+.narrow .lanes { grid-template: minmax(0, 1fr) 34px 34px / minmax(0, 1fr) 36px; gap: 4px; } .narrow .reel { gap: 2px; } .narrow .splice { grid-row: 2 / 4; display: grid; grid-template: 1fr 1fr / repeat(20, minmax(0, 1fr)); gap: 4px; } .narrow .splice .group { gap: 3px; } .narrow .splice .plain, .narrow .splice .plain.wide { width: auto; flex: 1; min-width: 0; }
+.narrow #tapescope { grid-column: span 7; } .narrow #tapescope button { min-width: 0; flex: 1; padding: 0; } .narrow #tapescope span { font-size: 10px; } .narrow .splice .group:nth-of-type(2) { grid-column: span 8; } .narrow .splice .group:nth-of-type(3) { grid-column: span 5; } .narrow .splice .group:nth-of-type(4) { grid-column: span 7; }
+.narrow .snippets { grid-column: span 13; } .narrow .snippets small { display: none; }
 
 /* ---------- Sends: two bars for each track or drum ---------- */
 .sendpage { grid-template: minmax(0, 1fr) / 9.4em 1fr; gap: .6em; } .sendkey { display: grid; grid-template-rows: 1fr 1fr; gap: .5em; }

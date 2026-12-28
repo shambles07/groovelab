@@ -93,6 +93,13 @@ Mutable Instruments' Plaits is open source. All 111 files of its sound code carr
   hear. For a loop it keeps the second round, whose start already holds the echoes of its end.
 
 Recordings are lost when the page closes; the page asks first. Projects (later) will save them.
+- **Pieces:** Lift, Copy and Drop never touch the sound. A clip says which part of which take plays where, and
+  "shift" says how far it was moved. So a piece costs nothing, and can be dropped as often as you like.
+- **Tracks that go their own way** have their own place on the tape. With a loop of its own, a track sets out in
+  step with the head and then runs on by itself, also when the loop of the tape goes round. Backwards without a
+  loop, it is the mirror image of the tape's loop. In a file of one loop such a track may not end where it began.
+- **Jumps while playing** are sent as a distance, not as a place. The page knows the head only roughly; the engine
+  adds the distance to the sample.
 
 ## Sends
 

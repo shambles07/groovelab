@@ -15,17 +15,37 @@ const isReversed = () => state.shared.alts.tape[1] === 1;
 const hasTape = (track = null) => track === null ? state.clips.some(lane => lane.length) : state.clips[track].length > 0;
 const clipEnd = () => Math.max(0, ...state.clips.flat().map(clip => clip.to)) / sound.rate;
 
-/* Where the loop starts and ends, or null when it is off */
-function loopSeconds() {
-    if (state.shared.alts.tape[3]) return null;
-    const [, , first, length] = PAGES.tape.variants.tape.params, knobs = tapeKnobs(), bar = barSeconds();
-    const [count, unit] = printReal(length, toReal(length, knobs[3])).split(' '), from = (toReal(first, knobs[2]) - 1) * bar;
-    return [from, Math.min(TAPE_SECONDS, from + count * (unit.startsWith('beat') ? bar / state.signature[0] : bar))];
+/* A loop is two knobs and a switch: one set for the whole tape, and one for each track. Loop points
+   set by hand are kept in "exact", in quarter notes, for as long as the knob is not turned */
+const wholeTape = () => ({
+    values: state.shared.values.tape, alts: state.shared.alts.tape,
+    get exact() { return state.shared.exact; }, set exact(points) { state.shared.exact = points; },
+});
+/** The one that the knobs show */
+const knobPath = () => state.tapeScope === 'track' ? state.paths[state.lead] : wholeTape();
+const newPath = () => ({ values: PAGES.tape.variants.tape.params.map(p => p.start), alts: [0, 0, 0, 1], exact: {} });
+const quarterSeconds = () => 60 / state.tapeBpm;
+const quartersInBar = () => state.signature[0] * 4 / state.signature[1];
+/** "2 bars" in quarter notes */
+const quartersOf = words => { const [count, unit] = words.split(' '); return count * (unit.startsWith('beat') ? 4 / state.signature[1] : quartersInBar()); };
+
+function loopQuarters({ values, exact }) {
+    const [, , first, length] = PAGES.tape.variants.tape.params;
+    return { from: exact.from ?? (toReal(first, values[2]) - 1) * quartersInBar(), length: exact.length ?? quartersOf(printReal(length, toReal(length, values[3]))) };
 }
+/* Where a loop starts and ends, or null when it is off */
+function loopOf(path) {
+    if (path.alts[3]) return null;
+    const { from, length } = loopQuarters(path), start = from * quarterSeconds();
+    return [start, Math.min(TAPE_SECONDS, start + length * quarterSeconds())];
+}
+const loopSeconds = () => loopOf(wholeTape());
+/* For the bridge: how one track goes its own way */
+const laneOf = i => ({ reversed: state.paths[i].alts[1] === 1, loop: loopOf(state.paths[i]) });
 
 /* The lanes always start at bar 1. They show 8 bars, and twice as many whenever that is not enough */
 function shownBars() {
-    const bar = barSeconds(), end = Math.max(clipEnd(), loopSeconds()?.[1] ?? 0, headSeconds());
+    const bar = barSeconds(), end = Math.max(clipEnd(), loopSeconds()?.[1] ?? 0, headSeconds(), ...range(TRACKS).map(i => laneOf(i).loop?.[1] ?? 0));
     let bars = FEWEST_BARS;
     while (bars * bar < end - HAIR) bars *= 2;
     return bars;
@@ -34,7 +54,7 @@ function shownBars() {
 const onLanes = (seconds, shown = shownBars()) => seconds / (shown * barSeconds());
 
 /* An empty tape takes over the tempo of the song */
-function followTempo() { if (!hasTape() && !state.tape.recording) state.tapeBpm = state.bpm; }
+function followTempo() { if (!hasTape() && !state.snippets.some(Boolean) && !state.tape.recording) state.tapeBpm = state.bpm; }
 
 /* ---------- Commands ---------- */
 
@@ -57,10 +77,11 @@ function tapeStopped(reason) {
 /* Each pass over the loop is one layer, and one step back with Undo */
 function addTakes(from, to, takes) {
     remember();
-    state.clips = state.clips.map((lane, i) => takes[i] ? [...lane, { take: takes[i], from, to }] : lane);
+    state.clips = state.clips.map((lane, i) => takes[i] ? [...lane, { take: takes[i], from, to, shift: 0 }] : lane);
     refresh();
 }
-const takesInUse = () => new Set([state, ...undoStack].flatMap(({ clips }) => clips.flat().map(clip => clip.take)));
+const clipsOf = ({ clips, snippets }) => [...clips.flat(), ...snippets.flatMap(snippet => snippet ? snippet.lanes.flatMap(lane => lane.clips) : [])];
+const takesInUse = () => new Set([state, ...undoStack].flatMap(clipsOf).map(clip => clip.take));
 function eraseTape() {
     const lanes = [...state.selected].filter(i => hasTape(i));
     if (!lanes.length) return toast('Nothing to erase on this track');
@@ -73,21 +94,30 @@ const tapeTracks = lanes => `${lanes.length > 1 ? 'tracks' : 'track'} ${lanes.ma
 /* ---------- Painting ---------- */
 
 let paintedLanes = '';
+/** The most recordings on top of each other. Pieces one after the other are one layer */
+const tapeLayers = lane => Math.max(0, ...lane.map(({ from }) => lane.filter(clip => clip.from <= from && clip.to > from).length));
+/** The loop of a single track, and a small head where that track is */
+function ownLoop(i, share) {
+    const { loop } = laneOf(i);
+    return (loop ? `<div class="ownloop" style="left:${share(loop[0])}%;width:${share(loop[1] - loop[0])}%"></div>` : '') + (goesOwnWay(i) ? `<div class="own" data-own="${i}" hidden></div>` : '');
+}
 function paintLanes() {
     if (state.mode !== 'tape') return;
-    const shown = shownBars(), loop = loopSeconds(), share = seconds => onLanes(seconds, shown) * 100, key = JSON.stringify([shown, loop, barSeconds(), state.clips, [...state.selected]]);
+    paintSplice();
+    const shown = shownBars(), loop = loopSeconds(), share = seconds => onLanes(seconds, shown) * 100, key = JSON.stringify([shown, loop, barSeconds(), state.clips, state.paths, [...state.selected]]);
     if (key !== paintedLanes) {
         paintedLanes = key;
         $('[data-do=erase]').disabled = ![...state.selected].some(i => hasTape(i));
         const marks = shown > 32 ? shown / 32 : 1;
         $('#reel').innerHTML = range(shown / marks - 1).map(i => `<u style="left:${(i + 1) * marks / shown * 100}%"></u>`).join('')
-            + state.clips.map((lane, i) => `<div class="lane ${state.selected.has(i) ? 'on' : ''}"><em>${i + 1}${lane.length > 1 ? `<small>x${lane.length}</small>` : ''}</em>${lane.map(clip => `<i style="left:${share(clip.from / sound.rate)}%;width:${share((clip.to - clip.from) / sound.rate)}%"></i>`).join('')}<i class="live" hidden></i></div>`).join('')
+            + state.clips.map((lane, i) => `<div class="lane ${state.selected.has(i) ? 'on' : ''}"><em>${i + 1}${tapeLayers(lane) > 1 ? `<small>x${tapeLayers(lane)}</small>` : ''}${state.paths[i].alts[1] ? `<small class="turned">${ICONS.turned}</small>` : ''}</em>${ownLoop(i, share)}${lane.map(clip => `<i style="left:${share(clip.from / sound.rate)}%;width:${share((clip.to - clip.from) / sound.rate)}%"></i>`).join('')}<i class="live" hidden></i></div>`).join('')
             + (loop ? `<div class="loop" style="left:${share(loop[0])}%;width:${share(loop[1] - loop[0])}%"></div>` : '') + '<div class="head"></div>';
     }
     const head = headSeconds(), from = sound.recordingFrom();
+    $$('#reel .own').forEach(el => { const at = sound.placeOf(+el.dataset.own); el.hidden = at === null; if (at !== null) el.style.left = `${share(at)}%`; });
     $('#reel .head').style.left = `${share(head)}%`;
     $$('#reel .live').forEach((el, i) => {
-        el.hidden = from === null || !state.selected.has(i); if (el.hidden) return;
+        el.hidden = from === null || !state.selected.has(i) || goesOwnWay(i); if (el.hidden) return;
         const start = from / sound.rate; el.style.left = `${share(Math.min(start, head))}%`; el.style.width = `${share(Math.abs(head - start))}%`;
     });
 }
@@ -127,4 +157,4 @@ function paintSaving() {
 }
 
 /* The recordings live in memory for now, so leaving asks first */
-addEventListener('beforeunload', event => { if (hasTape()) event.preventDefault(); });
+addEventListener('beforeunload', event => { if (hasTape() || state.snippets.some(Boolean)) event.preventDefault(); });

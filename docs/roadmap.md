@@ -4,7 +4,7 @@
 2. **Modulation, XY pad, presets.**
 3. **The full sequencer.** Your own patterns, with an easy way to start an empty one (done). More step effects, pattern chaining, scale lock.
 4. **Drum kits.** Samples: import, microphone, start and end, pitch. Hats already choke each other.
-5. **Full tape editing and master.** Lift, drop, cut. Reverse, loop, speed and erase already work.
+5. **Master.** Tape editing is done: skimming, loop points, direction and loop per track, six pieces to lift, copy and drop.
 6. **More engines, more presets, and polish for iPad and phone.** Chorus, flanger, phaser, bitcrusher.
 
 ## Stretch goals

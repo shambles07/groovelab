@@ -38,7 +38,7 @@ export const step = (note: number | number[] = [], extra: Partial<Step> = {}): S
 
 export const tempo = (engine: Engine, bpm: number, swing = .5, click = false): void => engine.handle({ type: 'tempo', bpm, swing, beatsInBar: 4, click });
 
-const NO_TAPE: TapeSettings = { playing: false, recording: 0, speed: 1, bpm: 120, loopFrom: 0, loopTo: 0, end: 1e9, bar: 0, seek: 0, head: 0 };
+const NO_TAPE: TapeSettings = { playing: false, recording: 0, speed: 1, bpm: 120, loopFrom: 0, loopTo: 0, end: 1e9, bar: 0, seek: 0, head: 0, skipped: 0 };
 export const play = (engine: Engine, on = true, recording = false, tape: Partial<TapeSettings> = {}): void => engine.handle({ type: 'transport', clock: on, pattern: on, recording, restart: on, run: 1, tape: { ...NO_TAPE, ...tape } });
 /** Runs the tape alone, or changes it while it runs */
 export const roll = (engine: Engine, tape: Partial<TapeSettings>): void => engine.handle({ type: 'transport', clock: true, pattern: false, recording: false, restart: false, run: 1, tape: { ...NO_TAPE, playing: true, ...tape } });

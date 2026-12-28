@@ -82,3 +82,21 @@ test('all tracks come as one ZIP that other programs can open', async () => {
     const listing = execFileSync('python3', ['-c', 'import sys,zipfile,wave\nz=zipfile.ZipFile(sys.argv[1])\nprint(z.testzip())\nfor n in z.namelist():\n    w=wave.open(z.open(n)); print(n,w.getnchannels(),w.getframerate(),w.getnframes())', path], { encoding: 'utf8' });
     assert.equal(listing.trim(), `None\ntrack-1.wav 2 48000 ${BAR}\ntrack-2.wav 2 48000 ${BAR}`);
 });
+
+test('tracks that run backwards, or round their own loop, sound the same in the file', async () => {
+    const LONG = 200000, clips = [{ take: 5, from: 0, to: 90000 }, { take: 5, from: 90000, to: LONG, shift: -70000 }];
+    const lanes: ToEngine[] = [
+        { type: 'clips', track: 1, clips, heard: 5 }, { type: 'lane', track: 1, lane: { reversed: true, loopFrom: 0, loopTo: 0 } },
+        { type: 'clips', track: 2, clips, heard: 5 }, { type: 'lane', track: 2, lane: { reversed: true, loopFrom: 30000, loopTo: 100001.5 } },
+    ];
+    const silent = song().map((message): ToEngine => (message.type === 'pattern' ? { ...message, steps: [rest()] } : message)), messages = [...silent, ...lanes];
+    const { left } = await sound({ messages, to: LONG, loop: false }, -1, stamped), live = makeEngine();
+    for (const message of messages) live.handle(message);
+    const { pages } = await stamped(5, Array.from({ length: 9 }, (_, i) => i));
+    for (const { page, data } of pages) live.tape.setPage(5, page, data);
+    render(live, 12288 / RATE);
+    play(live, true, false, { playing: true, end: LONG });
+    const heard = render(live, LONG / RATE).left;
+    assert.ok(loudest(heard) > .001);
+    assert.ok(loudest(Float32Array.from({ length: LONG - 200 }, (_, i) => left[i] - heard[i + 32])) < 1e-4);
+});

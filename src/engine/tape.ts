@@ -14,7 +14,7 @@
 
 import { TRACKS } from './parameters.ts';
 import { CHUNK, clamp, TAU } from './maths.ts';
-import type { Clip, TapeSettings } from './messages.ts';
+import type { Clip, Lane, TapeSettings } from './messages.ts';
 
 const PAGE_BITS = 15;
 export const PAGE_CELLS = 1 << PAGE_BITS;
@@ -34,6 +34,10 @@ const LOOK_AHEAD = 32;
 const REACH = 3, TOP_RATE = 32, FINENESS = 128, KEEP = .88;
 const sinc = (x: number): number => (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
 const WEIGHTS = Float64Array.from({ length: REACH * FINENESS + 2 }, (_, i) => sinc(i / FINENESS * KEEP) * sinc(Math.min(1, i / FINENESS / REACH)));
+
+/** Clips of one take, moved by as much, are one sound: where they meet there is no jump to hide */
+const markOf = (clip: Clip): number => clip.take + 1 + (clip.shift ?? 0) * Math.SQRT1_2;
+const modulo = (value: number, length: number): number => value - Math.floor(value / length) * length;
 
 /** One recording. Pages are found by their place on the tape; missing ones are silent */
 type Take = (Int16Array | undefined)[];
@@ -157,9 +161,17 @@ class Recorder {
     }
 }
 
-/** One track of tape: what it plays, and how it hides jumps in the sound */
-class Player {
+/** One track of tape: what it plays, where it is, and how it hides jumps in the sound */
+export class Player {
     clips: Clip[] = [];
+    lane: Lane = { reversed: false, loopFrom: 0, loopTo: 0 };
+    /** Where this track is on the tape. Most tracks are simply at the head */
+    place = 0;
+    /** This track is not where it left off */
+    jumped = false;
+    /** A track that plays backwards without a loop of its own is the mirror image of this stretch */
+    private from = 0;
+    private to = 0;
     private lastLeft = 0;
     private lastRight = 0;
     private tailLeft = 0;
@@ -175,6 +187,68 @@ class Player {
 
     constructor(sampleRate: number) {
         this.fade = Math.exp(-1 / (sampleRate * TAIL));
+    }
+
+    get hasLoop(): boolean {
+        return this.lane.loopTo > this.lane.loopFrom;
+    }
+
+    /** False if it goes its own way */
+    get follows(): boolean {
+        return !this.lane.reversed && !this.hasLoop;
+    }
+
+    get direction(): number {
+        return this.lane.reversed ? -1 : 1;
+    }
+
+    /** What it mirrors: the loop of the tape, or else all that is on this track */
+    setMirror(loopFrom: number, loopTo: number): void {
+        this.from = loopFrom;
+        this.to = loopTo;
+        if (loopTo > loopFrom || !this.clips.length) return;
+        this.from = Infinity;
+        for (const clip of this.clips) {
+            this.from = Math.min(this.from, clip.from);
+            this.to = Math.max(this.to, clip.to);
+        }
+    }
+
+    /** Where it is when the head is at "head". With a loop of its own, that is only where it sets out from */
+    placeAt(head: number): number {
+        const { reversed, loopFrom, loopTo } = this.lane;
+        if (this.hasLoop) {
+            const along = modulo(head - loopFrom, loopTo - loopFrom);
+            return reversed ? loopTo - along : loopFrom + along;
+        }
+        return reversed ? this.from + this.to - head : head;
+    }
+
+    goTo(place: number): void {
+        if (Math.abs(place - this.place) > 1e-3) this.jumped = true;
+        this.place = place;
+    }
+
+    /** Moves on inside its own loop, and round it */
+    move(by: number): void {
+        const { loopFrom, loopTo } = this.lane, length = loopTo - loopFrom;
+        this.place += by * this.direction;
+        if (by * this.direction > 0 ? this.place < loopTo - 1e-6 : this.place > loopFrom + 1e-6) return;
+        const along = modulo(this.place - loopFrom, length);
+        /* A backwards loop sets out from its end */
+        this.place = this.lane.reversed && along < 1e-6 ? loopTo : loopFrom + (length - along < 1e-6 ? 0 : along);
+        this.jumped = true;
+    }
+
+    /** Cells until its own loop goes round, for a tape that runs at "rate" */
+    untilTurn(rate: number): number {
+        return ((rate * this.direction > 0 ? this.lane.loopTo : this.lane.loopFrom) - this.place) / (rate * this.direction);
+    }
+
+    /** Whether something is on the tape here */
+    covers(place: number): boolean {
+        for (const clip of this.clips) if (place >= clip.from && place < clip.to) return true;
+        return false;
     }
 
     /** Adds n samples to the track */
@@ -214,7 +288,7 @@ class Player {
             const first = clip.from - HALF, last = clip.to - HALF;
             for (let i = 0; i < n; i++) {
                 const place = from + rate * i;
-                if (place >= first && place < last) marks[i] += clip.take + 1;
+                if (place >= first && place < last) marks[i] += markOf(clip);
             }
         }
         /* Between two edges the same clips sound, so they can be added up first and bent once */
@@ -232,7 +306,7 @@ class Player {
         cells.fill(0, 0, count * 2);
         for (const clip of clips) {
             const take = takes.get(clip.take);
-            if (take && a >= clip.from - HALF && a < clip.to - HALF) addCells(cells, take, first, count);
+            if (take && a >= clip.from - HALF && a < clip.to - HALF) addCells(cells, take, first - (clip.shift ?? 0), count);
         }
         if (speed === 1) this.copy(first, path);
         else if (speed < 1) this.bendSlow(first, path);
@@ -308,10 +382,9 @@ export class Tape {
     /** Pages held by finished takes */
     private stored = 0;
     private bpm = 120;
-    private settings: TapeSettings = { playing: false, recording: 0, speed: 1, bpm: 120, loopFrom: 0, loopTo: 0, end: 0, bar: 0, seek: 0, head: 0 };
+    private settings: TapeSettings = { playing: false, recording: 0, speed: 1, bpm: 120, loopFrom: 0, loopTo: 0, end: 0, bar: 0, seek: 0, head: 0, skipped: 0 };
     private readonly sampleRate: number;
     private rate = 1;
-    private jumped = false;
     private readonly takes = new Map<number, Take>();
     private lastTake = 0;
     private readonly players: Player[];
@@ -357,20 +430,48 @@ export class Tape {
 
     /** "beat" is where the pattern is, in quarter notes, if the tape should join it. Otherwise -1 */
     change(settings: TapeSettings, beat = -1): void {
-        const { armed } = this, moved = settings.seek !== this.seek, starts = settings.playing && !this.playing;
-        const stillArmed = settings.playing ? settings.recording : 0;
-        if (armed && (stillArmed !== armed || moved || settings.speed !== this.settings.speed)) this.endPass();
+        const { armed } = this, moved = settings.seek !== this.seek, starts = settings.playing && !this.playing, skip = settings.skipped - this.settings.skipped;
+        const newLoop = settings.loopFrom !== this.settings.loopFrom || settings.loopTo !== this.settings.loopTo;
+        const stillArmed = settings.playing ? this.recordable(settings.recording) : 0;
+        if (armed && (stillArmed !== armed || moved || skip || newLoop || settings.speed !== this.settings.speed)) this.endPass();
         this.settings = settings;
         if (moved) {
             this.seek = settings.seek;
             this.head = settings.head;
             this.atEnd = false;
-        }
+        } else if (skip && this.playing) this.skip(skip);
+        else if (newLoop && this.playing) this.enterLoop();
         if (starts && beat >= 0 && settings.speed > 0) this.joinPattern(beat);
         if (moved || starts || !settings.playing) this.jump(false);
+        else this.placeFollowers();
         this.playing = settings.playing && !this.atEnd;
         this.findRate();
         if (stillArmed && !this.armed && this.playing) this.startPass(stillArmed);
+    }
+
+    /** Jumps while playing. Inside the loop it goes round, and near the beginning it keeps its place in the bar */
+    private skip(by: number): void {
+        const { loopFrom, loopTo, end } = this.settings, length = loopTo - loopFrom;
+        if (length > 0 && this.head >= loopFrom && this.head < loopTo) this.head = loopFrom + modulo(this.head - loopFrom + by, length);
+        else {
+            let to = this.head + by;
+            if (to < 0) to = modulo(to, -by);
+            if (to < end) this.head = to;
+        }
+        for (const player of this.players) if (player.hasLoop) {
+            const { loopFrom: from, loopTo: until } = player.lane, own = until - from, along = modulo(player.place - from + by * player.direction, own);
+            player.goTo(player.lane.reversed && along < 1e-6 ? until : from + along);
+        }
+        this.sinceJump = 0;
+        this.looped = false;
+    }
+
+    /** When a loop is set while the tape runs, the head may be past its end already. It goes back in, on the beat */
+    private enterLoop(): void {
+        const { loopFrom, loopTo } = this.settings;
+        if (loopTo <= loopFrom || (this.rate > 0 ? this.head < loopTo : this.head > loopFrom)) return;
+        this.head = loopFrom + modulo(this.head - loopFrom, loopTo - loopFrom);
+        this.jump(false);
     }
 
     private joinPattern(beat: number): void {
@@ -385,6 +486,33 @@ export class Tape {
         const player = this.players[track], fresh = player.clips.filter(clip => clip.take > heard);
         for (const clip of clips) if (!this.takes.has(clip.take)) this.takes.set(clip.take, []);
         player.clips = [...clips, ...fresh.filter(clip => !clips.some(c => c.take === clip.take))];
+        this.placeFollowers();
+    }
+
+    setLane(track: number, lane: Lane): void {
+        const player = this.players[track], before = player.lane, same = before.reversed === lane.reversed, inside = player.place >= lane.loopFrom && player.place <= lane.loopTo;
+        /* What is recorded goes where the head is, so a track that goes its own way cannot record */
+        if (this.armed >> track & 1) this.endPass();
+        /* A loop that only gets longer or shorter goes on from where it is */
+        const goesOn = this.playing && same && player.hasLoop && inside;
+        player.lane = lane;
+        if (!goesOn || !player.hasLoop) this.placeOne(player);
+        if (this.settings.recording && !this.armed && this.playing) this.startPass(this.settings.recording);
+    }
+
+    /** Where a track is now, and which way it goes. For fetching pages ahead of time */
+    reader(track: number): Player {
+        return this.players[track];
+    }
+
+    /** Tracks without a loop of their own are always where the head says */
+    private placeFollowers(): void {
+        for (const player of this.players) if (!player.hasLoop) this.placeOne(player);
+    }
+
+    private placeOne(player: Player): void {
+        player.setMirror(this.settings.loopFrom, this.settings.loopTo);
+        player.goTo(player.placeAt(this.head));
     }
 
     forget(takes: number[]): void {
@@ -426,7 +554,12 @@ export class Tape {
             place = ahead + length;
             around = true;
         }
-        for (const clip of this.players[track].clips) if (place >= clip.from && place < clip.to) return true;
+        const player = this.players[track];
+        if (player.hasLoop) {
+            const { loopFrom: from, loopTo: to } = player.lane;
+            return player.covers(from + modulo(player.place + this.rate * player.direction * LOOK_AHEAD - from, to - from));
+        }
+        if (player.covers(player.placeAt(place))) return true;
         /* The pass that is about to end counts too, or its first note would sound twice */
         return around && (this.armed >> track & 1) === 1 && this.recorders[track].heard && (this.rate > 0 ? this.passFrom <= place : this.passFrom >= place);
     }
@@ -439,28 +572,34 @@ export class Tape {
         if (!this.playing) return CHUNK;
         const { head, rate } = this, { loopFrom, loopTo, end } = this.settings, looping = loopTo > loopFrom;
         const limit = rate > 0 ? (looping && head < loopTo ? loopTo : end) : looping && head > loopFrom ? loopFrom : 0;
-        return Math.max(1, Math.min(CHUNK, Math.ceil((limit - head) / rate - 1e-6))) | 0;
+        let until = (limit - head) / rate;
+        for (const player of this.players) if (player.hasLoop && player.clips.length) until = Math.min(until, player.untilTurn(rate));
+        return Math.max(1, Math.min(CHUNK, Math.ceil(until - 1e-6))) | 0;
     }
 
     /** Records what the track plays by itself, then adds the tape to it */
     render(track: number, left: Float32Array, right: Float32Array, n: number): void {
-        const { path } = this;
+        const { path } = this, player = this.players[track];
         path.from = this.head;
         path.rate = this.rate;
         path.moving = this.playing;
-        path.jumped = this.jumped;
+        path.jumped = player.jumped;
         if (path.moving && this.armed >> track & 1 && !this.recorders[track].write(left, right, n, path)) this.full = true;
-        this.players[track].render(left, right, n, this.takes, path);
+        path.from = player.place;
+        path.rate = this.rate * player.direction;
+        player.render(left, right, n, this.takes, path);
     }
 
     /** Moves on by n samples, after all tracks have been rendered */
     advance(n: number): void {
-        this.jumped = false;
+        for (const player of this.players) player.jumped = false;
         if (this.full && this.armed) this.endPass();
         if (!this.playing) return;
         const { loopFrom, loopTo, end } = this.settings, length = loopTo - loopFrom, before = this.head;
         this.head += this.rate * n;
         this.sinceJump += n;
+        for (const player of this.players) if (player.hasLoop) player.move(this.rate * n);
+        else player.place += this.rate * player.direction * n;
         if (length > 0 && this.rate > 0 && before < loopTo && this.head >= loopTo - 1e-6) this.goRound(-length);
         else if (length > 0 && this.rate < 0 && before > loopFrom && this.head <= loopFrom + 1e-6) this.goRound(length);
         else if ((this.rate > 0 && this.head >= end) || (this.rate < 0 && this.head <= 0)) {
@@ -480,9 +619,13 @@ export class Tape {
     }
 
     private jump(looped: boolean): void {
-        this.jumped = true;
         this.sinceJump = 0;
         this.looped = looped;
+        /* Loops of single tracks run on when the loop of the tape goes round. So loops of different lengths drift apart */
+        for (const player of this.players) if (!looped || !player.hasLoop) {
+            this.placeOne(player);
+            player.jumped = true;
+        }
     }
 
     private findRate(): void {
@@ -494,10 +637,16 @@ export class Tape {
 
     /* ---------- Recording ---------- */
 
+    /** Leaves out the tracks that are not at the head */
+    private recordable(tracks: number): number {
+        for (let i = 0; i < TRACKS; i++) if (!this.players[i].follows) tracks &= ~(1 << i);
+        return tracks;
+    }
+
     private startPass(tracks: number): void {
-        this.armed = tracks;
+        this.armed = this.recordable(tracks);
         this.passFrom = this.head;
-        for (let i = 0; i < TRACKS; i++) if (tracks >> i & 1) this.recorders[i].start();
+        for (let i = 0; i < TRACKS; i++) if (this.armed >> i & 1) this.recorders[i].start();
     }
 
     private endPass(): void {
@@ -511,7 +660,7 @@ export class Tape {
             numbers[i] = ++this.lastTake;
             this.takes.set(numbers[i], pages);
             this.stored += this.recorders[i].pages;
-            this.players[i].clips.push({ take: numbers[i], from, to });
+            this.players[i].clips.push({ take: numbers[i], from, to, shift: 0 });
         }
         if (numbers.some(Boolean)) this.onTakes(from, to, numbers);
     }

@@ -17,7 +17,7 @@ const REPORT_EVERY = 8;
 class HumdrumProcessor extends AudioWorkletProcessor {
     private readonly engine = new Engine(sampleRate);
     /* Made once and sent again and again, so that nothing has to be cleaned up later */
-    private readonly status: Extract<FromEngine, { type: 'status' }> = { type: 'status', time: 0, beat: 0, levels: new Array(TRACKS * 2).fill(0), loudness: [0, 0], load: 0, voices: 0, limiter: 1, run: 0, tape: { head: 0, speed: 0, passFrom: 0, recording: false, sinceJump: 0, looped: false, seek: 0, atEnd: false, full: false, spare: 0, used: 0, covered: 0 } };
+    private readonly status: Extract<FromEngine, { type: 'status' }> = { type: 'status', time: 0, beat: 0, levels: new Array(TRACKS * 2).fill(0), loudness: [0, 0], load: 0, voices: 0, limiter: 1, run: 0, tape: { head: 0, speed: 0, passFrom: 0, recording: false, sinceJump: 0, looped: false, seek: 0, atEnd: false, full: false, spare: 0, used: 0, covered: 0, places: new Array(TRACKS).fill(-1) } };
     private readonly step: Extract<FromEngine, { type: 'step' }> = { type: 'step', position: 0, played: 0, number: 0, start: 0, run: 0 };
     private blocks = 0;
     private busy = 0;
@@ -100,7 +100,11 @@ class HumdrumProcessor extends AudioWorkletProcessor {
         report.spare = tape.spare.length;
         report.used = tape.used;
         report.covered = 0;
-        for (let i = 0; i < TRACKS; i++) if (tape.covers(i)) report.covered |= 1 << i;
+        for (let i = 0; i < TRACKS; i++) {
+            const player = tape.reader(i);
+            if (tape.covers(i)) report.covered |= 1 << i;
+            report.places[i] = player.follows ? -1 : player.place;
+        }
     }
 }
 

@@ -38,10 +38,10 @@ const state = {
     pattern: { playing: false, recording: false }, tape: { playing: false, recording: false }, link: true,
     /* Patterns at rest, which one is open, and the one that waits for the end of the loop; see patterns.js */
     patterns: Array(PATTERNS).fill(null), patternAt: 0, bank: 0, nextPattern: null,
-    clips: Array.from({ length: TRACKS }, () => []), saveWhat: 'mix', savePart: 'loop', saveDepth: '24',
+    clips: Array.from({ length: TRACKS }, () => []), paths: Array.from({ length: TRACKS }, newPath), snippets: Array(SNIPPETS).fill(null), snippetAt: 0, tapeScope: 'all', jump: '1/4', saveWhat: 'mix', savePart: 'loop', saveDepth: '24',
     bpm: 104, tapeBpm: 104, lastOf: { synth: 0, drum: 1 }, signature: [4, 4], swing: .5, click: false, mixerView: 'track', sendsView: 'tracks',
     /* Used by all tracks: the tape, the master and the two send effects */
-    shared: { variant: { fx1: 'fx1-delay', fx2: 'fx2-reverb' }, values: {}, alts: {} },
+    shared: { variant: { fx1: 'fx1-delay', fx2: 'fx2-reverb' }, values: {}, alts: {}, exact: {} },
     /* How it looks, remembered between visits */
     browse: { view: 'list' }, background: 'alive', tapeStep: 'percent', buttons: 'icons', lanes: Object.keys(STEP_LANES), laneTop: 0, screen: 'fine', zoom: 1, mini: false,
 };
@@ -60,9 +60,9 @@ state.tracks.forEach((track, i) => { track.values.track = [[.8, .5, .35, .2], [.
     state.tracks[2].steps.forEach((step, i) => { if (step.notes.length) step.notes = newStep(...[[57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65], [60, 64, 67, 74]][i >> 2]).notes; });
 }
 /* Everything that belongs to the music and not to the screen */
-const PROJECT = ['tracks', 'shared', 'patterns', 'patternAt', 'bpm', 'tapeBpm', 'signature', 'swing', 'lastOf', 'clips'];
+const PROJECT = ['tracks', 'shared', 'patterns', 'patternAt', 'bpm', 'tapeBpm', 'signature', 'swing', 'lastOf', 'clips', 'paths', 'snippets'];
 const FIRST_PROJECT = structuredClone(Object.fromEntries(PROJECT.map(key => [key, state[key]])));
-const PREFS = ['background', 'tapeStep', 'saveDepth', 'light', 'palette', 'colours', 'browse', 'buttons', 'lanes', 'screen', 'zoom', 'mini'];
+const PREFS = ['background', 'jump', 'tapeStep', 'saveDepth', 'light', 'palette', 'colours', 'browse', 'buttons', 'lanes', 'screen', 'zoom', 'mini'];
 try { const saved = JSON.parse(localStorage.getItem('humdrum-look')) || {}; PREFS.forEach(key => { if (key in saved) state[key] = saved[key]; }); } catch { /* private window: start from the defaults */ }
 state.lanes = cleanLanes(state.lanes);
 
@@ -80,6 +80,7 @@ const track = () => state.tracks[state.lead];
 /* A send is named after what it belongs to. On a phone there is no room, and the bars show it */
 function knobTitle(p, i, chosen) {
     const own = pageId() === 'sends' && i < 2, name = track().source === 'drum' && (p.send || drumBars()) ? DRUMS[padChosen(track())] : chosen;
+    if (state.mode === 'tape' && state.tapeScope === 'track' && i >= 2 && !body.classList.contains('narrow')) return `${chosen} ${p.name.toLowerCase().replace('loop ', '')}`;
     if (p.send) return `${name} send`;
     return own && !body.classList.contains('narrow') ? `${name} to ${p.name}` : p.name;
 }
@@ -99,10 +100,11 @@ function slot(i) {
         if (t.source === 'drum') { const at = padSend(fx, padChosen(t)); return { list: t.values.pads, at, lock: page === 'sends' ? null : ['pads', at] }; }
         return { list: t.values.track, at: 2 + fx, lock: ['track', 2 + fx] };
     }
+    if (page === 'tape' && i >= 2) return { list: knobPath().values, at: i, lock: null };
     return { list: store().values[id], at: i, lock: store() === track() && !variant().perTrack && page !== 'chord' ? [id, i] : null };
 }
 const values = () => range(4).map(i => { const { list, at } = slot(i); return list[at]; });
-const alts = () => store().alts[variantId()];
+const alts = () => state.mode === 'tape' ? knobPath().alts : store().alts[variantId()];
 
 /* A locked step wins over the knob, while you edit it and while it plays.
    A lock either jumps to its value or glides there from the step before. */
@@ -127,7 +129,7 @@ const live = { held: new Map(), glow: new Map(), fires: [], subs: [], progress: 
 const running = () => state.pattern.playing || state.tape.playing;
 const ticking = () => running() || state.click;
 const undoStack = [];
-const remember = () => { undoStack.push({ ...structuredClone({ tracks: state.tracks, shared: state.shared, bpm: state.bpm, tapeBpm: state.tapeBpm, signature: state.signature, swing: state.swing, clips: state.clips }), patterns: state.patterns, patternAt: state.patternAt }); if (undoStack.length > 60) undoStack.shift(); };
+const remember = () => { undoStack.push({ ...structuredClone({ tracks: state.tracks, shared: state.shared, bpm: state.bpm, tapeBpm: state.tapeBpm, signature: state.signature, swing: state.swing, clips: state.clips, paths: state.paths, snippets: state.snippets }), patterns: state.patterns, patternAt: state.patternAt }); if (undoStack.length > 60) undoStack.shift(); };
 
 /* ======================================================================
    Commands: the one shared layer. Mouse, touch and
@@ -183,17 +185,18 @@ const commands = {
         /* Mixer knobs and sends move every selected track together */
         const { list, at } = slot(i);
         if (list === track().values.track && at >= 2) return state.selected.forEach(n => moveTrackSend(state.tracks[n], at - 2, state.tracks[n].values.track[at] + by));
-        const targets = variant().perTrack ? [...state.selected].map(n => state.tracks[n].values.track) : [list];
+        const loopKnob = pageId() === 'tape' && i >= 2, targets = loopKnob ? loopTargets().map(path => path.values) : variant().perTrack ? [...state.selected].map(n => state.tracks[n].values.track) : [list];
         targets.forEach(v => { v[at] = clamp(v[at] + by); });
+        if (loopKnob) turnedLoopKnob(i);
     },
-    set(i, value) { if (value !== null) { remember(); state.knob = i; if (variant().params[i].speed) value = snapSpeed(value); if (locking(i)) setLock(i, value); else if (pageId() === 'sends' && i >= 2) sendLevels(i - 2).forEach((_, n) => setSendAt(i - 2, n, value)); else { const { list, at } = slot(i); if (list === track().values.track && at >= 2) moveTrackSend(track(), at - 2, value); else list[at] = value; } } },
+    set(i, value) { if (value !== null) { remember(); state.knob = i; if (variant().params[i].speed) value = snapSpeed(value); if (locking(i)) setLock(i, value); else if (pageId() === 'tape' && i >= 2) { loopTargets().forEach(path => { path.values[i] = value; }); turnedLoopKnob(i); } else if (pageId() === 'sends' && i >= 2) sendLevels(i - 2).forEach((_, n) => setSendAt(i - 2, n, value)); else { const { list, at } = slot(i); if (list === track().values.track && at >= 2) moveTrackSend(track(), at - 2, value); else list[at] = value; } } },
     /* One press of an arrow, for knobs that have musical steps */
     snap(i, by) { commands.set(i, snapped(variant().params[i], shownValue(i), by)); },
     reset(i) { if (variant().params[i]) commands.set(i, variant().params[i].start); },
     /* Tape speed, where 1 is the project tempo */
     speedTo(speed) { remember(); state.knob = 1; state.shared.values.tape[1] = toUnit(SPEED, speed * 100); },
     tapeStep(kind) { state.tapeStep = kind; if (kind === 'fraction') state.shared.values.tape[1] = snapSpeed(state.shared.values.tape[1]); },
-    alt(i) { const p = variant().params[i]; if (p?.alt) { remember(); alts()[i] = (alts()[i] + 1) % p.alt.states.length; state.knob = i; } },
+    alt(i) { const p = variant().params[i]; if (p?.alt) { remember(); const next = (alts()[i] + 1) % p.alt.states.length; (state.mode === 'tape' ? loopTargets().map(path => path.alts) : [alts()]).forEach(list => { list[i] = next; }); state.knob = i; } },
     track(i, add) {
         if (!add) state.selected = new Set([i]);
         else if (state.selected.has(i) && state.selected.size > 1) state.selected.delete(i);
@@ -229,7 +232,12 @@ const commands = {
     stop(which) { start(which, false); if (state.link) start(which === 'tape' ? 'pattern' : 'tape', false); },
     stopAll() { start('tape', false); start('pattern', false); state.edit = null; },
     record(which) {
-        const deck = state[which]; deck.recording = !deck.recording;
+        const deck = state[which];
+        if (which === 'tape' && !deck.recording && [...state.selected].some(goesOwnWay)) {
+            toast('To record on a track, turn its own loop and Reverse off first');
+            if ([...state.selected].every(goesOwnWay)) return;
+        }
+        deck.recording = !deck.recording;
         if (deck.recording) { if (which === 'pattern') remember(); if (!deck.playing) commands.play(which); }
     },
     link() { state.link = !state.link; },
@@ -247,7 +255,7 @@ const commands = {
     },
     swing(unit) { state.swing = clamp(unit); },
     click() { state.click = !state.click; },
-    ...stepCommands, ...patternCommands, ...sendCommands, ...saveCommands,
+    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands,
     undo() { const last = undoStack.pop(); if (last) { const moved = last.patternAt !== state.patternAt; Object.assign(state, last); if (moved) settlePattern(); state.sheet = Math.min(state.sheet, sheetCount() - 1); if (state.mode in SOURCES) state.mode = track().source; } },
     light(id) { state.light = id; }, dayNight() { state.light = isNight() ? 'day' : 'night'; }, palette(id) { state.palette = id; },  colours(id) { state.colours = id; }, hints(on) { state.hints = on; }, debug(on) { state.debug = on; },
     drawer(id, pinned) { drawer = drawer.id === id && (drawer.pinned || !pinned) ? { id: '' } : { id, pinned }; },
@@ -399,6 +407,7 @@ function build() {
         <div class="box bay" id="bay">
             <div class="seq"><div class="lanenames"></div><div class="steps"></div><div id="seqtools"></div></div>
             <div class="lanes" id="lanes"><div class="reel" id="reel" data-title="Tape" data-about="Drag to move. x2 means two layers on one track"></div>
+                ${spliceHtml()}
                 <button class="plain" data-do="erase" ${tipFor('Erase', 'Clears the selected tracks. Undo brings them back', '')}>${ICONS.erase}</button><button class="plain chooser" data-do="drawer:download" ${tipFor('Download', 'Save the mix or the tracks as WAV files', '')}>${ICONS.download}</button></div>
             <div class="strips">${mixerHtml()}</div>
             <div class="sendpage">${sendsHtml}</div>
@@ -510,7 +519,7 @@ function refresh() {
     device.querySelector('.bay').dataset.view = state.mode === 'tape' || state.mode === 'mixer' ? state.mode : state.page === 'sends' ? 'sends' : 'steps';
 
     $$('.enc').forEach((el, i) => {
-        const p = now.params[i], knob = $('.knob', el), val = $('.val', el), alt = $('.alt', el), text = p ? (p.speed && speedName()) || print(p, shownValue(i)) : '';
+        const p = now.params[i], knob = $('.knob', el), val = $('.val', el), alt = $('.alt', el), text = p ? loopWords(i) || (p.speed && speedName()) || print(p, shownValue(i)) : '';
         el.classList.toggle('sel', i === state.knob); el.classList.toggle('blank', !p); el.classList.toggle('locked', state.edit !== null && lockOf(editing(), i) !== null);
         $('.name', el).textContent = p ? knobTitle(p, i, chosen) : 'Not used';
         if (!$('input', val)) val.innerHTML = p ? raised(text) : '-'; val.classList.toggle('long', !!p?.clock || text.length > 8);
@@ -825,6 +834,7 @@ addEventListener('pointerdown', event => {
     else if (lane) pointers.set(event.pointerId, pressLane(lane, event));
     else if (fader) { remember(); const i = +fader.dataset.fader; const box = fader.getBoundingClientRect(); run('track', i); run('fader', i, (box.bottom - event.clientY) / box.height); pointers.set(event.pointerId, { kind: 'fader', i, box }); }
     else if (send) { remember(); const [fx, i] = send.dataset.send.split(':').map(Number), box = send.getBoundingClientRect(); run('sendTo', fx, i, (box.bottom - event.clientY) / box.height); pointers.set(event.pointerId, { kind: 'send', fx, i, box }); }
+    else if (t.closest('[data-skim]')) { holdSkim(t.closest('[data-skim]')); pointers.set(event.pointerId, { kind: 'skim' }); }
     else if (t.closest('.strip6 b')) run('track', +t.closest('.strip6').dataset.strip, shifted(event));
     else if (lanes) { const box = lanes.getBoundingClientRect(), i = Math.min(5, Math.floor((event.clientY - box.top) / box.height * 6)); run('track', i, shifted(event)); const width = shownBars() * barSeconds(); scrub(event, box, width); pointers.set(event.pointerId, { kind: 'scrub', box, width }); }
     else if (dot) { const i = +dot.dataset.track, held = { ...base, kind: 'track', i }; held.timer = setTimeout(() => { held.done = true; run('track', i, true); }, 420); pointers.set(event.pointerId, held); }
@@ -851,7 +861,7 @@ addEventListener('pointermove', event => {
     }
 });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, event => {
-    const held = pointers.get(event.pointerId); pointers.delete(event.pointerId); clearTimeout(holdTimer); if (event.pointerType === 'touch') hideTip();
+    const held = pointers.get(event.pointerId); pointers.delete(event.pointerId); clearTimeout(holdTimer); if (held?.kind === 'skim') releaseSkim(); if (event.pointerType === 'touch') hideTip();
     if (held?.kind === 'key' && held.note !== null) noteOff(held.note);
     if (held?.kind === 'step') releaseStep();
     if (type === 'pointerup' && held?.kind === 'cell' && !held.moved) typeCell(held);
@@ -884,6 +894,9 @@ addEventListener('click', event => {
     else if (d.sheet) run('sheet', +d.sheet);
     else if (d.slot) run('pattern', state.bank * BANK + +d.slot);
     else if (d.bank) run('bank', +d.bank);
+    else if (d.skim) { if (keyed) run('skim', +d.skim); }
+    else if (d.snippet) run('snippet', +d.snippet);
+    else if (d.do === 'jumpMenu') openMenu(t, JUMP_NAMES, state.jump, name => run('jump', name));
     else if (d.tapestep) run('tapeStep', d.tapestep);
     else if (d.glide) run('glide', d.glide === '1');
     else if (d.entry && !t.matches('.val')) editValue(t);
@@ -959,7 +972,7 @@ const KEYS = {
     BracketLeft: e => run(e.shiftKey ? 'patternBy' : 'nextSheet', -1), BracketRight: e => run(e.shiftKey ? 'patternBy' : 'nextSheet', 1), Backslash: () => { if (track().source !== 'drum') run('page', 'chord'); },
     ArrowUp: e => speedKnob() ? run('speedTo', stepSpeed(1)) : snapKnob() ? run('snap', state.knob, 1) : run('turn', state.knob, nudge(e)), ArrowDown: e => speedKnob() ? run('speedTo', stepSpeed(-1)) : snapKnob() ? run('snap', state.knob, -1) : run('turn', state.knob, -nudge(e)), ArrowLeft: () => run('variant', -1), ArrowRight: () => run('variant', 1),
     PageUp: () => run('laneScroll', -1), PageDown: () => run('laneScroll', 1),
-    Comma: () => run('cursor', -1), Period: () => run('cursor', 1), Slash: e => e.shiftKey ? run('hints', !state.hints) : run('step', state.sheet * STEPS + state.cursor),
+    Comma: e => state.mode !== 'tape' ? run('cursor', -1) : e.shiftKey ? run('loopPoint', 'in') : run('skim', -1), Period: e => state.mode !== 'tape' ? run('cursor', 1) : e.shiftKey ? run('loopPoint', 'out') : run('skim', 1), Slash: e => e.shiftKey ? run('hints', !state.hints) : run('step', state.sheet * STEPS + state.cursor),
     Quote: () => editValue($('.val', $$('.enc')[state.knob])), KeyM: e => run(e.shiftKey ? 'click' : 'tap'),
     Digit0: e => e.shiftKey ? run('drawer', 'settings', true) : run('page', 'motion'),
     ...Object.fromEntries(KNOB_KEYS.map((code, i) => [code, e => run(e.shiftKey ? 'alt' : 'knob', i)])),

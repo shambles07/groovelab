@@ -156,6 +156,7 @@ export class Engine {
                 this.agenda.clear(LIVE_NOTE_ON);
                 for (const track of this.tracks) track.releaseAll(true);
                 break;
+            case 'lane': this.tape.setLane(message.track, message.lane); break;
             case 'clips': this.tape.setClips(message.track, message.clips, message.heard); break;
             case 'pages': this.tape.addPages(message.pages); break;
             case 'forget': this.tape.forget(message.takes);

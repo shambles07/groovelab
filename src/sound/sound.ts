@@ -55,6 +55,7 @@ declare function wake(): void;
 /* From tape.js */
 declare const TAPE_SECONDS: number;
 declare function loopSeconds(): [number, number] | null;
+declare function laneOf(track: number): { reversed: boolean; loop: [number, number] | null };
 declare function barSeconds(): number;
 declare function takesInUse(): Set<number>;
 declare function addTakes(from: number, to: number, takes: number[]): void;
@@ -191,6 +192,8 @@ class Sound {
     /** Counts the times the interface moved the tape. tapePosition is where the bridge last put it */
     private seek = 0;
     private tapePosition = 0;
+    /** All jumps made while playing, added up, in samples */
+    private skipped = 0;
     private newestTake = 0;
     private readonly takes = new Set<number>();
     private toppedUpAt = 0;
@@ -276,6 +279,10 @@ class Sound {
             const knobs: [number, number, number] = [valueOf(id, 0, values[id][0]), valueOf(id, 1, values[id][1]), valueOf(id, 2, values[id][2])];
             this.tell(page, { type: 'effect', slot, settings: { kind, knobs, sync: alts[id][0] === 1 } });
         });
+        state.clips.forEach((_, track) => {
+            const { reversed, loop } = laneOf(track), [from, to] = loop ?? [0, 0];
+            this.tell(`lane ${track}`, { type: 'lane', track, lane: { reversed, loopFrom: from * this.rate, loopTo: to * this.rate } });
+        });
         state.clips.forEach((clips, track) => this.tell(`clips ${track}`, { type: 'clips', track, clips, heard: this.newestTake }));
         this.forgetTakes();
         this.tell('tempo', { type: 'tempo', bpm: state.bpm, swing: toReal(SWING, state.swing) / 100, beatsInBar: state.signature[0], click: state.click });
@@ -328,7 +335,19 @@ class Sound {
             bar: barSeconds() * rate,
             seek: this.seek,
             head: position * TAPE_SECONDS * rate,
+            skipped: this.skipped,
         };
+    }
+
+    /** Jumps while the tape plays, without losing the beat */
+    skip(seconds: number): void {
+        this.skipped += seconds * this.rate;
+    }
+
+    /** Where a track is that goes its own way, in seconds, or null */
+    placeOf(track: number): number | null {
+        const place = this.status?.tape.places[track] ?? -1;
+        return place < 0 ? null : place / this.rate;
     }
 
     private tapeSpeed(position: number): number {

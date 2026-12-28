@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SYNTH, TRACKS } from '../src/engine/parameters.ts';
+import { PAGE_SIZE } from '../src/engine/tape.ts';
+import { CHUNK } from '../src/engine/maths.ts';
 import type { Clip } from '../src/engine/messages.ts';
 import type { Engine } from '../src/engine/engine.ts';
 import { addTape, change, decibels, lift, loudest, loudness, makeEngine, play, press, RATE, render, roll, sharpestBend, step, strengthAt, tempo, type Settings } from './helpers.ts';
@@ -201,7 +203,7 @@ test('tape started while the pattern runs joins in on the same beat', () => {
     play(engine);
     render(engine, 3.3);
     const beat = engine.beat;
-    engine.handle({ type: 'transport', clock: true, pattern: true, recording: false, restart: false, run: 1, tape: { playing: true, recording: 0, speed: 1, bpm: 120, loopFrom: 0, loopTo: bar(120) * 2, end: 1e9, bar: bar(120), seek: 1, head: bar(120) } });
+    engine.handle({ type: 'transport', clock: true, pattern: true, recording: false, restart: false, run: 1, tape: { playing: true, recording: 0, speed: 1, bpm: 120, loopFrom: 0, loopTo: bar(120) * 2, end: 1e9, bar: bar(120), seek: 1, head: bar(120), skipped: 0 } });
     assert.ok(Math.abs(engine.tape.head - (bar(120) + beat % 4 * RATE / 2)) < 1);
 });
 
@@ -233,4 +235,127 @@ test('six tracks with eight layers each are light work', () => {
     });
     console.log(`    tape load at 1x, 0.7x and 4x: ${loads.map(load => `${(load * 100).toFixed(1)}%`).join(', ')}`);
     assert.ok(Math.max(...loads) < .2);
+});
+
+/* ---------- Tracks that go their own way, and clips that have been moved ---------- */
+
+/** A tape where every cell holds its own number, on tracks that are otherwise silent */
+const STAMP = 20000, SCALE = 2 / 32767;
+function stampedTape(clips: Clip[], tracks = [0]): Engine {
+    const engine = makeEngine();
+    for (const track of tracks) engine.handle({ type: 'clips', track, clips, heard: 9 });
+    for (let page = 0; page < 8; page++) engine.tape.setPage(5, page, new Int16Array(PAGE_SIZE).map((_, i) => ((page << 15) + (i >> 1)) % STAMP));
+    render(engine, .05);
+    return engine;
+}
+/** Which cells the tape plays on one track, straight from the tape */
+function cellsPlayed(engine: Engine, samples: number, track = 0): number[] {
+    const cells: number[] = [], left = new Float32Array(CHUNK), right = new Float32Array(CHUNK);
+    while (cells.length < samples) {
+        const n = engine.tape.samplesToTurn();
+        left.fill(0);
+        engine.tape.render(track, left, right, n);
+        engine.tape.advance(n);
+        for (let i = 0; i < n; i++) cells.push(Math.round(left[i] / SCALE));
+    }
+    return cells;
+}
+const clip = (from: number, to: number, shift = 0): Clip => ({ take: 5, from, to, shift });
+
+test('a reversed track plays the loop from its end to its start', () => {
+    const engine = stampedTape([clip(0, 16000)]);
+    engine.handle({ type: 'lane', track: 0, lane: { reversed: true, loopFrom: 0, loopTo: 0 } });
+    roll(engine, { loopTo: 8000 });
+    const cells = cellsPlayed(engine, 8000 + 2000);
+    /* Each jump fades for a moment, so look a little later */
+    for (const at of [1500, 4000, 7900]) assert.equal(cells[at], 8000 - at);
+    assert.equal(cells[8000 + 1500], 8000 - 1500, 'and again in the next round');
+});
+
+test('a track with its own loop runs against the loop of the tape', () => {
+    const engine = stampedTape([clip(0, 16000)]);
+    engine.handle({ type: 'lane', track: 0, lane: { reversed: false, loopFrom: 2000, loopTo: 5000 } });
+    roll(engine, { loopTo: 8000 });
+    const cells = cellsPlayed(engine, 20000);
+    for (const at of [1500, 7500, 9500, 12345, 19000]) assert.equal(cells[at], 2000 + (at + 1000) % 3000, `at ${at}`);
+});
+
+test('a track with its own loop can run backwards', () => {
+    const engine = stampedTape([clip(0, 16000)]);
+    engine.handle({ type: 'lane', track: 0, lane: { reversed: true, loopFrom: 0, loopTo: 3000 } });
+    roll(engine, {});
+    const cells = cellsPlayed(engine, 9000);
+    for (const at of [1500, 2500, 4400, 8200]) assert.equal(cells[at], 3000 - at % 3000);
+});
+
+test('a dropped clip plays the same sound somewhere else, and pieces that belong together join without a seam', () => {
+    const engine = stampedTape([clip(0, 4000), clip(4000, 6000), clip(10000, 12000, 9000)]);
+    roll(engine, {});
+    const cells = cellsPlayed(engine, 12100);
+    for (const at of [1000, 3999, 4000, 4001, 5500]) assert.equal(cells[at], at);
+    for (const at of [11200, 11900]) assert.equal(cells[at], at - 9000);
+    assert.equal(cells[8000], 0);
+});
+
+test('jumps while playing keep the beat', () => {
+    const engine = stampedTape([clip(0, 200000)]);
+    roll(engine, { skipped: 0 });
+    cellsPlayed(engine, 1000);
+    const { head } = engine.tape;
+    roll(engine, { skipped: 24000 });
+    assert.equal(engine.tape.head, head + 24000);
+    roll(engine, { skipped: -24000 });
+    assert.equal((engine.tape.head - head) % 24000, 0, 'before the beginning it stays on its place in the bar');
+    roll(engine, { skipped: -24000, loopTo: 8000, seek: 1, head });
+    roll(engine, { skipped: -21000, loopTo: 8000, seek: 1, head });
+    roll(engine, { skipped: -14000, loopTo: 8000, seek: 1, head });
+    assert.equal(engine.tape.head, (head + 10000) % 8000, 'inside the loop it goes round');
+});
+
+test('a loop whose end has just gone by still catches the head, on the beat', () => {
+    const engine = stampedTape([clip(0, 200000)]);
+    roll(engine, {});
+    cellsPlayed(engine, 12500);
+    const { head } = engine.tape;
+    roll(engine, { loopFrom: 4000, loopTo: 12000 });
+    assert.equal(engine.tape.head, head - 8000);
+});
+
+test('a track that goes its own way is not recorded; the others are', () => {
+    const engine = makeEngine(), clips = listen(engine);
+    addTape(engine, 12);
+    change(engine, SINE, 1);
+    engine.handle({ type: 'lane', track: 0, lane: { reversed: true, loopFrom: 0, loopTo: 0 } });
+    roll(engine, { recording: 3 });
+    press(engine, 60, 0);
+    press(engine, 60, 1);
+    render(engine, .3);
+    roll(engine, { recording: 3 });
+    render(engine, .3);
+    roll(engine, {});
+    assert.deepEqual([clips[0].length, clips[1].length], [0, 1]);
+});
+
+test('no clicks when a track turns round, gets a loop, skips or is cut', () => {
+    const engine = makeEngine(SINE), clips = listen(engine);
+    addTape(engine, 12);
+    roll(engine, { recording: 1 });
+    press(engine, 45);
+    render(engine, 3);
+    lift(engine, 45);
+    roll(engine, {});
+    roll(engine, { seek: 1 });
+    render(engine, .5);
+    const smooth = sharpestBend(render(engine, .3).left), [whole] = clips[0], lane = (reversed: boolean, loopFrom: number, loopTo: number) => engine.handle({ type: 'lane', track: 0, lane: { reversed, loopFrom, loopTo } });
+    const changes: [string, () => void][] = [
+        ['turn', () => lane(true, 0, 0)], ['back', () => lane(false, 0, 0)], ['loop', () => lane(false, 20000, 31111)], ['longer', () => lane(false, 20000, 34567)],
+        ['turned loop', () => lane(true, 20000, 34567)], ['loop off', () => lane(false, 0, 0)], ['skip', () => roll(engine, { seek: 1, skipped: 12345 })],
+        ['cut', () => engine.handle({ type: 'clips', track: 0, clips: [{ ...whole, to: 30000 }], heard: whole.take })],
+        ['drop', () => engine.handle({ type: 'clips', track: 0, clips: [{ ...whole, to: 30000 }, { take: whole.take, from: 30000, to: 130000, shift: 7777 }], heard: whole.take })],
+    ];
+    for (const [name, act] of changes) {
+        act();
+        const bend = sharpestBend(render(engine, .9).left);
+        assert.ok(bend < Math.max(smooth * 8, .02), `${name}: ${bend.toFixed(4)} against ${smooth.toFixed(4)}`);
+    }
 });
