@@ -107,7 +107,9 @@ const DRUM_DECAYS = [460, 220, 260, 60, 380, 500, 455, 1600, 900, 60, 180, 70, 1
 const DRUM_LOOKS = [[6, 'skin'], [8, 'wires'], [5, 'wires'], [16, 'metal'], [10, 'metal'], [5, 'skin'], [3, 'skin'], [20, 'metal'], [8, 'skin'], [6, 'block'], [3, 'wires'], [4, 'wires'], [12, 'metal'], [4, 'skin'], [5, 'metal'], [4, 'block']];
 /* Pads with a second drum: the button under Pitch swaps them */
 const SECOND_DRUMS = { 14: ['Cowbell', 'Clang'] };
-DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [SECOND_DRUMS[i] ? withAlt(signed('Pitch', 'st', 24, .5), 'Which drum', ...SECOND_DRUMS[i]) : signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', Math.log(DRUM_DECAYS[i] / 20) / Math.log(200)), percent('Tone', .5), percent('Punch', .5)] }; });
+/* On hats, cymbal, ride and cowbell the fourth knob sets how badly their tones fit together. See drums.ts */
+const METAL_DRUMS = new Set([3, 4, 7, 12, 14]);
+DRUMS.forEach((name, i) => { PAGES.drum.variants[`drum-${i}`] = { name, kind: 'drum', index: i, about: `Pad ${i + 1}, MIDI note ${DRUM_BASE + i}`, params: [SECOND_DRUMS[i] ? withAlt(signed('Pitch', 'st', 24, .5), 'Which drum', ...SECOND_DRUMS[i]) : signed('Pitch', 'st', 24, .5), logScale('Decay', 20, 4000, 'ms', Math.log(DRUM_DECAYS[i] / 20) / Math.log(200)), percent('Tone', .5), METAL_DRUMS.has(i) ? { ...percent('Inharmonicity', .5), note: 'Low is close to a clear note, 50% is the drum as designed, high is a wild clash' } : percent('Punch', .5)] }; });
 const TRACKS = 6;
 PAGES.mixer.variants.track = { name: 'Track', kind: 'mixer', perTrack: true, params: [withAlt({ ...percent('Level', .7) }, 'Silence this track', 'Mute', 'Muted'), withAlt(signed('Pan', '%', 100), 'Hear only this track', 'Solo', 'Soloed'), percent('Send to FX 1', 0), percent('Send to FX 2', 0)] };
 PAGES.mixer.variants.master = { later: true, name: 'Master', kind: 'master', params: [signed('Tone', 'dB', 12), percent('Drive', .2), percent('Squeeze', .35), signed('Ceiling', 'dB', 12, .48)] };

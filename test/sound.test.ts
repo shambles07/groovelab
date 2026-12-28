@@ -177,6 +177,31 @@ test('the cowbell rings at 540 and 800 Hz, and its second drum is another sound'
     assert.ok(loudness(cowbell.map((v, i) => v - clang[i])) > loudness(clang) * .5);
 });
 
+test('metal drums go from a clear note to a wild clash, stay as loud, and change while they ring', () => {
+    const METAL = [3, 4, 7, 12, 14], strike = (pad: number, clash: number): ReturnType<typeof makeEngine> => {
+        const engine = makeEngine({ source: SOURCE.drum, ampSustain: 1, ampRelease: 6000 });
+        setPads(engine, 0, 0, 900, .5, clash);
+        press(engine, FIRST_PAD_NOTE + pad);
+        return engine;
+    };
+    for (const pad of METAL) {
+        const [low, middle, high] = [0, .5, 1].map(clash => render(strike(pad, clash), .4).left), usual = loudness(middle);
+        for (const end of [low, high]) {
+            assert.ok(Math.abs(decibels(loudness(end) / usual)) < 6, `drum ${pad}: ${decibels(loudness(end) / usual).toFixed(1)} dB`);
+            assert.ok(loudest(end) < 1, `drum ${pad} stays below the top`);
+            assert.ok(loudness(end.map((v, i) => v - middle[i])) > usual * .5, `drum ${pad} changes`);
+        }
+    }
+    /* All the way down, the cowbell's two tones meet on one note */
+    const clear = render(strike(14, 0), .4).left;
+    assert.ok(strengthAt(clear, 540) > 8 * strengthAt(clear, 800));
+    const ringing = strike(12, .2);
+    render(ringing, .1);
+    const still = sharpestBend(render(ringing, .1).left);
+    setPads(ringing, 0, 0, 900, .5, .9);
+    assert.ok(sharpestBend(render(ringing, .1).left) < still * 3);
+});
+
 test('delay repeats on time; reverb fades in the time shown; both are stereo', () => {
     const echo = makeEngine({ synth: SYNTH.fm, macro2: 0, macro4: 1, ampSustain: 0, ampDecay: 20, send1: 1 });
     echo.handle({ type: 'effect', slot: 0, settings: { kind: EFFECT.delay, knobs: [250, .5, .9], sync: false } });
