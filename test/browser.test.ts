@@ -612,3 +612,179 @@ test('the timing slider: a device that sounds late gets its clock earlier, or is
     assert.equal(await page.evaluate("lateOf('Drum box')"), 40);
     await page.close();
 });
+
+/* ---------- Steps by mouse ---------- */
+
+const middleOf = async (page: Page, selector: string): Promise<{ x: number; y: number; width: number; height: number }> => {
+    const box = (await page.locator(selector).boundingBox())!;
+    return { ...box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+const stepNotes = (page: Page, n: number): Promise<number[]> => page.evaluate(`track().steps[${n}].notes.map(({ note }) => note)`);
+
+test('the right mouse button transposes a step, and only that', async () => {
+    const page = await open();
+    await page.evaluate("track().steps[4].notes = newStep(60, 64, 67).notes; refresh()");
+    const pick = async (name: string): Promise<void> => {
+        await page.locator('[data-step="4"]').click({ button: 'right' });
+        await page.locator('#menu button', { hasText: name }).click();
+    };
+    await pick('+ Fifth');
+    assert.deepEqual(await stepNotes(page, 4), [67, 71, 74]);
+    await pick('− 2 octaves');
+    assert.deepEqual(await stepNotes(page, 4), [43, 47, 50]);
+    await page.locator('[data-step="4"]').click({ button: 'right' });
+    assert.equal(await page.locator('#menu button', { hasText: '− 2 octaves' }).isDisabled(), true, 'too low to hear');
+    /* Another step takes over the list, and Escape closes it */
+    await page.locator('[data-step="0"]').click({ button: 'right' });
+    assert.equal(await page.locator('#menu.open').count(), 1);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#menu.open').count(), 0);
+    await page.evaluate("run('undo'), run('undo')");
+    assert.deepEqual(await stepNotes(page, 4), [60, 64, 67]);
+    assert.equal(await page.evaluate('state.edit'), null);
+    await page.close();
+});
+
+test('a chord you play goes into the step you click, and as far as you drag', async () => {
+    const page = await open();
+    await page.evaluate("run('track', 2), run('length', 16), track().steps.forEach(step => { step.notes = []; }), refresh()");
+    for (const key of ['a', 'd', 'g']) await page.keyboard.down(key);
+    for (const key of ['a', 'd', 'g']) await page.keyboard.up(key);
+    await page.locator('[data-step="1"]').click();
+    assert.deepEqual(await stepNotes(page, 1), [60, 64, 67]);
+    /* A drum in between does not take its place */
+    await page.evaluate("run('track', 1), noteOn(3), noteOff(3), run('track', 2)");
+    const [from, to] = [await middleOf(page, '[data-step="4"]'), await middleOf(page, '[data-step="7"]')];
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 6 });
+    await page.mouse.up();
+    assert.deepEqual(await stepNotes(page, 4), [60, 64, 67]);
+    assert.deepEqual(await page.evaluate('track().steps[4].notes.map(({ length }) => length)'), [4, 4, 4]);
+    assert.deepEqual([await stepNotes(page, 5), await stepNotes(page, 7), await page.evaluate('state.edit')], [[], [], null]);
+    await page.evaluate("run('undo')");
+    assert.deepEqual(await stepNotes(page, 4), [], 'one undo takes all of it back');
+    /* While you hold keys, a step that is on changes to what you hold */
+    for (const key of ['s', 'f']) await page.keyboard.down(key);
+    await page.locator('[data-step="1"]').click();
+    for (const key of ['s', 'f']) await page.keyboard.up(key);
+    assert.deepEqual(await stepNotes(page, 1), [62, 65]);
+    await page.close();
+});
+
+/* ---------- The filter ---------- */
+
+for (const [layout, width, height] of [['large', 1920, 1000], ['compact', 1180, 760]] as const) test(`the picture of the filter is a pad (${layout})`, async () => {
+    const page = await open(), read = (): Promise<number[]> => page.evaluate("track().values['filter-Low-pass'].slice(0, 2)");
+    await page.setViewportSize({ width, height });
+    await page.evaluate("run('page', 'filter')");
+    await page.waitForTimeout(400);
+    const box = layout === 'large' ? (await page.locator('[data-panel=filter] .screen').boundingBox())!
+        : await page.evaluate(() => { const [x, y, w, h] = (globalThis as any).eval('BOX'), m = (document.querySelector('#art')!.firstElementChild as SVGGElement).getScreenCTM()!; return { x: m.e + x * m.a, y: m.f + y * m.d, width: w * m.a, height: h * m.d }; });
+    const before = await read();
+    await page.mouse.move(box.x + box.width * .25, box.y + box.height * .5);
+    await page.mouse.down();
+    const [cutoff, resonance] = await read();
+    assert.ok(Math.abs(cutoff! - .25) < .02 && Math.abs(resonance! - .5) < .05, `${cutoff}, ${resonance}`);
+    await page.mouse.move(box.x + box.width * .75, box.y + box.height * .1, { steps: 5 });
+    await page.mouse.up();
+    const [end, top] = await read();
+    assert.ok(Math.abs(end! - .75) < .02 && top! > .97, `${end}, ${top}`);
+    assert.equal(await page.evaluate('drawer.id'), '', 'the list of filters stays closed');
+    await page.evaluate("run('undo')");
+    assert.deepEqual(await read(), before);
+    /* With a step open it locks both knobs of that step */
+    await page.evaluate("run('editStep', 2)");
+    await page.mouse.click(box.x + box.width * .4, box.y + box.height * .5);
+    assert.ok(Math.abs(await page.evaluate("track().steps[2].locks['filter-Low-pass'][0].v") as number - .4) < .02);
+    assert.deepEqual(await read(), before);
+    await page.close();
+});
+
+test('the list of filters can be dragged away, without choosing anything', async () => {
+    const page = await open();
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    await page.locator('[data-pill=filter]').click();
+    await page.waitForTimeout(300);
+    const place = (): Promise<{ x: number; y: number }> => page.evaluate("(({ x, y }) => ({ x, y }))($('.drawer.browse').getBoundingClientRect())"), before = await place();
+    for (const [grab, by] of [['.drawer.browse header h2', 90], ['.drawer.browse [data-variant="filter-High-pass"]', 60]] as const) {
+        const from = await middleOf(page, grab), was = await place();
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(from.x + by, from.y + 40, { steps: 5 });
+        await page.mouse.up();
+        const now = await place();
+        assert.ok(Math.abs(now.x - was.x - by) < 1 && Math.abs(now.y - was.y - 40) < 1, `${grab}: ${JSON.stringify([was, now])}`);
+    }
+    assert.equal(await page.evaluate('track().variant.filter'), 'filter-Low-pass');
+    /* It never leaves the device, still works, and opens beside its button the next time */
+    const from = await middleOf(page, '.drawer.browse header h2');
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(5000, 5000, { steps: 3 });
+    await page.mouse.up();
+    assert.ok(await page.evaluate("(() => { const a = $('.drawer.browse').getBoundingClientRect(); return a.right <= innerWidth && a.bottom <= innerHeight; })()"));
+    await page.locator('[data-variant="filter-High-pass"]').click();
+    assert.equal(await page.evaluate('track().variant.filter'), 'filter-High-pass');
+    await page.evaluate("drawer = { id: '' }, refresh()");
+    await page.locator('[data-pill=filter]').click();
+    await page.waitForTimeout(300);
+    assert.ok(Math.abs((await place()).x - before.x) < 20, `${before.x}, then ${(await place()).x}: always beside its button`);
+    await page.close();
+});
+
+test('the envelope amount of older work goes the same way on the new knob, in both places and in presets', async () => {
+    const context = await browser.newContext(), page = await context.newPage();
+    await page.goto(address);
+    await page.waitForFunction('device.childElementCount > 0');
+    await page.evaluate(`(async () => {
+        const step = { n: [[60, 1, 1]], l: { 'filter-Low-pass': [null, null, null, { v: .4, glide: false }] } };
+        const old = packProject(), used = () => [{ synth: [step, 0], drum: [0] }, ...Array.from({ length: 5 }, () => ({ synth: [step], drum: [0] }))];
+        old.version = 4; old.pattern = used(); old.waiting = {};
+        old.tracks.forEach((track, i) => { track.values['filter-Low-pass'][3] = .4; track.alts['filter-Low-pass'][3] = i ? 0 : 1; });
+        old.tracks[0].values.columns[1] = 8; old.tracks[0].values.matrix[1] = .8;
+        const { variant, values, alts } = old.tracks[0];
+        removeEventListener('pagehide', saveNow); saveSoon = saveNow = () => {};
+        shelf.base.close();
+        await new Promise(done => { indexedDB.deleteDatabase('humdrum').onsuccess = done; });
+        await new Promise(done => { const open = indexedDB.open('humdrum', 3); open.onupgradeneeded = () => open.result.createObjectStore('patterns').put(used(), 9); open.onsuccess = () => { open.result.close(); done(); }; });
+        localStorage.setItem('humdrum-project', JSON.stringify(old));
+        localStorage.setItem(PRESETS_AS, JSON.stringify([{ id: 'p', version: 1, kind: 'synth', name: 'Old', sound: { variant, values, alts } }]));
+    })()`);
+    const read = () => page.evaluate(`[...[state.tracks[0], state.tracks[2], openSound('synth', state.presets[0].sound)].map(t => t.values['filter-Low-pass'][3]),
+        ...[state.tracks[0].steps, state.tracks[2].steps, state.patterns[9][0].synth, state.patterns[9][2].synth].map(([step]) => step.locks['filter-Low-pass'][3].v), state.tracks[0].values.matrix[1]].map(v => +v.toFixed(3))`);
+    for (const visit of ['first', 'second']) {
+        await page.reload();
+        await page.waitForFunction('device.childElementCount > 0');
+        assert.deepEqual(await read(), [.3, .7, .3, .3, .7, .3, .7, .2], `${visit} visit`);
+        await page.waitForTimeout(700);
+    }
+    assert.deepEqual(await page.evaluate("[0, .5, 1].map(v => print(PAGES.filter.variants['filter-Low-pass'].params[3], v))"), ['-100%', '0%', '+100%']);
+    await context.close();
+});
+
+/* ---------- The LFO picture ---------- */
+
+for (const [layout, width, height, dot] of [['large', 1920, 1000, '[data-panel=lfo1] .screen circle'], ['compact', 1180, 760, '#art svg circle']] as const) test(`the dot on a Trig wave goes on as long as the note, at the height the engine is at (${layout})`, async () => {
+    const page = await open();
+    await page.setViewportSize({ width, height });
+    await page.keyboard.press('ShiftLeft');
+    await page.waitForFunction('sound.running');
+    /* Sync, a quarter note long, and Trig */
+    await page.evaluate("run('page', 'motion'), track().alts['lfo-1'] = [0, 1, 1, 0], track().values['lfo-1'][1] = 7 / (LFO_LENGTHS.length - 1), run('tempo', 150), noteOn(0)");
+    const seen: { there: boolean; off: number }[] = await page.evaluate(async selector => {
+        const list: { there: boolean; off: number }[] = [], until = performance.now() + 4500;
+        await new Promise(done => setTimeout(done, 300));
+        while (performance.now() < until) {
+            await new Promise(done => requestAnimationFrame(done));
+            const el = document.querySelector(selector), wave = (globalThis as any).eval('(() => { const { lfos: [lfo], age } = scopeNow(); return lfoHeight(lfo, 0, 0, age); })()');
+            const box = (globalThis as any).eval('large() ? desk.screens.lfo1[1] : null'), y = el ? +el.getAttribute('cy')! : NaN;
+            list.push({ there: !!el, off: Math.abs((box ? (box / 2 - y) / box / .4 : -y / 100) - wave) });
+        }
+        return list;
+    }, dot);
+    assert.ok(seen.length > 30 && seen.every(({ there }) => there), `${seen.filter(({ there }) => !there).length} of ${seen.length} pictures had no dot`);
+    const off = seen.map(one => one.off).sort((a, b) => a - b);
+    assert.ok(off[Math.floor(off.length * .8)]! < .35, `${off.at(-1)}`);
+    await page.close();
+});

@@ -11,8 +11,8 @@ import { DrumMachine } from './drums.ts';
 import type { Patch } from './patch.ts';
 import { Modulation, type Hands } from './modulation.ts';
 
-/** How far the filter envelope can push the cutoff, in octaves */
-const ENVELOPE_REACH = 7;
+/** How far the filter envelope can push the cutoff, up or down, in octaves */
+export const ENVELOPE_REACH = 7;
 const MIDDLE_C = 60;
 /** One note this loud leaves room for others on the same track */
 const VOICE_LEVEL = .3;
@@ -227,7 +227,7 @@ export class Voice {
         if (!settings[P.driveAfter]) this.drive.process(left, right, n, settings);
 
         movement.advance(n, mod);
-        const push = movement.level * settings[P.filterEnvelope] * ENVELOPE_REACH * (settings[P.filterEnvelopeDown] ? -1 : 1);
+        const push = movement.level * settings[P.filterEnvelope] * ENVELOPE_REACH;
         const follow = settings[P.filterFollow] ? (this.note - MIDDLE_C) / 12 : 0;
         this.filter.cutoff = settings[P.cutoff] * 2 ** (push + follow);
         this.filter.resonance = settings[P.resonance];

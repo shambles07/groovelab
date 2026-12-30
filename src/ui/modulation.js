@@ -144,12 +144,22 @@ const sinceMark = (marks, time) => { const mark = marks.findLast(m => m <= time 
 const beam = d => stroke(d, '#7dffb0', 13, 'opacity=".22"') + stroke(d, '#a6ffca', 4);
 const markLine = x => `${stroke(`M${r1(x)} ${-SCOPE.y + 16}V${SCOPE.y - 8}`, '#ff8a66', 2.5, 'stroke-dasharray="7 7"')}<path d="M${r1(x - 9)} ${-SCOPE.y + 3}h18l-9 14z" fill="#ff8a66"/>`;
 
+/** A wave that a note started again goes on for as long as the note sounds. When the dot has crossed the picture it goes
+    back whole turns, to the same place in the wave. "passed" is how many seconds it went back: the picture shows the wave
+    from there on, so the fade and the random steps stay true. One and Half come to rest, so there the dot waits at the end */
+function roundAgain({ speed, mode }, age, wide) {
+    if (age === null || age < wide) return { age, passed: 0 };
+    const back = mode === 1 ? Math.max(1, Math.floor(wide * speed + 1e-6)) / speed : 0, passed = back ? Math.floor((age - wide) / back + 1) * back : 0;
+    return { age: back ? age - passed : wide, passed };
+}
+
 /** Trig, One and Half: every note draws the same line again, so it can stand still */
-function standingScope(lfo, which, { marks, age }) {
-    const gap = marks.length > 1 ? marks.at(-1) - marks.at(-2) : Infinity, wide = Math.min(SCOPE.turns / lfo.speed, gap * 2.2), left = -SCOPE.x + 26, across = SCOPE.x - left, x = t => left + t / wide * across, y = v => -v * SCOPE.height;
-    const at = t => lfoHeight(lfo, which, 0, gap < wide ? t % gap : t);
-    const dot = age !== null && age < wide ? circle(x(age), y(at(age)), 8, '#fff') : '';
-    return beam(line(SCOPE.points, k => [left + k * across, y(at(k * wide * .9999))])) + range(gap < wide ? Math.floor(wide / gap) + 1 : 1).map(i => markLine(x(i * gap || 0))).join('') + dot;
+function standingScope(lfo, which, { marks, age: sinceNote }) {
+    /* A note that sounds longer than the last pause widens the picture, until it shows the wave alone */
+    const gap = marks.length > 1 ? Math.max(marks.at(-1) - marks.at(-2), sinceNote ?? 0) : Infinity, wide = Math.min(SCOPE.turns / lfo.speed, gap * 2.2), left = -SCOPE.x + 26, across = SCOPE.x - left, x = t => left + t / wide * across, y = v => -v * SCOPE.height, { age, passed } = roundAgain(lfo, sinceNote, wide);
+    const at = t => lfoHeight(lfo, which, 0, gap < wide ? t % gap : t + passed);
+    const dot = age !== null ? circle(x(age), y(at(age)), 8, '#fff') : '';
+    return beam(line(SCOPE.points, k => [left + k * across, y(at(k * wide * .9999))])) + range(gap < wide ? Math.floor(wide / gap) + 1 : passed ? 0 : 1).map(i => markLine(x(i * gap || 0))).join('') + dot;
 }
 /** Free and Hold run on: the line rolls past, and notes leave a tick below. What Hold keeps is drawn as steps */
 function rollingScope(lfo, which, { marks }) {

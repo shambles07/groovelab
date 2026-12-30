@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DRIVE_NAMES, EFFECT, FILTER, FIRST_PAD_NOTE, FIRST_PAD_SETTING, P, PADS, PAD_LEVEL, PAD_SENDS, PAD_SETTINGS, SETTINGS, SOURCE, SYNTH, TRACKS } from '../src/engine/parameters.ts';
 import { change, decibels, lift, loudest, loudness, makeEngine, PLAIN, play, press, RATE, render, setPads, sharpestBend, step, strengthAt, tempo, type Settings } from './helpers.ts';
+import { filterCurve, StereoFilter } from '../src/engine/filter.ts';
 import { Voice } from '../src/engine/voice.ts';
 import { Patch } from '../src/engine/patch.ts';
 import { Unison } from '../src/engine/unison.ts';
@@ -377,4 +378,21 @@ test('each drum has its own level, and it leaves the others alone', () => {
     };
     assert.ok(Math.abs(heard(0, -12) / heard(0, 0) - 10 ** (-12 / 20)) < .02);
     assert.equal(heard(1, -12), heard(1, 0));
+});
+
+test('the picture of the filter shows what the filter does', () => {
+    const n = 4096, left = new Float32Array(n), right = new Float32Array(n);
+    for (const type of [0, 1, 2]) for (const slope of [6, 12, 18, 24]) for (const hz of [200, 900, 1000, 4000]) {
+        const filter = new StereoFilter(RATE), curve = filterCurve(type, slope, 1000, .6, RATE);
+        filter.cutoff = 1000;
+        filter.resonance = .6;
+        let sum = 0;
+        for (let block = 0, at = 0; block < 6; block++) {
+            for (let i = 0; i < n; i++, at++) left[i] = right[i] = Math.sin(2 * Math.PI * hz * at / RATE);
+            filter.process(left, right, n, type, slope);
+            if (block > 2) for (const x of left) sum += x * x / n / 3;
+        }
+        const heard = 10 * Math.log10(sum * 2);
+        assert.ok(Math.abs(heard - curve(hz)) < .3, `type ${type}, ${slope} dB, ${hz} Hz: ${heard} dB heard, ${curve(hz)} drawn`);
+    }
 });

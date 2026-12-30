@@ -17,7 +17,7 @@ const newStep = (...midi) => ({ notes: midi.map(note => ({ note, velocity: .8, l
 /* Drums start with the filter open and an envelope that lets each drum ring for as long as its own Decay */
 /* Where the level of a drum begins: 0 dB. A quarter is left to go up */
 const USUAL_LEVEL = .75;
-const DRUM_START = { 'env-amp': [0, .9, 1, 1], 'filter-Low-pass': [1, .15, .67, 0], 'filter-Band-pass': [.62, .15, .33, 0], 'filter-High-pass': [.2, .15, .33, 0] };
+const DRUM_START = { 'env-amp': [0, .9, 1, 1], 'filter-Low-pass': [1, .15, .67, .5], 'filter-Band-pass': [.62, .15, .33, .5], 'filter-High-pass': [.2, .15, .33, .5] };
 const newSound = source => ({
     /* "pads" is what each drum sends to the first effect, then to the second */
     values: { pads: Array(PADS_IN_KIT * 2).fill(0), padLevels: Array(PADS_IN_KIT).fill(USUAL_LEVEL), ...newMatrix(source).values, ...Object.fromEntries(allVariants.map(([id, v]) => [id, v.params.map(p => p ? p.start : 0)])), ...(source === 'drum' ? structuredClone(DRUM_START) : {}) },
@@ -218,7 +218,7 @@ const commands = {
     step(i) {
         remember();
         const steps = track().steps, step = steps[i]; if (!step) return;
-        step.notes = step.notes.length ? [] : newStep(...(track().source === 'drum' ? [DRUM_BASE + +track().variant.drum.split('-')[1]] : state.lastNotes)).notes; state.cursor = i % STEPS;
+        step.notes = step.notes.length ? [] : newStep(...notesInHand()).notes; state.cursor = i % STEPS;
     },
     editStep(i) { state.edit = i; },
     clearLocks() { if (state.edit !== null) { remember(); track().steps[state.edit].locks = {}; } },
@@ -327,9 +327,9 @@ function light(midi, until = 0) { live.glow.set(midi, { level: 1, until, fade: r
 function noteOn(key, velocity = .8, midi = null) {
     const drums = face() === 'drums', pad = drums ? midi === null ? key : modulo(midi - DRUM_BASE, DRUMS.length) : null, played = drums ? DRUM_BASE + pad : midi ?? 60 + key + 12 * state.octave, chord = chordSetup();
     const notes = chord ? buildChord(played, chord) : [played];
-    if (!live.held.size) state.lastNotes = [];
+    if (!live.held.size && !drums) state.lastNotes = [];
     live.held.set(key, notes); live.energy = 1; live.levels[state.lead] = 1; flash(state.lead);
-    notes.forEach(n => { if (!state.lastNotes.includes(n)) state.lastNotes.push(n); });
+    if (!drums) notes.forEach(n => { if (!state.lastNotes.includes(n)) state.lastNotes.push(n); });
     /* Strum: notes start one after the other, a fraction of a beat apart */
     const order = chord?.order === 1 ? [...notes].reverse() : chord?.order === 2 ? [...notes].sort(() => Math.random() - .5) : notes;
     order.forEach((n, i) => { const wait = i * (chord?.strum || 0) * 60000 / state.bpm; sound.noteOn(state.lead, n, velocity, wait / 1000); if (wait) setTimeout(() => { if (live.held.get(key) === notes) { light(n); wake(); } }, wait); else light(n); });
@@ -404,6 +404,8 @@ const KNOB_KEYS = ['KeyC', 'KeyV', 'KeyB', 'KeyN'];
 const led = (extra = '') => `<i class="led ${extra}"></i>`;
 const at = degrees => a => [60 + a * Math.cos(degrees * Math.PI / 180), 60 + a * Math.sin(degrees * Math.PI / 180)];
 const sweep = (r, from, to) => line(30, k => at(mix(from, to, k))(r));
+/** The arc around a knob. "middle" is a knob with nothing in the middle, so its arc begins there */
+const arcOf = (p, v) => { const end = 135 + 270 * v; return p?.middle ? sweep(50, Math.min(270, end - .5), Math.max(270, end + .5)) : sweep(50, 135, end); };
 
 function build() {
     const knob = i => `<div class="enc" data-enc="${i}" style="--c:${C(i)}"><div class="knob" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">${flowerKnob()}</div><div class="caption"><span class="name"></span><button class="alt"></button><span class="snaps"><button data-snap="-1" aria-label="Down">${ICONS.minus}</button><button data-snap="1" aria-label="Up">${ICONS.plus}</button></span></div><button class="val"></button>${hint(KNOB_KEYS[i])}</div>`;
@@ -563,6 +565,7 @@ function refresh() {
     $$('.arrow').forEach((b, i) => { const tape = state.mode === 'tape'; b.disabled = ids.length === 1 && !tape; b.setAttribute('aria-label', tape ? (i ? 'Faster, next fraction' : 'Slower, next fraction') : `${i ? 'Next' : 'Previous'} ${page.about.toLowerCase()}`); });
     const moving = pageId() === 'motion';
     $('#picture').disabled = $('#where').disabled = !browsable && !moving; $('#picture').setAttribute('aria-label', moving ? 'What moves what' : browsable ? `Browse, now ${now.name}` : now.name);
+    const pads = pageId() === 'filter'; $('#picture').classList.toggle('xy', pads); $('#picture svg').setAttribute('viewBox', pads ? '-140 -94 280 184' : '-250 -168 500 336'); $('#picture').dataset.title = pads ? 'Cutoff and resonance' : ''; $('#picture').dataset.about = pads ? FILTER_PAD : '';
     for (const id of ['#picture', '#where']) $(id).dataset.do = moving ? 'drawer:matrix' : 'drawer:browse';
     paintShift();
     const everyone = pageId() in state.shared.variant, chosen = state.selected.size > 1 ? `${state.selected.size} tracks` : `Track ${state.lead + 1}`;
@@ -599,10 +602,10 @@ function refresh() {
     });
     $$('[data-input]').forEach(b => { b.classList.toggle('on', b.dataset.input === state.input); });
     $$('[data-set]').forEach(b => { const [name, id] = b.dataset.set.split(':'), on = String(state[name]) === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-    $$('.drawer').forEach(d => d.classList.toggle('open', d.dataset.drawer === drawer.id));
+    $$('.drawer').forEach(d => { const open = d.dataset.drawer === drawer.id; if (open && !d.classList.contains('open')) d.style.translate = ''; d.classList.toggle('open', open); });
     $$('[data-code]').forEach(el => { el.textContent = keyText(el.dataset.code); el.classList.toggle('out', el.textContent.length > 3 || !!el.closest('.side, .fx, .tools')); });
     paintSaving(); paintMidi();
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); paintDesk(); placeDrawers(); fitPanel(); paintPanel(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); paintLearn(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); paintDesk(); fitPanel(); paintPanel(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); paintLearn(); placeDrawers(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.
@@ -679,7 +682,7 @@ function paintArt() {
     $('#art').innerHTML = `<g transform="scale(${sharedArt.has(pageId()) ? .95 : 1.08})">${ART[v.kind || variantId()](live.shown, alts(), live.energy, live.phase, extra)}${FACES.has(v.kind || variantId()) ? smile(live.energy) : ''}</g>`;
     $$('.enc').forEach((el, i) => {
         const turned = v.params[i]?.clock ? clamp(onLanes(headSeconds())) : live.shown[i];          /* the first knob goes round once for all the bars you see */
-        $('.fill', el).setAttribute('d', sweep(50, 135, 135 + 270 * turned));
+        $('.fill', el).setAttribute('d', arcOf(v.params[i], turned));
         $('.fill', el).style.strokeWidth = r1(9 + 3 * (live.turning[i] || 0));
         $('.turn', el).setAttribute('transform', `rotate(${r1(-135 + turned * 270)} 60 60)`);
     });
@@ -817,7 +820,7 @@ function openMenu(anchor, options, current, pick) {
     const menu = $('#menu');
     menu.innerHTML = options.map(o => `<button role="option" aria-selected="${o === current}">${raised(o)}</button>`).join('');
     $$('button', menu).forEach((b, i) => { b.onclick = () => { closeMenu(); pick(options[i], i); }; });
-    menu.classList.toggle('many', options.length > 12); menu.classList.add('open'); placeBy(menu, anchor);
+    menu.style.translate = ''; menu.classList.remove('intervals'); menu.classList.toggle('many', options.length > 12); menu.classList.add('open'); placeBy(menu, anchor);
 }
 function closeMenu() { $('#menu').classList.remove('open'); }
 /* Click or press ' on a value: pick a word, type in place, or use the number pad on touch */
@@ -837,7 +840,7 @@ function openPad(entry, anchor) {
     $('.quick', pad).innerHTML = quick.map((n, i) => `<button data-quick="${n}">${names ? `<small>${names[i]}</small>` : ''}<b>${n}</b></button>`).join('');
     $('.which', pad).innerHTML = (entry.parts || []).map((name, i) => `<button role="radio" data-part="${i}">${raised(name)}</button>`).join('');
     pad.classList.toggle('styles', !!names); $('#padswing').hidden = padSwing === null; if (padSwing !== null) paintSwing($('#padswing'), padSwing);
-    pad.classList.add('open'); paintPad();
+    pad.style.translate = ''; pad.classList.add('open'); paintPad();
     if (body.classList.contains('touch')) pad.style.left = pad.style.top = ''; else placeBy(pad, anchor);
 }
 function closePad() { padEntry = null; $('#pad').classList.remove('open'); }
@@ -894,6 +897,7 @@ function holdForTip(event) {
 addEventListener('pointerdown', event => {
     via = event.pointerType; body.classList.toggle('touch', event.pointerType === 'touch'); hideTip(); pressedIn = popupOf(event.target);
     const t = event.target, knob = t.closest('.knob'), key = t.closest('#keys [data-note]'), hit = t.closest('.tick'), hitName = t.closest('.hitname'), step = t.closest('.step'), grip = t.closest('.grip'), cell = t.closest('.cell'), lane = t.closest('.lanename'), cross = t.closest('.crossing'), fader = t.closest('[data-fader]'), send = t.closest('[data-send]'), lanes = t.closest('.reel'), edge = t.closest('.edge'), dot = t.closest('[data-track]'), tempo = t.closest('#tempo');
+    if (isRightPress(event) && (step || cell)) { closeMenu(); if (padEntry) closePad(); openTranspose(step ? state.sheet * STEPS + +step.dataset.step : cellStep(cell), step || cell); return; }
     /* The first press outside something open only closes it */
     dismissed = null;
     const opener = t.closest('.opens, .what, .where, .picture, .chooser, .opener, .metro, [data-entry], .cell, .lanename, .val');
@@ -904,8 +908,9 @@ addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch') holdForTip(event);
     if (t.id === 'swing-drawer' || t.dataset.stack) remember();
     skipClick = false; const base = { x: event.clientX, y: event.clientY, moved: 0 };
-    const dial = knob && dialOf(knob);
-    if (dial) { remember(); run('dial', dial.id, 'knob', dial.i); pointers.set(event.pointerId, { ...base, kind: 'dial', ...dial }); }
+    const dial = knob && dialOf(knob), filter = filterScreen(t), box = !filter && windowAt(t);
+    if (filter) { skipClick = true; remember(); const held = { ...base, kind: 'filter', ...filter }; pointers.set(event.pointerId, held); dragFilter(held, event); }
+    else if (dial) { remember(); run('dial', dial.id, 'knob', dial.i); pointers.set(event.pointerId, { ...base, kind: 'dial', ...dial }); }
     else if (knob) { const i = +knob.parentElement.dataset.enc; remember(); run('knob', i); pointers.set(event.pointerId, { ...base, kind: 'knob', i }); }
     else if (cross) { remember(); runGrid('cross', ...cross.dataset.cross.split(':').map(Number)); pointers.set(event.pointerId, { ...base, kind: 'crossing' }); }
     else if (hit) { const held = pressHit(hit, event); if (held) { t.releasePointerCapture?.(event.pointerId); pointers.set(event.pointerId, held); } }
@@ -914,7 +919,7 @@ addEventListener('pointerdown', event => {
     else if (key) { if (t.hasPointerCapture?.(event.pointerId)) t.releasePointerCapture(event.pointerId); noteOn(+key.dataset.note); pointers.set(event.pointerId, { kind: 'key', note: +key.dataset.note }); }
     else if (edge) pointers.set(event.pointerId, pressEdge(edge, event));
     else if (grip && (event.pointerType !== 'touch' || state.edit === +grip.dataset.grip)) pointers.set(event.pointerId, pressGrip(grip, event));
-    else if (step) { pressStep(+step.dataset.step); pointers.set(event.pointerId, { kind: 'step' }); }
+    else if (step) { pressStep(+step.dataset.step); pointers.set(event.pointerId, { kind: 'step', sheet: state.sheet }); }
     else if (cell) { const held = pressCell(cell, event); if (held) pointers.set(event.pointerId, held); }
     else if (lane) pointers.set(event.pointerId, pressLane(lane, event));
     else if (fader) { remember(); const i = +fader.dataset.fader; const box = fader.getBoundingClientRect(); run('track', i); run('fader', i, (box.bottom - event.clientY) / box.height); pointers.set(event.pointerId, { kind: 'fader', i, box }); }
@@ -924,6 +929,7 @@ addEventListener('pointerdown', event => {
     else if (lanes) { const box = lanes.getBoundingClientRect(), i = Math.min(5, Math.floor((event.clientY - box.top) / box.height * 6)); run('track', i, shifted(event)); const width = shownBars() * barSeconds(); scrub(event, box, width); pointers.set(event.pointerId, { kind: 'scrub', box, width }); }
     else if (dot) { const i = +dot.dataset.track, held = { ...base, kind: 'track', i }; held.timer = setTimeout(() => { held.done = true; run('track', i, true); }, 420); pointers.set(event.pointerId, held); }
     else if (tempo) { remember(); pointers.set(event.pointerId, { ...base, kind: 'tempo', bpm: state.bpm }); }
+    else if (box) pointers.set(event.pointerId, pressWindow(box, event));
 });
 /* "width" is how many seconds the lanes show. It stays the same during the whole drag */
 function scrub(event, box, width) { tapeKnobs()[0] = clamp(clamp((event.clientX - box.left) / box.width) * width / TAPE_SECONDS); refresh(); }
@@ -940,6 +946,9 @@ addEventListener('pointermove', event => {
     if (held.kind === 'send') run('sendTo', held.fx, held.i, (held.box.bottom - event.clientY) / held.box.height);
     if (held.kind === 'scrub') scrub(event, held.box, held.width);
     if (held.kind === 'cell') { via = event.pointerType; dragCell(held, event); }
+    if (held.kind === 'step') { via = event.pointerType; drawStep(held, event); }
+    if (held.kind === 'filter') { via = event.pointerType; dragFilter(held, event); }
+    if (held.kind === 'window') dragWindow(held, event);
     if (held.kind === 'grip') { via = event.pointerType; dragGrip(held, event); }
     if (held.kind === 'hit') { via = event.pointerType; dragHit(held, event); }
     if (held.kind === 'lane') dragLane(held, event);
@@ -980,7 +989,7 @@ for (const type of ['contextmenu', 'gesturestart']) addEventListener(type, event
 
 /* On a touch screen the browser sends a click after the finger lifts, to whatever is there by then. When the tap
    has just opened the number pad or a list, that click would press a button in it. So it only counts where it began */
-addEventListener('click', event => { if (event.detail && popupOf(event.target) !== pressedIn) event.stopImmediatePropagation(); }, true);
+addEventListener('click', event => { if (event.detail && (popupOf(event.target) !== pressedIn || movedWindow)) event.stopImmediatePropagation(); }, true);
 addEventListener('click', event => {
     const t = event.target.closest('button'); if (!t || t.closest('#menu')) return;
     const d = t.dataset, keyed = event.detail === 0;

@@ -5,6 +5,8 @@
    keeps time; it also reports back what is being heard right now, for the lights. */
 
 import { COLUMNS, COLUMN_SETTINGS, DRIVE_NAMES, EFFECT, FIRST_AMOUNT, FIRST_COLUMN, FIRST_PAD_NOTE, FIRST_PAD_SETTING, LFO, P, PADS, PAD_LEVEL, PAD_SENDS, PAD_SETTINGS, PITCH, SETTINGS, SOURCE, SYNTH, TOUCH_MODE, TRACKS, type ParameterName } from '../engine/parameters.ts';
+import { filterCurve } from '../engine/filter.ts';
+import { ENVELOPE_REACH } from '../engine/voice.ts';
 import { fadeAt, lengthOf, lfoSetting, restOf, waveAt } from '../engine/lfo.ts';
 import { PAGE_SIZE } from '../engine/tape.ts';
 import { ClockReader, ClockSender } from './midi-clock.ts';
@@ -142,6 +144,8 @@ function columnOf(track: UiSound, target: number): number[] {
     const setting = settingFor(track, id, knob), parameter = parametersFor(id)[knob];
     if (!parameter) return [0, 0, 0, 0, 0];
     if (isLfo(id)) return [setting, 1000, 1, .005, 200];
+    /* A full push takes the envelope amount from nothing to all of it, not from one end to the other */
+    if (id.startsWith('filter-') && knob === 3) return [setting, 1, 0, -1, 1];
     const share = parameter.unit === '%' ? 100 : 1, lowest = parameter.lo / share, highest = parameter.hi / share;
     return parameter.log ? [setting, highest / lowest, 1, lowest, highest] : [setting, highest - lowest, 0, lowest, highest];
 }
@@ -163,7 +167,6 @@ function settingsOf(track: UiSound, isAudible: boolean): Float64Array {
     put('synth', SYNTH[synth as keyof typeof SYNTH] ?? SYNTH.analog);
     put('filterType', FILTERS.indexOf(filter));
     put('filterFollow', track.alts[filter][0]);
-    put('filterEnvelopeDown', track.alts[filter][3]);
     put('driveType', DRIVE_NAMES.findIndex(name => drive === `drive-${name}`));
     put('driveAfter', track.alts[drive][0]);
     const [ampAttack, ampDecay, , ampRelease] = track.alts['env-amp'], [modAttack, modDecay, , modRelease] = track.alts['env-filter'];
@@ -235,7 +238,8 @@ class Sound {
     /** What the VU meters read, left and right, and how far the limiter turns the mix down (1 is not at all) */
     loudness: number[] = [0, 0];
     limiter = 1;
-    /** The waves as the engine makes them, for the scope */
+    /** The filter and the waves as the engine makes them, for their pictures */
+    readonly filter = { curveOf: (id: string, slope: number, cutoff: number, resonance: number) => filterCurve(FILTERS.indexOf(id), slope, cutoff, resonance), reach: ENVELOPE_REACH };
     readonly lfo = { waveAt, fadeAt, lengthOf, restOf };
     /** The newest pattern the engine went to, and the position where it began */
     arrived: { number: number; start: number } | null = null;

@@ -131,6 +131,37 @@ const voiceDials = {
     set(i, value) { if (value === null) return; remember(); commands.stack(VOICE_SLIDERS[i].id, toReal(VOICE_KNOBS[i], value)); },
     reset(i) { voiceDials.set(i, VOICE_KNOBS[i].start); },
 };
+/* ---------- The picture of the filter is a pad ---------- */
+
+const FILTER_PAD = 'Drag across for the cutoff, up and down for the resonance';
+/** The picture under this element if it is that of the filter, and how to get from the window into it */
+function filterScreen(target) {
+    if (large()) { const el = target.closest('[data-panel=filter] .screen'), box = el?.getBoundingClientRect(); return el && { place: event => [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height] }; }
+    if (pageId() !== 'filter' || !target.closest('#picture')) return null;
+    const matrix = $('#art').firstElementChild.getScreenCTM().inverse(), [x, y, w, h] = BOX;
+    return { place(event) { const at = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix); return [(at.x - x) / w, (at.y - y) / h]; } };
+}
+function dragFilter(held, event) { const [across, down] = held.place(event); run('filterPad', clamp(across), resonanceFrom(down)); }
+
+/* ---------- Windows that open can be dragged out of the way ---------- */
+
+/** True from the moment a press has moved a window until the next press, so that letting go of a button presses nothing */
+let movedWindow = false;
+/** Every press starts here. Sliders, text and lists that scroll keep their own drag */
+const windowAt = target => { movedWindow = false; return target.closest('input, .linklist, .hits, .crossing, .placed') ? null : target.closest('.drawer.open, #menu.open, #pad.open'); };
+function pressWindow(el, event) {
+    const [x = 0, y = 0] = el.style.translate.split(' ').map(parseFloat).map(v => v || 0), box = el.getBoundingClientRect(), home = device.getBoundingClientRect();
+    const room = { left: Math.min(0, home.left - box.left), right: Math.max(0, home.right - box.right), top: Math.min(0, home.top - box.top), bottom: Math.max(0, home.bottom - box.bottom) };
+    return { kind: 'window', el, x, y, fromX: event.clientX, fromY: event.clientY, room };
+}
+function dragWindow({ el, x, y, fromX, fromY, room }, event) {
+    const across = event.clientX - fromX, down = event.clientY - fromY;
+    if (!movedWindow && Math.hypot(across, down) < 6) return;
+    movedWindow = true; clearTimeout(holdTimer); hideTip();
+    el.style.translate = `${x + clamp(across, room.left, room.right)}px ${y + clamp(down, room.top, room.bottom)}px`;
+}
+addEventListener('resize', () => $$('.drawer, #menu, #pad').forEach(el => { el.style.translate = ''; }));
+
 /** Everything a dial shows, and what typing in it needs */
 function readDial(id, i) {
     if (id === 'voices') return onDrums() ? null : { p: VOICE_KNOBS[i], value: voiceValue(i), text: print(VOICE_KNOBS[i], voiceValue(i)).trim(), title: VOICE_KNOBS[i].name };
@@ -148,6 +179,11 @@ const deskCommands = {
         if (id !== 'grid') focusPanel(id);
         const { knob } = state; asPanel(id, () => commands[what](...args)); if (id === 'grid') state.knob = knob;
     },
+    /** Both knobs of the filter at once, from 0 to 1. With a step open, for that step */
+    filterPad(cutoff, resonance) {
+        focusPanel('filter');
+        asPanel('filter', () => [cutoff, resonance].forEach((v, i) => commands.turn(i, v - ((editing() && lockOf(editing(), i)?.v) ?? values()[i]))));
+    },
     pill(id) { if (drawer.id === 'browse' && !inFocus(id)) drawer = { id: '' }; focusPanel(id); commands.drawer('browse', true); },
     layout(kind) { state.layout = kind; },
     fullscreen() {
@@ -162,13 +198,13 @@ const deskCommands = {
 const flower = loop(108, k => 34 + 2.4 * Math.cos(k * TAU * 9));
 const flowerKnob = () => `<svg viewBox="0 0 120 120" fill="none" stroke-linecap="round"><path class="track" d="${sweep(50, 135, 405)}"/><path class="fill"/><path class="shade" d="${flower}" transform="translate(60 65) scale(1.08)"/><g class="turn"><path class="disc" d="${flower}" transform="translate(60 60) scale(1.08)"/><path class="mark" d="M60 32V44"/></g></svg>`;
 const dialHtml = (id, i) => `<div class="dial" data-dial="${id}:${i}" style="--c:${C(i)}"><div class="knob" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">${flowerKnob()}${hint(KNOB_KEYS[i])}</div><button class="alt" hidden></button><div class="value"><button data-snap="-1" aria-label="Down" hidden>${ICONS.left}</button><button class="val"></button><button data-snap="1" aria-label="Up" hidden>${ICONS.right}</button></div><span class="name"></span></div>`;
-const panelHtml = id => { const { name = '', pill, screen } = PANELS[id]; return `<section class="panel tint-${id} ${screen ? '' : 'square'}" data-panel="${id}"><header><h2>${name}</h2><span class="chips"></span>${pill ? `<button class="pill what" data-pill="${id}"><span></span>${ICONS.down}</button>` : ''}</header><div class="inside">${screen ? '<div class="screen"><svg aria-hidden="true"></svg></div>' : ''}<div class="dials">${range(4).map(i => dialHtml(id, i)).join('')}</div></div></section>`; };
+const panelHtml = id => { const { name = '', pill, screen } = PANELS[id]; return `<section class="panel tint-${id} ${screen ? '' : 'square'}" data-panel="${id}"><header><h2>${name}</h2><span class="chips"></span>${pill ? `<button class="pill what" data-pill="${id}"><span></span>${ICONS.down}</button>` : ''}</header><div class="inside">${screen ? `<div class="screen" ${id === 'filter' ? `data-title="Cutoff and resonance" data-about="${FILTER_PAD}"` : ''}><svg aria-hidden="true"></svg></div>` : ''}<div class="dials">${range(4).map(i => dialHtml(id, i)).join('')}</div></div></section>`; };
 const deskHtml = () => DIAL_PANELS.map(panelHtml).join('');
 
 /* ---------- Painting ---------- */
 
 const isCurve = p => p?.alt?.states[0] === CURVES[0];
-const CHIP_WORDS = { Fixed: 'Cutoff fixed', Follow: 'Follows keys', Up: 'Opens', Down: 'Closes' };
+const CHIP_WORDS = { Fixed: 'Cutoff fixed', Follow: 'Follows keys' };
 /** "Free" alone does not say what is free, so the LFOs and effects name the knob too */
 const chipText = (id, { p, alt, title }) => { const word = p.alt.states[alt]; return /^(lfo|fx)/.test(id) || title === 'Strum' ? `${title} ${word.toLowerCase()}` : id === 'filter' && CHIP_WORDS[word] || word; };
 /** What stands beside the picture in the small layout: choices that belong to a whole page */
@@ -222,7 +258,7 @@ function runDesk(dt) {
         $$('.dial', el).forEach((dial, i) => {
             const look = `${next[i].toFixed(4)} ${dials[i]?.text}`; if (desk.painted[`${key} ${i}`] === look && dial.dataset.of === key && $('.val', dial).childNodes.length) return;
             desk.painted[`${key} ${i}`] = look; dial.dataset.of = key;
-            $('.fill', dial).setAttribute('d', sweep(50, 135, 135 + 270 * Math.max(.002, next[i]))); $('.turn', dial).setAttribute('transform', `rotate(${r1(-135 + next[i] * 270)} 60 60)`);
+            $('.fill', dial).setAttribute('d', arcOf(dials[i]?.p, Math.max(.002, next[i]))); $('.turn', dial).setAttribute('transform', `rotate(${r1(-135 + next[i] * 270)} 60 60)`);
             const val = $('.val', dial); if (!$('input', val)) setText(val, dials[i]?.text ?? ''); $('.knob', dial).setAttribute('aria-valuenow', Math.round(next[i] * 100)); $('.knob', dial).setAttribute('aria-valuetext', dials[i]?.text ?? '');
         });
         const { screen } = PANELS[id]; if (screen) drawDesk(id, el, next);

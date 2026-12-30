@@ -156,6 +156,13 @@ const stepCommands = {
     laneSet(n, id, value) { STEP_LANES[id].write(track().steps[n], value); },
     /* One length for each note of the step */
     noteLength(n, ...lengths) { track().steps[n].notes.forEach((note, i) => { note.length = tidyLength(lengths[i]); }); },
+    /** Puts what you play, or played last, in a step. Its other settings stay */
+    enterNotes(n) { track().steps[n].notes = newStep(...notesInHand()).notes; state.cursor = n % STEPS; },
+    /** In semitones. A chord moves as a whole */
+    transpose(n, by) {
+        remember(); const { notes } = track().steps[n]; notes.forEach(note => { note.note += by; });
+        toast(`Step ${n + 1}: ${wordsFor(notes.map(({ note }) => note))}`);
+    },
     laneClear(n, id) { remember(); STEP_LANES[id].clear(track().steps[n]); },
 };
 
@@ -300,18 +307,57 @@ function releaseStep() {
     if (!press.done) tapStep(press.n); else if (press.used) run('editStep', null);
 }
 
+/* ---------- Playing something, then putting it in a step ---------- */
+
+const holdsNotes = () => live.held.size > 0 && !onDrums();
+/** The notes you hold, or else the last ones you played together. On a drum track, the drum you chose */
+const notesInHand = () => onDrums() ? [DRUM_BASE + padChosen(track())] : holdsNotes() ? [...new Set([...live.held.values()].flat())] : state.lastNotes;
+/** The name of a chord or a note */
+const wordsFor = notes => notes.length > 1 ? detectChord([...notes].sort((a, b) => a - b)).name : midiName(notes[0]);
+const sayEntered = n => { const notes = notesInHand(); if (notes.length > 1) toast(`${wordsFor(notes)} in step ${n + 1}`); };
+/* Drag from an empty step over the ones after it: one long note or chord. A step that is on only gives way while you hold keys */
+function drawStep(held, event) {
+    const press = live.press; if (press?.n === undefined || held.sheet !== state.sheet) return;
+    const { steps } = track(), { n } = press, place = Math.min(placeUnder(event), steps.length) - n;
+    if (!press.drawn) {
+        if (place <= 1 || steps[n].notes.length && !holdsNotes()) return;
+        clearTimeout(press.timer); Object.assign(press, { done: true, drawn: true });
+        if (state.edit === n) state.edit = null;
+        remember(); run('enterNotes', n);
+    }
+    const length = Math.max(1, Math.ceil(place - 1e-6)); if (longest(steps[n]) === length) return;
+    run('noteLength', n, ...steps[n].notes.map(() => length)); toast(`${onDrums() ? '' : `${wordsFor(steps[n].notes.map(({ note }) => note))}, `}length ${length}`);
+}
+
+/* ---------- Transposing a step: the right mouse button ---------- */
+
+const TRANSPOSE_BY = [['Semitone', 1], ['Whole tone', 2], ['Minor third', 3], ['Major third', 4], ['Fourth', 5], ['Fifth', 7], ['Octave', 12], ['2 octaves', 24]];
+/** On a Mac, Ctrl and a click is the same */
+const isRightPress = ({ button, ctrlKey }) => button === 2 || button === 0 && ctrlKey;
+function openTranspose(n, el) {
+    const notes = track().steps[n]?.notes.map(({ note }) => note);
+    if (!notes?.length) return toast(notes ? 'This step is off, so there is nothing to transpose' : 'This step is past the end of the pattern');
+    if (onDrums()) return toast('Drums have no intervals. The Note lane picks another drum');
+    const choices = TRANSPOSE_BY.flatMap(([name, by]) => [[`− ${name}`, -by], [`+ ${name}`, by]]);
+    openMenu(el, choices.map(([name]) => name), '', (_, i) => run('transpose', n, choices[i][1]));
+    const menu = $('#menu'); menu.classList.remove('many'); menu.classList.add('intervals');
+    $$('button', menu).forEach((button, i) => { const by = choices[i][1]; button.disabled = Math.min(...notes) + by < NOTE.lo || Math.max(...notes) + by > 127; });
+    placeBy(menu, el);
+}
+
 /* The second of two quick taps opens the length. The first one has switched the step, so that is put back */
 const DOUBLE = 350;
 let lastTap = { n: -1, at: 0 };
 function tapStep(n) {
     const step = track().steps[n], now = performance.now(), { notes } = lastTap;
+    if (holdsNotes()) { remember(); run('enterNotes', n); sayEntered(n); return; }
     if (lastTap.step === step && now - lastTap.at < DOUBLE) {
         lastTap = { n: -1, at: 0 };
         if (notes.length) { undoStack.pop(); step.notes = notes; refresh(); }
         return openLength(n, $$('.step')[n % STEPS]);
     }
     lastTap = { step, at: now, notes: step.notes };
-    run('step', n);
+    run('step', n); if (step.notes.length) sayEntered(n);
 }
 
 /* ---------- The length of a note ---------- */

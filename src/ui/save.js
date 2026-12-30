@@ -34,7 +34,7 @@ const eachStep = (pattern, change) => pattern && pattern.map(track => Object.fro
 
 const packPattern = pattern => pattern && eachStep(pattern, packStep);
 const packProject = () => ({
-    version: 4, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
+    version: 5, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
     tracks: state.tracks.map(({ source, stack, variant, values, alts, parked }) => ({ source, stack, variant, values, alts, parked: parked && { values: parked.values, alts: parked.alts } })),
     sounds: packSounds(), pattern: packPattern(takeOut()),
     waiting: Object.fromEntries(range(PATTERNS).filter(i => state.patterns[i] !== shelf.has[i]).map(i => [i, packPattern(state.patterns[i])])),
@@ -77,12 +77,37 @@ function dropOldLfos(saved) {
     return { ...saved, version: 4 };
 }
 
+/* Up to version 4 the envelope of the filter had an amount and a direction. Now the middle of the knob is nothing,
+   and it opens the filter to the right and closes it to the left */
+const ENVELOPE_TARGET = 8, isFilter = id => id.startsWith('filter-'), bothWays = (v, down) => .5 + (down ? -v : v) / 2;
+function pushSound({ values = {}, alts = {}, ...rest }, filter) {
+    /* A crossing of the grid that moved the amount of a closing envelope now works the other way round */
+    const turned = values.matrix && alts[filter]?.[3] ? { matrix: values.matrix.map((v, at) => values.columns?.[at % GRID_COLUMNS] === ENVELOPE_TARGET ? 1 - v : v) } : {};
+    const change = (lists, last) => Object.fromEntries(Object.entries(lists).map(([id, list]) => [id, isFilter(id) ? [...list.slice(0, 3), last(id, list[3])] : list]));
+    return { ...rest, values: { ...change(values, (id, v) => bothWays(v, alts[id]?.[3])), ...turned }, alts: change(alts, () => 0) };
+}
+/** "saved" says which way each envelope went. The locks of a step that brings its own sound went the way of that sound */
+function pushPattern(pattern, saved) {
+    const push = (step, sound) => {
+        if (!step?.l) return step;
+        /* Copies, because two steps can share the same locks */
+        const { alts } = step.s && saved?.sounds?.[step.s] || sound || {}, turn = (id, lock) => lock && { ...lock, v: bothWays(lock.v, alts?.[id]?.[3]) };
+        return { ...step, l: Object.fromEntries(Object.entries(step.l).map(([id, locks]) => [id, isFilter(id) ? [...locks.slice(0, 3), turn(id, locks[3])] : locks])) };
+    };
+    return pattern && pattern.map((track, n) => Object.fromEntries(Object.entries(track).map(([kind, steps]) => { const now = saved?.tracks?.[n], sound = now?.source === kind ? now : now?.parked; return [kind, steps.map(step => push(step, sound))]; })));
+}
+function pushProject(saved) {
+    const tracks = saved.tracks.map(t => ({ ...pushSound(t, t.variant.filter), ...(t.parked && { parked: pushSound(t.parked, t.variant.filter) }) }));
+    return { ...saved, version: 5, tracks, pattern: pushPattern(saved.pattern, saved), waiting: Object.fromEntries(Object.entries(saved.waiting).map(([i, pattern]) => [i, pushPattern(pattern, saved)])) };
+}
+
 function unpackProject(saved) {
     const first = structuredClone(FIRST_PROJECT);
     if (saved.version === 1) saved = upgrade(saved);
     if (saved.version === 2) saved = stretchDecay(saved);
     if (saved.version === 3) saved = dropOldLfos(saved);
-    if (saved.version !== 4 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
+    if (saved.version === 4) saved = pushProject(saved);
+    if (saved.version !== 5 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
     const patterns = shelf.has.map((kept, i) => i in saved.waiting ? eachStep(saved.waiting[i], unpackStep) : kept), patternAt = clamp(saved.patternAt, 0, PATTERNS - 1), now = eachStep(saved.pattern, unpackStep);
     const tracks = first.tracks.map((t, n) => {
         const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = now?.[n], track = fillSound({ source, stack: savedStack(from.stack), variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);
@@ -102,11 +127,17 @@ function unpackProject(saved) {
 const shelf = { base: null, has: Array(PATTERNS).fill(null), busy: false };
 const finished = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 async function openShelf() {
-    const request = indexedDB.open('humdrum', 3);
+    const request = indexedDB.open('humdrum', 4);
     request.onupgradeneeded = ({ oldVersion }) => {
         if (oldVersion < 1) { request.result.createObjectStore('patterns'); return; }
+        /* Which way the envelopes went is in the small place */
+        let project = null; try { project = JSON.parse(localStorage.getItem(SAVED_AS)); } catch { /* nothing there to ask */ }
         const walk = request.transaction.objectStore('patterns').openCursor();
-        walk.onsuccess = () => { const at = walk.result; if (at) { at.update(eachStep(oldVersion < 2 ? eachStep(at.value, stretchLocks) : at.value, dropLfoLocks)); at.continue(); } };
+        walk.onsuccess = () => { const at = walk.result; if (!at) return;
+            let pattern = at.value;
+            if (oldVersion < 2) pattern = eachStep(pattern, stretchLocks);
+            if (oldVersion < 3) pattern = eachStep(pattern, dropLfoLocks);
+            at.update(pushPattern(pattern, project)); at.continue(); };
     };
     const base = await finished(request), store = base.transaction('patterns').objectStore('patterns');
     const [places, kept] = await Promise.all([finished(store.getAllKeys()), finished(store.getAll())]);

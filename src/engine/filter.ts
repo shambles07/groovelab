@@ -57,8 +57,8 @@ class Section {
 }
 
 export class StereoFilter {
-    private readonly first = new Section();
-    private readonly second = new Section();
+    readonly first = new Section();
+    readonly second = new Section();
     /** In Hz, and 0 to 1. Set these before process() */
     cutoff = 1000.5;
     resonance = .5;
@@ -93,4 +93,24 @@ export class StereoFilter {
         this.first.process(left, right, n);
         if (steep) this.second.process(left, right, n);
     }
+}
+
+/** How loud a section lets a frequency through, squared. "x" is that frequency divided by the cutoff */
+function powerOf({ k, low, band, high }: Section, x: number): number {
+    const square = x * x;
+    return ((low - high * square) ** 2 + (band * x) ** 2) / ((1 - square) ** 2 + (k * x) ** 2);
+}
+
+const NOTHING = new Float32Array(0);
+/** The curve of the filter as you hear it, for its picture: gives the loudness of any frequency, in dB */
+export function filterCurve(type: number, slope: number, cutoff: number, resonance: number, sampleRate = 48000): (hz: number) => number {
+    const filter = new StereoFilter(sampleRate), place = (hz: number): number => Math.tan(Math.PI * Math.min(hz, sampleRate * .45) / sampleRate), middle = place(cutoff);
+    filter.cutoff = cutoff;
+    filter.resonance = resonance;
+    /* Processing no sound at all still sets both sections, with the same sums as for the sound */
+    filter.process(NOTHING, NOTHING, 0, type, slope);
+    return hz => {
+        const x = place(hz) / middle;
+        return 10 * Math.log10(powerOf(filter.first, x) * (slope > 12 ? powerOf(filter.second, x) : 1) + 1e-12);
+    };
 }

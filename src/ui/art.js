@@ -30,6 +30,26 @@ const ear = (at, width, e) => stroke(arc(140 + e * 4, at - .01 - width * .12, at
 const ears = (width, e) => ear(.25, width, e) + ear(.75, width, e);
 const BOX = [-122, -80, 244, 150];
 
+/* ---------- The filter, drawn from the sums the engine works with ---------- */
+
+/** The picture goes from the lowest to the highest cutoff, and over these loudnesses in dB */
+const LOUDEST_DB = 24, SOFTEST_DB = -36, PAD_EDGE = .1;
+/** Where the dot of the resonance stands, from the top (0) to the bottom (1), and back */
+const resonanceAt = peak => 1 - PAD_EDGE - peak * (1 - 2 * PAD_EDGE), resonanceFrom = place => clamp((1 - PAD_EDGE - place) / (1 - 2 * PAD_EDGE));
+/** Fills a box with what the filter lets through. The dot is the cutoff across and the resonance upwards; the thin
+    line is the furthest the envelope takes it. Without a dot it is a small sign in the list of filters */
+function filterPicture([cutoff, peak, slope, env], id, [x, y, w, h], thumb) {
+    const { params } = PAGES.filter.variants[id], [pitch] = params, floor = y + h, push = env * 2 - 1;
+    const height = db => y + clamp((LOUDEST_DB - db) / (LOUDEST_DB - SOFTEST_DB), 0, 1.02) * h, across = hz => x + toUnit(pitch, hz) * w;
+    const curveAt = place => { const loudness = sound.filter.curveOf(id, toReal(params[2], slope), toReal(pitch, place), peak); return line(thumb ? 60 : 160, k => [x + k * w, height(loudness(toReal(pitch, k)))]); };
+    const curve = curveAt(cutoff), body = colour => `<path d="${curve}L${r1(x + w)} ${r1(floor)}L${r1(x)} ${r1(floor)}Z" fill="${C(0)}" ${colour}/>`;
+    if (thumb) return body('opacity=".45"') + stroke(curve, C(0), 9);
+    const words = clamp(h * .13, 11, 16), marks = [[100, '100'], [1000, '1k'], [10000, '10k']].map(([hz, name]) => `<path d="M${r1(across(hz))} ${r1(y)}V${r1(floor)}" stroke="currentColor" opacity=".16"/><text x="${r1(across(hz) + 4)}" y="${r1(floor - 4)}" font-size="${r1(words)}" fill="currentColor" opacity=".55">${name}</text>`).join('');
+    const dotX = x + cutoff * w, dotY = y + resonanceAt(peak) * h, furthest = clamp(cutoff + push * sound.filter.reach / Math.log2(pitch.hi / pitch.lo));
+    const moved = Math.abs(push) < .01 ? '' : stroke(curveAt(furthest), C(3), 1.5, 'opacity=".75"') + stroke(`M${r1(dotX)} ${r1(dotY)}H${r1(x + furthest * w)}`, C(3), 3) + circle(x + furthest * w, dotY, 4, C(3));
+    return `${marks}<path d="M${r1(x)} ${r1(height(0))}H${r1(x + w)}" stroke="currentColor" opacity=".16"/>${body('opacity=".38"')}${moved}${stroke(curve, C(0), 4)}<path d="M${r1(dotX)} ${r1(y)}V${r1(floor)}" stroke="${C(1)}" stroke-dasharray="3 5" opacity=".8"/>${circle(dotX, dotY, clamp(h * .07, 5, 9), C(1), 'stroke="var(--screen)" stroke-width="2"')}`;
+}
+
 /* v: four values 0..1, alt: states of the small buttons, e: note energy, t: phase, x: extra state */
 const ART = {
     analog([shape, detune, sub, width], alt, e, t) {
@@ -94,15 +114,7 @@ const ART = {
         const rings = range(1 + Math.round(decay * 6)).map(i => stroke(skin(body + 9 + i * 8 + e * 10), C(1), thumb ? 4 : 2, `opacity="${r1(1 - i * .13)}"`)).slice(0, thumb ? 3 : 7).join('');
         return `<g transform="scale(${thumb ? 1.3 : 1})">${rings}<path d="${skin(body)}" fill="${C(0)}"/>${inside}${circle(0, 0, 6 + punch * 20 + e * 14, C(3))}</g>`;
     },
-    filter([cutoff, peak, slope, env], alt, e, t, { variant }) {
-        const [x, y, w, h] = BOX, poles = 1 + Math.round(slope * 3), steep = 5 + poles * 5;
-        const low = k => 1 / Math.sqrt(1 + Math.exp((k - cutoff) * steep * 2)), high = k => low(2 * cutoff - k);
-        const body = { 'Low-pass': low, 'High-pass': high, 'Band-pass': k => Math.min(1, 1.5 * low(k - .08) * high(k + .08)) }[variant.name];
-        const at = k => [x + k * w, y + h - clamp((body(k) + peak * .5 * Math.exp(-(((k - cutoff) * 16) ** 2))) / 1.5) * h];
-        const reach = clamp(cutoff + (alt[3] ? -1 : 1) * env * .35), side = variant.name === 'High-pass' ? -1 : 1, [cx, cy] = at(cutoff);
-        return `<path d="${line(140, at)}L${x + w} ${y + h}L${x} ${y + h}Z" fill="${C(0)}"/>${stroke(line(30, k => at(clamp(cutoff + side * mix(.02, .34 / Math.sqrt(poles), k)))), C(2), 4)}`
-            + stroke(`M${r1(cx)} ${y + 6}H${r1(x + reach * w)}`, C(3), 4) + circle(x + reach * w, y + 6, 6, C(3)) + circle(cx, cy, 5 + peak * 8 + e * 3, C(1), 'stroke="var(--screen)" stroke-width="2"');
-    },
+    filter: (v, alt, e, t, { variant, thumb }) => filterPicture(v, `filter-${variant.name}`, BOX, thumb),
     envelope([attack, decay, sustain, release], alt, e) {
         const [x, y, w, h] = BOX, base = y + h, a = .05 + attack * .26, d = .05 + decay * .26, hold = .14, r = .05 + release * .28;
         const stage = (i, from, len, level) => `<path d="${line(36, k => [x + (from + len * k) * w, base - h * level(k)])}L${r1(x + (from + len) * w)} ${base}L${r1(x + from * w)} ${base}Z" fill="${C(i)}"/>`;

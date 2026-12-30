@@ -9,7 +9,7 @@ export const FIRST_PAD_NOTE = 36;
 
 const NAMES = [
     /* These jump straight to their new value */
-    'source', 'synth', 'filterType', 'filterSlope', 'filterFollow', 'filterEnvelopeDown', 'driveType', 'driveAfter',
+    'source', 'synth', 'filterType', 'filterSlope', 'filterFollow', 'driveType', 'driveAfter',
     'ampAttack', 'ampDecay', 'ampRelease', 'ampAttackCurve', 'ampDecayCurve', 'ampReleaseCurve',
     'modAttack', 'modDecay', 'modRelease', 'modAttackCurve', 'modDecayCurve', 'modReleaseCurve',
     /* These slide there in a few milliseconds, so that turning a knob never clicks */

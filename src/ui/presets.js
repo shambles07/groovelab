@@ -38,10 +38,11 @@ const soundIds = kind => ['track', 'matrix', 'columns', ...(kind === 'drum' ? ['
 function keepSound({ source, variant, values, alts }) {
     const ids = soundIds(source), pick = (from, change) => Object.fromEntries(ids.filter(id => from[id]).map(id => [id, change(from[id])]));
     const { track, ...switches } = pick(alts, list => [...list]);
-    return { variant: Object.fromEntries(SOUND_PAGES[source].map(page => [page, variant[page]])), values: pick(values, list => list.map(tidy)), alts: switches };
+    return { variant: Object.fromEntries(SOUND_PAGES[source].map(page => [page, variant[page]])), values: pick(values, list => list.map(tidy)), alts: switches, bothWays: true };
 }
-/** The whole sound again. What an older version did not know yet gets its usual value */
-const openSound = (source, kept) => ({ source, variant: known(FIRST_PROJECT.tracks[0].variant, kept.variant), ...fillSound(newSound(source), { values: kept.values || {}, alts: kept.alts || {} }) });
+/** The whole sound again. What an older version did not know yet gets its usual value. "bothWays" marks sounds whose
+    envelope amount goes both ways already, see save.js */
+const openSound = (source, saved, kept = saved.bothWays ? saved : pushSound(saved, saved.variant?.filter)) => ({ source, variant: known(FIRST_PROJECT.tracks[0].variant, kept.variant), ...fillSound(newSound(source), { values: kept.values || {}, alts: kept.alts || {} }) });
 
 const presetsFor = kind => state.presets.filter(p => p.kind === kind).sort((a, b) => a.name.localeCompare(b.name));
 const presetById = id => state.presets.find(p => p.id === id);

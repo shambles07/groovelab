@@ -24,9 +24,40 @@ It prints two addresses. Open the `http` one first on each new device: it hands 
 
 If a device cannot find your computer by name, use its IP address: `make up HUMDRUM_HOST=192.168.1.20`. Everyone on your network can open the page; what they make stays in their own browser.
 
+## Let others in
+
+`make dev` only answers to this computer. To let others reach it, listen on every address:
+
+```bash
+make dev BIND=0.0.0.0
+```
+
+Over plain `http`, other devices see the page but hear nothing: browsers only allow sound on a secure page. So this is for a server that already has something in front of it that adds HTTPS. In your own network, use `make up` instead.
+
+Without HTTPS there are two ways round it, each set up on the computer that opens the page:
+
+- In Chrome and its relatives, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add the address, such as `http://192.168.1.20:4860`, and restart the browser.
+- Make a tunnel, then open http://localhost:4860. The browser trusts `localhost`:
+
+```bash
+ssh -L 4860:localhost:4860 you@server
+```
+
+On the internet, with a name that points to your server and ports 80 and 443 open:
+
+```bash
+make public HUMDRUM_HOST=humdrum.example.com
+```
+
+This gets a real certificate for that name and renews it. There are no accounts or passwords: anyone with the address can use it, and what they make stays in their own browser. Use this and not `make dev` for a public site, as `make dev` also serves the readable source and is meant for working on humdrum. Docker listens on every address already; `BIND=127.0.0.1` limits it to this computer.
+
 ## Steps
 
 Tap a step to switch it on or off, or hold it and turn a knob to change that knob for one step. To make a note longer, drag its right-hand end; hold Shift for in-between lengths. By touch, hold the step first, then drag the handle.
+
+To put a chord in the steps, play it and then click an empty step. Drag on over the next steps to make it that long. While you hold the keys, a step that is already on changes to what you hold.
+
+Click a step with the right mouse button (Ctrl and a click on a Mac) to transpose it, from a semitone to two octaves, up or down. A chord moves as a whole.
 
 Double-click a step to type its length in 16ths: 1 is a 16th, 4 is a beat. For a chord you can choose one note and change only that. A note can last up to 128 steps, also past the end of the pattern, and other notes sound on top of it. The same note starts afresh. Knob locks last until the next step that has something on it. Recorded notes are as long as you held the key.
 
@@ -86,6 +117,12 @@ On Linux, Chrome keeps Alt 1 to Alt 5 for its tabs. There, hold Shift and click 
 ## How loud each drum is
 
 Scroll over a drum pad. By touch, press the on-screen Shift button and drag up or down on a pad; Shift and a mouse drag do the same. A double-click with Shift goes back to 0 dB. The line at the bottom of each pad shows its level.
+
+## Filter
+
+The picture shows what the filter really lets through. It is also a pad: drag across for the cutoff, up and down for the resonance. The thin line is the furthest the filter envelope takes it. The Envelope knob does nothing in the middle, opens the filter to the right (up to +100%) and closes it to the left (down to -100%).
+
+Windows such as the list of filters can be dragged out of the way.
 
 ## Motion
 

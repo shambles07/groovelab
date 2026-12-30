@@ -18,14 +18,7 @@ const DESK_SCREENS = {
         const extra = { variant: now, sounding: sounding().length ? sounding() : (live.chord?.notes || []).map(n => n.midi) };
         return centred(ART[kind](v, a, energy, phase, extra) + (FACES.has(kind) ? smile(energy) : ''), w, h, 126);
     },
-    filter([cutoff, peak, slope, env], a, w, h) {
-        const steep = 10 + Math.round(slope * 3) * 10, { name } = variant();
-        const low = k => 1 / Math.sqrt(1 + Math.exp((k - cutoff) * steep)), high = k => low(2 * cutoff - k);
-        const body = { 'Low-pass': low, 'High-pass': high, 'Band-pass': k => Math.min(1, 1.5 * low(k - .08) * high(k + .08)) }[name];
-        const at = k => [k * w, h * .94 - clamp((body(k) + peak * .6 * Math.exp(-(((k - cutoff) * 18) ** 2))) / 1.65) * h * .9], curve = line(160, at), [x, y] = at(cutoff);
-        const reach = clamp(cutoff + (a[3] ? -1 : 1) * env * .35) * w;
-        return below(curve, 0, 0, w, h) + pen(curve, 0) + (env > .01 ? pen(`M${r1(x)} ${r1(h * .1)}H${r1(reach)}`, 3, 3) + circle(reach, h * .1, 4, C(3)) : '') + circle(x, y, 3.5 + peak * 4, C(1));
-    },
+    filter: (v, a, w, h) => filterPicture(v, variantId(), [0, 0, w, h]),
     /* Left: what goes in across, what comes out upwards. Right: a wave before and after */
     drive([amount, tone, blend, level], a, w, h) {
         const { shape } = variant(), gain = 10 ** (amount * DRIVE_REACH / 20), out = x => mix(x, gain > 1 ? shape(x, gain) : x, blend);
@@ -45,10 +38,10 @@ const DESK_SCREENS = {
     lfo(v, a, w, h, { now, which }) {
         if (which && state.scope === 'xy') return centred(figureScope(now), w, h, SCOPE.height * 1.25);
         const lfo = now.lfos[which], stands = lfo.mode === 1 || lfo.mode > 2, fast = lfo.speed > 4, shown = fast && !stands ? { ...lfo, turns: lfo.turns / lfo.speed * 1.5 } : lfo;
-        const wide = 2.5 / lfo.speed, { marks, age } = now, y = value => h / 2 - value * h * .4, since = t => stands ? t : fast || lfo.mode === 2 ? null : sinceMark(marks, t), time = k => (stands ? k : k - 1) * wide;
+        const wide = 2.5 / lfo.speed, { marks } = now, { age, passed } = stands ? roundAgain(lfo, now.age, wide) : now, y = value => h / 2 - value * h * .4, since = t => stands ? t + passed : fast || lfo.mode === 2 ? null : sinceMark(marks, t), time = k => (stands ? k : k - 1) * wide;
         const height = k => lfoHeight(shown, which, stands ? 0 : time(k), since(time(k)));
         const ticks = stands || fast ? '' : marks.filter(mark => mark > -wide).map(mark => rect((1 + mark / wide) * w - 1.5, h * .84, 3, h * .16, C(3))).join('');
-        const dot = stands && age !== null && age < wide ? circle(age / wide * w, y(height(age / wide)), 5, 'currentColor') : '';
+        const dot = stands && age !== null ? circle(age / wide * w, y(height(age / wide)), 5, 'currentColor') : '';
         return `<path d="M0 ${r1(h / 2)}H${w}" stroke="currentColor" opacity=".22"/>${pen(line(220, k => [k * w, y(height(k * .9999))]), which ? 2 : 0)}${ticks}${dot}`;
     },
     delay([time, repeats, tone], a, w, h) {

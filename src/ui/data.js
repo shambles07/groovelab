@@ -52,7 +52,7 @@ const PAGES = {
     drum: { name: 'Kit', about: 'Drum', variants: {} },
     filter: {
         name: 'Filter', about: 'Filter type', variants: Object.fromEntries(['Low-pass', 'Band-pass', 'High-pass'].map(name => [`filter-${name}`, {
-            name, kind: 'filter', about: { 'Low-pass': 'Keeps the lows, removes the highs', 'Band-pass': 'Keeps a band in the middle', 'High-pass': 'Keeps the highs, removes the lows' }[name], params: [withAlt(logScale('Cutoff', 30, 18000, 'Hz', .62), 'Cutoff follows the keyboard', 'Fixed', 'Follow'), percent('Resonance', .4), stepped('Slope', 6, 24, 6, 'dB', .67), withAlt(percent('Envelope', .35), 'Push the cutoff up or down', 'Up', 'Down')],
+            name, kind: 'filter', about: { 'Low-pass': 'Keeps the lows, removes the highs', 'Band-pass': 'Keeps a band in the middle', 'High-pass': 'Keeps the highs, removes the lows' }[name], params: [withAlt(logScale('Cutoff', 30, 18000, 'Hz', .62), 'Cutoff follows the keyboard', 'Fixed', 'Follow'), percent('Resonance', .4), stepped('Slope', 6, 24, 6, 'dB', .67), { ...signed('Envelope', '%', 100, .675), middle: true, about: 'Right of the middle the filter envelope opens the filter, left of it closes it. Double-click to reset' }],
         }])),
     },
     /* Every track has its own drive, next to its own filter */

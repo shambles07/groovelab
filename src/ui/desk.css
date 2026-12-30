@@ -85,3 +85,10 @@ body:not(.large) .bay { background: color-mix(in srgb, var(--c1) 46%, var(--pane
 .matrixbox .shut { box-shadow: none; }
 .large[data-desk=big] .pads .key { padding-left: 3em; } .large[data-desk=big] .pads .key svg { left: .35em; } .large[data-desk=big] .pads .key span { font-size: 1.12em; } .large[data-desk=big] .pads .key b.letter { right: .2em; top: .2em; }
 .large[data-desk=middle] .strip6 { grid-template-columns: .95em minmax(0, 1fr) minmax(0, 1fr) .95em; padding-inline: .3em; gap: .45em .25em; } .large[data-desk=middle] .strip6 button { border-width: max(1px, .14em); border-radius: .5em; }
+
+/* The picture of the filter is a pad for cutoff and resonance */
+[data-panel=filter] .screen, .picture.xy { cursor: crosshair; touch-action: none; } [data-panel=filter] .screen *, .picture.xy * { cursor: crosshair; }
+/* Windows move when you drag them */
+.drawer.open:not(.placed), .menu, .pad { cursor: grab; } .drawer.open:not(.placed):active, .menu:active, .pad:active { cursor: grabbing; }
+/* Down on the left, up on the right */
+.menu.intervals.intervals { grid-template-columns: repeat(2, auto); } .menu.intervals button { min-width: max(112px, 9em); } .menu.intervals button:disabled { opacity: .35; }
