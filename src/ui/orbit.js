@@ -372,7 +372,7 @@ const deckWords = deck => (deck.playing ? 'playing' : 'stopped') + (deck.recordi
 function paintDebug() {
     const t = track(), at = loaded, value = (id, i) => print(PAGES[id].variants[at(id)].params[i], t.values[at(id)][i]), send = i => print(PAGES.mixer.variants.track.params[i], t.values.track[i]);
     $('#facts').textContent = [
-        `Screen    ${panel.rate} pictures a second, track screen dots of ${panel.pitch} pixels`,
+        `Screen    ${screenRate} pictures a second`,
         `Picture   ${stats.fps} fps (rests when nothing moves), ${stats.draw.toFixed(1)} ms per draw`,
         `Audio     ${sound.describe()}`,
         `Page      ${state.mode} / ${pageId()} / ${variantId()}`,
@@ -432,7 +432,7 @@ function build() {
                 ${deck('pattern', 'Pattern', 'Space', 'Enter', ['Start or stop the pattern', 'Back to the first step', 'Play along and the notes land on the steps'])}
                 ${tile('link', 'Link', 'link', 'Linked: either Play starts tape and pattern together', '', 'link')}</section>
             <div class="box engine"><button class="arrow" data-by="-1">${ICONS.left}</button><div class="selector"><button class="where" id="where" data-do="drawer:browse" tabindex="-1"></button><button class="picture" id="picture" data-do="drawer:browse"><svg viewBox="-250 -168 500 336"><g id="art"></g></svg></button><div id="slot"></div></div><button class="arrow" data-by="1">${ICONS.right}</button></div>
-            <button class="lcd notes" id="notes" data-do="page:chord" ${tipFor('Chord', 'Names what you play. Click for chord mode', 'Backslash')}><canvas id="chordscreen"></canvas></button>
+            <button class="lcd notes" id="notes" data-do="page:chord" ${tipFor('Chord', 'Names what you play. Click for chord mode', 'Backslash')}><canvas id="chordscreen"></canvas><i class="shimmer" aria-hidden="true"></i></button>
         </div>
         <div class="box bay" id="bay">
             <div class="seq"><div class="lanenames"></div><div class="steps"></div><div id="seqtools"></div></div>
@@ -443,7 +443,7 @@ function build() {
             <div class="sendpage">${sendsHtml}</div>
         </div>
         <div class="row">
-            <div class="box tracks" id="tracks"><button class="trackmore opens" data-do="trackSettings" ${tipFor('Track settings', 'Voices and unison of this track', 'Alt+Digit3')}>${ICONS.settings}</button><canvas id="trackscreen" aria-hidden="true"></canvas><i class="shimmer" aria-hidden="true"></i>${range(TRACKS).map(i => `<button data-track="${i}" style="--place:${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', `Shift+Digit${i + 1}`)}>${hint(`Shift+Digit${i + 1}`)}</button>`).join('')}</div>
+            <div class="box tracks" id="tracks"><button class="trackmore opens" data-do="trackSettings" ${tipFor('Track settings', 'Voices and unison of this track', 'Alt+Digit3')}>${ICONS.settings}</button>${range(TRACKS).map(i => `<button data-track="${i}" ${tipFor(`Track ${i + 1}`, 'Click to select. Shift-click or hold to select several', `Shift+Digit${i + 1}`)}><i></i><b>${i + 1}</b>${hint(`Shift+Digit${i + 1}`)}</button>`).join('')}</div>
             <div class="box pages">${tile('page:filter', 'Filter', 'filter', 'Synths and drums both pass through here', 'Digit5')}${tile('page:drive', 'Drive', 'drive', 'Six kinds of distortion, for this track only', 'Digit6')}
                 <div class="tile fx"><button data-do="page:fx1" ${tipFor('FX 1', '', 'Digit7')}>${effectIcon(1)}${hint('Digit7')}</button><button data-do="page:fx2" ${tipFor('FX 2', '', 'Digit8')}>${effectIcon(2)}${hint('Digit8')}</button><button data-do="sends" ${tipFor('Sends', 'How much of each track, or of each drum, goes to the two effects', 'Shift+Digit7')}><small>Send FX</small>${hint('Shift+Digit7')}</button></div>
                 ${tile('page:envelope', 'Envelope', 'envelope', 'Amp and filter envelopes', 'Digit9')}${tile('page:motion', 'Motion', 'motion', 'Two LFOs that move other settings', 'Digit0')}</div>
@@ -465,7 +465,7 @@ function build() {
             <div class="line"><span>Zoom</span><div class="stepper"><button data-do="zoom:-0.1" aria-label="Zoom out">${ICONS.minus}</button><b id="zoomtext"></b><button data-do="zoom:0.1" aria-label="Zoom in">${ICONS.plus}</button></div></div>
             <div class="line"><span>Background</span>${toggle('background', [['still', 'Still'], ['alive', 'Moves with sound']])}</div>
             <div class="line"><span>Chord screen</span>${toggle('screen', SCREENS)}</div>
-            <div class="line"><span>Track screen</span>${toggle('shimmer', [['false', 'Still'], ['true', 'Shimmer']])}</div>
+            <div class="line"><span>Chord screen light</span>${toggle('shimmer', [['false', 'Still'], ['true', 'Shimmer']])}</div>
             <div class="line"><span>Steps show</span><div class="toggle many" role="group" aria-label="Steps show">${STEP_DETAILS.map(([id, name]) => `<button data-do="stepDetail:${id}"><span>${name}</span></button>`).join('')}</div></div>
             <div class="line keyed"><span>Keyboard helper</span>${toggle('helper', [['false', 'Off'], ['true', 'On']])}</div>
             <div class="line keyed"><span>Show all key hints</span>${toggle('hints', [['false', 'Off'], ['true', 'On']])}</div>
@@ -598,14 +598,14 @@ function refresh() {
     const tempoVal = $('.val[data-entry=tempo]');
     if (!$('input', tempoVal)) tempoVal.textContent = `${state.bpm} BPM`;
     paintSwing($('#drawerswing'), toReal(SWING, state.swing));
-    $$('[data-track]').forEach((b, i) => { const drum = state.tracks[i].source === 'drum'; b.classList.toggle('on', state.selected.has(i)); b.setAttribute('aria-pressed', state.selected.has(i)); b.dataset.title = `Track ${i + 1}, ${drum ? 'drums' : 'synth'}`; b.setAttribute('aria-label', b.dataset.title); b.dataset.kind = drum ? 'drum' : 'synth'; 
+    $$('[data-track]').forEach((b, i) => { const drum = state.tracks[i].source === 'drum'; b.classList.toggle('on', state.selected.has(i)); b.setAttribute('aria-pressed', state.selected.has(i)); b.dataset.title = `Track ${i + 1}, ${drum ? 'drums' : 'synth'}`; b.setAttribute('aria-label', b.dataset.title); b.dataset.kind = drum ? 'drum' : 'synth'; b.style.setProperty('--c', trackColour(state.tracks[i].source)); 
     });
     $$('[data-input]').forEach(b => { b.classList.toggle('on', b.dataset.input === state.input); });
     $$('[data-set]').forEach(b => { const [name, id] = b.dataset.set.split(':'), on = String(state[name]) === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     $$('.drawer').forEach(d => { const open = d.dataset.drawer === drawer.id; if (open && !d.classList.contains('open')) d.style.translate = ''; d.classList.toggle('open', open); });
     $$('[data-code]').forEach(el => { el.textContent = keyText(el.dataset.code); el.classList.toggle('out', el.textContent.length > 3 || !!el.closest('.side, .fx, .tools')); });
     paintSaving(); paintMidi();
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); paintDesk(); fitPanel(); paintPanel(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); paintLearn(); placeDrawers(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); paintDesk(); paintLamps(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); paintLearn(); placeDrawers(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.
@@ -752,6 +752,9 @@ function paintTape() {
 }
 /* A lamp flashes when its track plays a step, then fades as the sound does. Each track is
    measured against its own recent loudest moment, so a quiet track flashes as brightly */
+function paintLamps() {
+    $$('#tracks [data-track]').forEach((el, i) => { const level = (.14 + .86 * live.lamps[i]).toFixed(2); if (el.level !== level) { el.level = level; el.style.setProperty('--level', level); } });
+}
 function flash(i) { live.lamps[i] = 1; live.loudest[i] = 0; }
 function fadeLamps(dt) {
     live.lamps = live.lamps.map((lamp, i) => {
@@ -775,7 +778,7 @@ function frame(now) {
     paintClocks(); paintNotes();
     live.levels = live.levels.map((l, i) => { const floor = sound.running ? Math.min(1, sound.levels[i] * 1.6) : live.held.size && i === state.lead ? .85 : 0, next = Math.max(floor, l * Math.exp(-dt * 5)); if (next > .01) moving = true; return next > .01 ? next : 0; });
     if (fadeLamps(dt)) moving = true;
-    paintPanel();
+    paintLamps();
     if (large() ? runDesk(dt) : pageId() === 'motion' && !calm.matches) moving = true;
     if (runMeters(dt)) moving = true;
     if (runAura(dt)) moving = true;

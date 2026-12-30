@@ -167,6 +167,11 @@ body:not(.hints) .tile .hint, body:not(.hints) .enc .hint { display: none; }
 .notes canvas { display: block; margin: auto; image-rendering: pixelated; }
 .notes.dotted::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #000 var(--gap), transparent var(--gap)) 0 0 / var(--pixel) var(--pixel), linear-gradient(#000 var(--gap), transparent var(--gap)) 0 0 / var(--pixel) var(--pixel); }
 
+/* Dims every other row a little, and changes rows with every picture of your screen, see pixels.js */
+.shimmer { display: none; position: absolute; inset: 0; overflow: hidden; pointer-events: none; } .shimmers .shimmer { display: block; }
+.shimmer::before { content: ""; position: absolute; inset: calc(var(--pixel) * -2) 0 0; opacity: var(--shimmer, .12); background: repeating-linear-gradient(#000 0 var(--pixel), transparent 0 calc(var(--pixel) * 2)); animation: shimmer calc(var(--frame, 16.7ms) * 2) steps(2) infinite; }
+@keyframes shimmer { to { transform: translateY(calc(var(--pixel) * 2)); } }
+
 /* A row of choices; .stack puts them one above the other */
 .toggle { display: flex; border: var(--edge); border-radius: var(--r); overflow: hidden; background: var(--panel); }
 .toggle button { flex: 1 0 auto; height: max(32px, 3em); padding: 0 1.1em; display: grid; place-items: center; white-space: nowrap; } .toggle button + button { border-left: var(--edge); } .toggle button span { font-size: max(12px, 1.25em); font-weight: 500; } .toggle .on { background: var(--ink); color: var(--face); }
@@ -272,15 +277,14 @@ body[data-sizing=one], body[data-sizing=one] * { cursor: row-resize; }
 .fx { padding: 0; grid-template: 60% 40% / 1fr 1fr; gap: 0; overflow: hidden; align-content: stretch; }
 .fx button { width: 100%; height: 100%; display: grid; place-items: center; position: relative; } .fx button:nth-child(1) { border-right: var(--edge); } .fx button:nth-child(3) { grid-column: span 2; border-top: var(--edge); }
 .fx svg { width: max(24px, 2.7em); height: max(14px, 1.6em); } .fx button.on, .fx.active button.on svg { background: var(--hue); color: #111; } .fx.active { box-shadow: none; } .fx.active svg { color: inherit; } .fx small { line-height: 1; }
-/* Six square lamps on black, with gaps as wide as the lamps. The colour says synth or drum:
-   dark when silent, bright on every step, then fading with the sound */
-.tracks { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); padding: 0 calc((100% - var(--dots-width, 0px)) / 2); background: #000; overflow: hidden; }
-.tracks button { position: relative; height: 100%; } .tracks .hint { position: absolute; left: 50%; bottom: .2em; translate: -50%; } body:not(.hints) .tracks .hint { display: none; }
-#trackscreen, .shimmer { position: absolute; left: var(--dots-left, 0); top: var(--dots-top, 0); width: var(--dots-width, 0); height: var(--dots-height, 0); pointer-events: none; image-rendering: pixelated; }
-/* Dims every other row a little, and changes rows with every picture of the screen, see pixels.js */
-.shimmer { display: none; clip-path: inset(0); } .shimmers .shimmer { display: block; }
-.shimmer::before { content: ""; position: absolute; inset: calc(var(--dot) * -1) 0 0; opacity: var(--shimmer, .12); background: repeating-linear-gradient(#000 0 var(--dot), transparent 0 calc(var(--dot) * 2)); animation: shimmer calc(var(--frame, 16.7ms) * 2) steps(2) infinite; }
-@keyframes shimmer { to { transform: translateY(calc(var(--dot) * 2)); } }
+/* Six keys, each with a square lamp. Its colour says synth or drum: pale when silent, bright on every
+   step, then fading with the sound */
+.tracks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) max(28px, 2.6em); gap: .4em; }
+.tracks button { position: relative; display: grid; place-content: center; justify-items: center; gap: .35em; height: 100%; min-width: 0; background: var(--panel); border: var(--edge); border-radius: var(--r); }
+.tracks [data-track].on { background: var(--ink); color: var(--face); }
+.tracks b { font-size: max(13px, 1.5em); font-weight: 600; line-height: 1; }
+.tracks i { width: max(11px, 1.25em); aspect-ratio: 1; border-radius: .2em; border: max(1.5px, .16em) solid var(--c); background: color-mix(in srgb, var(--c) calc(var(--level, 0) * 100%), transparent); }
+.tracks .hint { position: absolute; left: 50%; bottom: .2em; translate: -50%; } body:not(.hints) .tracks .hint { display: none; }
 .tempo { display: grid; grid-template-columns: auto auto 1fr 7.4em; gap: .9em; padding: 0 .6em 0 1em; align-items: center; }
 .bpm { display: flex; align-items: center; gap: .35em; cursor: ns-resize; height: 100%; } .bpm b { font-size: max(20px, 2.7em); font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; } .bpm small { font-size: max(11px, 1.1em); font-weight: 500; }
 .signature { display: grid; width: max(34px, 2.9em); } .signature button { font-size: max(13px, 1.45em); height: 1.75em; font-weight: 600; line-height: 1; } .signature button + button { border-top: 1px solid var(--ink); }
@@ -455,11 +459,11 @@ body.debugging.tall #stage { flex-direction: column; } body.debugging.tall .debu
 @media (max-width: 1500px) { .helping.hints:not(.narrow) .pads .key em { display: none; } }
 
 /* ---------- Track settings: voices and unison ---------- */
-.tracks .trackmore { position: absolute; z-index: 1; right: 0; top: 0; width: max(28px, 2.8em); display: grid; place-items: center; height: 100%; color: #fff; border-left: 1px solid #333; } .trackmore svg { width: max(15px, 1.6em); height: max(15px, 1.6em); } .trackmore[aria-expanded=true] { background: var(--c1); color: #111; }
+.tracks .trackmore { order: 1; } .trackmore svg { width: max(15px, 1.6em); height: max(15px, 1.6em); } .trackmore[aria-expanded=true] { background: var(--c1); color: #111; }
 /* Two buttons in one column while the lanes are hidden, or in the head of the lanes */
 .lanescroll.closed { grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); } .lanescroll.closed .opens { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3em; } .touch:not(.narrow) .lanescroll.four:not(.closed) .fold { grid-column: auto; } .lanescroll .opens span { font-size: max(11px, 1.1em); font-weight: 600; line-height: 1.05; }
-.tracks { padding: 0; } .tracks [data-track] { position: absolute; top: 0; width: calc(var(--dots-width, 0px) / 6); left: calc(var(--dots-left, 0px) + var(--dots-width, 0px) / 6 * var(--place)); }
 .drawer.voices { left: 1.6em; bottom: calc(var(--low) + 10.6em); width: max(290px, 30em); transform: translateY(1em); } .voices p { margin: .6em 0 0; font-size: max(12px, 1.15em); } .voices .stack[hidden] { display: none; } .voices input:disabled { opacity: .35; }
+.narrow .columnhead { padding-inline: 0; letter-spacing: -.03em; }
 .narrow .drawer.voices { left: 1em; right: 1em; width: auto; bottom: 38em; }
 
 /* ---------- All drums at once: 16 rows of 16 steps, over the lower half ---------- */
