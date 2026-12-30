@@ -71,7 +71,7 @@ const controlName = to => isPress(to) ? pressName(to) : controlNow(to)?.name ?? 
 /* ---------- Hardware that is linked ---------- */
 
 const hardwareName = key => { const [kind, channel, number] = key.split(' '); return `${kind === 'cc' ? 'Control' : 'Note'} ${number}${channel === '0' ? '' : `, channel ${+channel + 1}`}`; };
-const linkFor = (device, key) => midiSetup.devices[device]?.links.find(link => link.key === key);
+const linkFor = (device, key) => midiSetup.devices[device]?.links.find(link => link.key === key) ?? launchLink(device, key);
 
 /** Returns whether the message belongs to a link, and so is not for playing */
 function hearLinked(device, kind, channel, number, value) {
@@ -87,7 +87,7 @@ function hearLinked(device, kind, channel, number, value) {
         return true;
     }
     guessKind(link, hand, value);
-    const waits = waiting.get(id) || { link, hand, by: 0, at: null }; waiting.set(id, waits);
+    const waits = waiting.get(id) || { device, link, hand, by: 0, at: null }; waiting.set(id, waits);
     if (link.kind === 'plain') waits.at = value / 127; else waits.by += clicksOf(link.kind, value);
     moveSoon();
     return true;
@@ -98,6 +98,7 @@ function hearLinked(device, kind, channel, number, value) {
 const ENDLESS = { twos: v => v < 64 ? v : v - 128, offset: v => v - 64, sign: v => v < 64 ? v : 64 - v };
 const clicksOf = (kind, value) => ENDLESS[kind](value), NEW_FOR = 24;
 function guessKind(link, hand, value) {
+    if (link.fixed) return;
     hand.repeats = hand.value === value ? hand.repeats + 1 : 0; hand.value = value;
     if (link.kind === 'twos' && value > 64 && value < 80 || link.kind === 'offset' && value < 16) { link.kind = 'sign'; saveMidi(); }
     if (link.kind !== 'plain' || !(link.fresh > 0)) return;
@@ -114,12 +115,13 @@ function moveControls() {
     cancelAnimationFrame(movingSoon); movingSoon = 0;
     const list = [...waiting.values()]; waiting.clear(); if (learn.on) return;
     via = 'midi';
-    for (const { link, hand, by, at } of list) {
+    for (const { device, link, hand, by, at } of list) {
         const control = controlNow(link.to); if (!control) continue;
         const wanted = at === null ? clamp(control.value + by * (control.p.step ? Math.min(CLICK, control.p.step / (control.p.hi - control.p.lo)) : CLICK)) : at;
-        if (at !== null && !takesOver(hand, at, control.value)) { showHand(link.to, at, control); continue; }
+        if (at !== null && !takesOver(hand, at, control.value)) { showHand(link.to, at, control); showOnLaunch(device, control.name, `Move ${at < control.value ? 'up' : 'down'} to ${print(control.p, control.value)}`); continue; }
         rememberScroll(); control.move(wanted); hand.wrote = controlNow(link.to)?.value ?? null; log('control', [control.name, wanted]);
-        if (!isVisible(link.to)) { const now = controlNow(link.to); if (now) toast(`${now.name} ${print(now.p, now.value)}`); }
+        const now = controlNow(link.to); if (!now) continue;
+        showOnLaunch(device, now.name, print(now.p, now.value)); if (!isVisible(link.to)) toast(`${now.name} ${print(now.p, now.value)}`);
     }
     saveSoon(); refresh();
 }
@@ -145,8 +147,10 @@ function showHand(to, at, { name, p, value }) {
 
 /** One hardware control has one job, and one control on the page has one knob on each device */
 function teach(device, key) {
+    /* No need to guess about hardware we know */
+    const endlessOnLaunch = (...at) => { const link = launchLink(...at); return link && { kind: link.kind, fixed: true }; };
     const setup = deviceSetup(device), to = learn.chosen, known = linkFor(device, key); if (known?.to === to) return;
-    setup.links = [...setup.links.filter(link => link.key !== key && link.to !== to), { key, to, kind: 'plain', fresh: NEW_FOR }];
+    setup.links = [...setup.links.filter(link => link.key !== key && link.to !== to), { key, to, ...endlessOnLaunch(device, key) ?? { kind: 'plain', fresh: NEW_FOR } }];
     hands.delete(`${device} ${key}`); saveMidi(); log('learn', [to, key]); refresh();
 }
 const linksTo = to => midiDevices().flatMap(device => (midiSetup.devices[device]?.links || []).filter(link => link.to === to).map(link => ({ device, ...link })));

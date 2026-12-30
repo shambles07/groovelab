@@ -267,7 +267,7 @@ const commands = {
     },
     swing(unit) { state.swing = clamp(unit); },
     click() { state.click = !state.click; },
-    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands, ...presetCommands, ...deskCommands, ...matrixCommands, ...voiceCommands, ...hitCommands, ...midiCommands, ...learnCommands,
+    ...stepCommands, ...patternCommands, ...sendCommands, ...spliceCommands, ...saveCommands, ...presetCommands, ...deskCommands, ...matrixCommands, ...voiceCommands, ...hitCommands, ...midiCommands, ...learnCommands, ...launchCommands,
     shimmer(on) { state.shimmer = on; },
     /* How loud one drum is, next to the others */
     padLevel(pad, level) { track().values.padLevels[pad] = clamp(level); toast(`${DRUMS[pad]} ${padDecibels(clamp(level))}`); },
@@ -605,7 +605,7 @@ function refresh() {
     $$('.drawer').forEach(d => { const open = d.dataset.drawer === drawer.id; if (open && !d.classList.contains('open')) d.style.translate = ''; d.classList.toggle('open', open); });
     $$('[data-code]').forEach(el => { el.textContent = keyText(el.dataset.code); el.classList.toggle('out', el.textContent.length > 3 || !!el.closest('.side, .fx, .tools')); });
     paintSaving(); paintMidi();
-    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); paintDesk(); paintLamps(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); paintLearn(); placeDrawers(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
+    buildKeys(); buildSteps(); paintLanes(); paintStrips(); paintSends(); paintDesk(); paintLamps(); paintPadLevels(); paintMatrix(); paintVoices(); paintDrumGrid(); paintBrowser(); paintPresets(); paintPatterns(); paintSteps(); paintClocks(); paintNotes(true); paintHelper(); paintLearn(); paintLaunch(); placeDrawers(); if (state.debug) paintDebug(); sound.sync(); moveModes(); wake();
 }
 
 /* The keyboard is a piano or 16 drum pads. In Steps, the letters move up onto the steps.

@@ -28,9 +28,14 @@ function midiStatus() {
     if (!midi.access) return 'Off';
     return midiDevices().join(', ') || 'On. Plug something in';
 }
-async function connectMidi() {
-    if (!navigator.requestMIDIAccess || midi.access) return;
-    try { midi.access = await navigator.requestMIDIAccess(); midi.refused = false; } catch { midi.refused = true; }
+/** "wantsScreen" also asks to write on the screen of a device. Browsers call that sysex, and it is one more permission */
+async function connectMidi(wantsScreen = false) {
+    if (!navigator.requestMIDIAccess || midi.access && !wantsScreen) return;
+    try {
+        const access = await navigator.requestMIDIAccess(wantsScreen ? { sysex: true } : {});
+        if (midi.access) { leaveLaunch(); midi.access.onstatechange = null; midiInputs().forEach(input => { input.onmidimessage = null; }); }
+        midi.access = access; midi.refused = false; midiSetup.screen = wantsScreen; saveMidi();
+    } catch { if (midi.access) toast('The browser did not allow it. Everything else still works'); else midi.refused = true; }
     if (midi.access) { midi.access.onstatechange = listenToMidi; listenToMidi(); }
     refresh();
 }
@@ -38,10 +43,15 @@ async function connectMidi() {
 function listenToMidi() {
     midiInputs().forEach(input => { input.onmidimessage = event => hearMidi(input.name, event); });
     if (!midiInputs().length) { releaseAll(); bendPitch(0); }
-    setClocks(); refresh();
+    setClocks(); setUpLaunch(); refresh();
 }
 /* Chrome asks once. After a yes, everything works right away on every visit */
-function reconnectMidi() { navigator.permissions?.query({ name: 'midi' }).then(answer => { if (answer.state === 'granted') connectMidi(); }).catch(() => { /* this browser has no such question */ }); }
+async function reconnectMidi() {
+    for (const sysex of midiSetup.screen ? [true, false] : [false]) {
+        const answer = await navigator.permissions?.query({ name: 'midi', sysex }).catch(() => null);          /* some browsers have no such question */
+        if (answer?.state === 'granted') return connectMidi(sysex);
+    }
+}
 
 /* ---------- Playing ---------- */
 
@@ -58,6 +68,7 @@ const midiKey = note => `midi ${note}`;
 function hearMidi(device, { data: [status, one = 0, two = 0], timeStamp }) {
     if (status >= 0xf0) { if (device === clock.device) hearClock(status, one + two * 128, timeStamp); return; }
     const kind = status & 0xf0; via = 'midi';
+    if (hearLaunch(device, kind, status & 0x0f, one, two)) return;
     if (hearLinked(device, kind, status & 0x0f, one, two)) return;
     if (kind === 0x90 && two > 0) { midi.sustained.delete(one); noteOff(midiKey(one)); noteOn(midiKey(one), two / 127, one); }
     else if (kind === 0x80 || kind === 0x90) { if (midi.pedal) midi.sustained.add(one); else noteOff(midiKey(one)); }
@@ -145,7 +156,7 @@ function paintMidi() {
     $('#midiwords').textContent = devices.length ? '' : midiStatus();
     const button = (name, what, word, has, on, about) => has.includes(name) ? `<button class="chip ${on ? 'lit' : ''}" style="--c:${C(2)}" aria-pressed="${on}" data-hardware="${what}" data-device="${safeText(name)}" data-title="${word}" data-about="${about}">${word}</button>` : '';
     const slider = (name, i) => `<div class="line"><div class="swing" data-title="Timing" data-about="If this device sounds late, move this to late until both are together. Double-click for 0"><label for="late-${i}">This device sounds</label><b></b><input type="range" id="late-${i}" data-late="${safeText(name)}" min="${-LATEST}" max="${LATEST}" step="1"></div></div>`;
-    const html = devices.map((name, i) => { const { follow, send } = deviceSetup(name); return `<div class="line"><span>${safeText(name)}</span><span class="chips">${button(name, 'followClock', 'Follow clock', inputs, follow, 'This device sets the tempo, and starts and stops the music')}${button(name, 'sendClock', 'Send clock', outputs, send, 'This device gets our tempo, start and stop')}</span></div>${follow || send ? slider(name, i) : ''}`; }).join('');
+    const html = launchLine() + devices.filter(name => !isHiddenPort(name)).map((name, i) => { const { follow, send } = deviceSetup(name); return `<div class="line"><span>${safeText(name)}</span><span class="chips">${button(name, 'followClock', 'Follow clock', inputs, follow, 'This device sets the tempo, and starts and stops the music')}${button(name, 'sendClock', 'Send clock', outputs, send, 'This device gets our tempo, start and stop')}</span></div>${follow || send ? slider(name, i) : ''}`; }).join('');
     /* Written only when it changed, or a slider would be replaced under your finger */
     if (html !== midi.html) $('#mididevices').innerHTML = midi.html = html;
     $$('[data-late]').forEach(input => { const ms = lateOf(input.dataset.late), words = lateWords(ms); input.value = ms; input.previousElementSibling.textContent = words; input.setAttribute('aria-valuetext', words); });

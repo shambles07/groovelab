@@ -288,7 +288,7 @@ function paintSteps() {
     const now = live.position < 0 ? -1 : stepAt(live.position, track().steps.length) - state.sheet * STEPS;
     $$('.step').forEach((el, i) => el.classList.toggle('now', now === i));
     $$('.cell').forEach(el => el.classList.toggle('now', now === +el.dataset.col));
-    paintGridStep();
+    paintGridStep(); paintLaunch();
 }
 
 /* ---------- Pressing a step ---------- */

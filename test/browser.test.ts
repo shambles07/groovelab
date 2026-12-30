@@ -468,15 +468,16 @@ test('the large layout: a knob of each panel turns, locks, and undoes, and zoomi
 /* ---------- MIDI. The devices are made up, everything after them is real ---------- */
 
 /** Opens humdrum with a keyboard with knobs and a drum machine plugged in. "midiSay" speaks as one of them, "midiHeard" is what they were sent */
-async function openWithMidi(): Promise<Page> {
+async function openWithMidi(...more: string[]): Promise<Page> {
     const page = await open();
-    await page.evaluate(() => {
-        const w = window as any, port = (name: string) => ({ id: name, name, state: 'connected' }), names = ['Keys 25', 'Drum box'];
-        const inputs = new Map(names.map(name => [name, { ...port(name), onmidimessage: null as any }])), outputs = new Map(names.map(name => [name, { ...port(name), send: (message: number[], time: number) => w.midiHeard.push({ name, message, time }) }]));
+    await page.evaluate(more => {
+        const w = window as any, port = (name: string) => ({ id: name, name, state: 'connected' }), names = ['Keys 25', 'Drum box', ...more];
+        /* What a device calls Out comes in here, and the other way round */
+        const inputs = new Map(names.filter(name => !/ In$/.test(name)).map(name => [name, { ...port(name), onmidimessage: null as any }])), outputs = new Map(names.filter(name => !/ Out$/.test(name)).map(name => [name, { ...port(name), send: (message: number[], time: number) => w.midiHeard.push({ name, message, time }) }]));
         w.midiHeard = [];
         w.midiSay = (name: string, data: number[], timeStamp = performance.now()) => inputs.get(name)!.onmidimessage({ data, timeStamp });
-        (navigator as any).requestMIDIAccess = async () => ({ inputs, outputs });
-    });
+        (navigator as any).requestMIDIAccess = async (options?: { sysex?: boolean }) => ({ inputs, outputs, sysexEnabled: !!options?.sysex });
+    }, more);
     await page.evaluate('connectMidi()');
     return page;
 }
@@ -786,5 +787,119 @@ for (const [layout, width, height, dot] of [['large', 1920, 1000, '[data-panel=l
     assert.ok(seen.length > 30 && seen.every(({ there }) => there), `${seen.filter(({ there }) => !there).length} of ${seen.length} pictures had no dot`);
     const off = seen.map(one => one.off).sort((a, b) => a - b);
     assert.ok(off[Math.floor(off.length * .8)]! < .35, `${off.at(-1)}`);
+    await page.close();
+});
+
+/* ---------- The Launch Control XL MK3. Its messages are those of the programmer's guide ---------- */
+
+for (const [layout, width, height] of [['large', 1920, 1000], ['compact', 1180, 760]] as const) test(`the Launch Control XL MK3 works as soon as it is plugged in (${layout})`, async () => {
+    const IN = 'LCXL3 1 DAW Out', OUT = 'LCXL3 1 DAW In', page = await openWithMidi(IN, OUT, 'LCXL3 1 MIDI Out');
+    await page.setViewportSize({ width, height });
+    const say = (...message: number[]) => page.evaluate(([name, message]) => (window as any).midiSay(name, message), [IN, message] as const);
+    const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const heard = async (): Promise<number[][]> => (await page.evaluate('midiHeard.splice(0)') as { name: string; message: number[] }[]).filter(({ name }) => name === OUT).map(({ message }) => message);
+    const button = async (number: number, hold = 0) => { await say(0xb0, number, 127); if (hold) await page.waitForTimeout(hold); await say(0xb0, number, 0); };
+    const at = (id: string, knob: number): Promise<number> => page.evaluate(`track().values['${id}'][${knob}]`);
+
+    const first = await heard();
+    assert.deepEqual(first[0], [0x9f, 12, 127], 'first it is asked to listen to a program');
+    for (const row of [69, 72, 73]) assert.ok(first.some(m => m.join() === [0xb6, row, 127].join()));
+    assert.equal(first.filter(([status, number, colour]) => status === 0xb0 && number >= 13 && number < 37 && colour).length, 24, 'every knob has a light');
+
+    /* The knobs, one in each panel */
+    const knobs: [number, string, number][] = [[77, 'analog', 0], [82, 'filter-Low-pass', 1], [86, 'drive-saturator', 1], [94, 'env-amp', 1], [98, 'env-filter', 1]];
+    for (const [number, id, knob] of knobs) {
+        const before = await at(id, knob);
+        await say(0xbf, number, 61);
+        await frame();
+        assert.ok(Math.abs(await at(id, knob) - before + .03) < .011, `knob ${number} turns ${id} ${knob}`);
+    }
+    /* A fader waits until it reaches the level */
+    const level = await at('track', 0);
+    await say(0xbf, 5, 0);
+    await frame();
+    assert.equal(await at('track', 0), level);
+    await say(0xbf, 5, 127);
+    await frame();
+    assert.equal(await at('track', 0), 1);
+    await say(0xbf, 11, 0); await frame(); await say(0xbf, 11, 127); await frame();
+    await say(0xbf, 12, 0); await frame(); await say(0xbf, 12, 127); await frame();
+    assert.deepEqual([await at('track', 2), await at('track', 3)], [1, 1]);
+
+    /* Steps: a tap switches one, holding and turning changes only that one, also while another is open */
+    const notes = (n: number): Promise<number> => page.evaluate(`track().steps[${n}].notes.length`), had = await notes(1);
+    await button(38);
+    assert.notEqual(await notes(1) > 0, had > 0);
+    const sent = await heard();
+    assert.ok(sent.some(([status, number]) => status === 0xb0 && number === 38), 'and its light follows');
+    for (const open of ['null', '6', '2']) {
+        await page.evaluate(`run('editStep', ${open}), track().steps[2].locks = {}`);
+        const cutoff = await at('filter-Low-pass', 0);
+        await say(0xb0, 39, 127);
+        await say(0xbf, 81, 74);
+        await say(0xb0, 39, 0);
+        await frame();
+        assert.equal(await at('filter-Low-pass', 0), cutoff, `the track keeps its cutoff, with step ${open} open`);
+        assert.ok(Math.abs(await page.evaluate("track().steps[2].locks['filter-Low-pass'][0].v") as number - cutoff - .1) < .011);
+        assert.equal(await page.evaluate('state.edit'), null);
+    }
+
+    await button(102);
+    assert.equal(await page.evaluate('state.lead'), 1);
+    await button(103); await button(103);
+    assert.equal(await page.evaluate('state.lead'), 5);
+    await button(102);
+    await button(116);
+    assert.equal(await page.evaluate('state.pattern.playing'), true);
+    await button(116);
+    assert.equal(await page.evaluate('state.pattern.playing'), false);
+    await button(118);
+    assert.equal(await page.evaluate('state.pattern.recording'), true);
+    await button(118);
+    await say(0xb6, 63, 127); await button(107); await say(0xb6, 63, 0);
+    assert.equal(await page.evaluate('state.sheet'), 1);
+
+    /* Names on its screen, once that is allowed */
+    await page.evaluate("run('midi')");
+    assert.equal(await page.locator('[data-do=launchLayout]').count(), 1);
+    await heard();
+    await page.locator('[data-do=launchScreen]').click();
+    await page.waitForFunction('hasLaunchScreen() && launch.output');
+    await say(0xbf, 81, 65);
+    await frame();
+    const words = (await heard()).filter(m => m[0] === 0xf0 && m[6] === 6).map(m => String.fromCharCode(...m.slice(9, -1)));
+    assert.ok(words.includes('Track 1') && words.includes('Filter') && words.includes('Cutoff') && words.some(word => /Hz$/.test(word)), words.join(' | '));
+
+    /* A link of your own takes the place of a ready-made one, and knows what kind of knob it is */
+    await page.evaluate("drawer = { id: '' }, run('learn'), learn.chosen = 'dial:drive:0', refresh()");
+    await say(0xbf, 81, 65);
+    assert.deepEqual(await page.evaluate(`(({ to, kind }) => [to, kind])(linkFor('${IN}', 'cc 15 81'))`), ['dial:drive:0', 'offset']);
+    await page.evaluate("learn.on = false, run('midi')");
+    await heard();
+    await page.locator('[data-do=launchLayout]').click();
+    assert.ok((await heard()).some(m => m.join() === [0x9f, 12, 0].join()), 'switched off, the device is free again');
+    const cutoff = await at('env-amp', 1);
+    await say(0xbf, 94, 80);
+    await frame();
+    assert.equal(await at('env-amp', 1), cutoff);
+    await page.close();
+});
+
+test('the delay time of older work stays the same', async () => {
+    const page = await open();
+    const times = await page.evaluate(`(() => {
+        const old = packProject(), shown = values => Math.round(toReal(PAGES.fx1.variants['fx1-delay'].params[0], values['fx1-delay'][0]));
+        old.version = 5; old.shared = structuredClone(old.shared);
+        return [0, .65, 1].map(v => { old.shared.values['fx1-delay'][0] = v; return shown(unpackProject(structuredClone(old)).shared.values); });
+    })()`);
+    assert.deepEqual(times, [20, 331, 1500]);
+    assert.equal(await page.evaluate("print(PAGES.fx1.variants['fx1-delay'].params[0], 0)"), '0.50 ms');
+    await page.close();
+});
+
+test('an LFO can be connected to the time and repeats of an effect', async () => {
+    const page = await open();
+    const names = await page.evaluate("[27, 28, 30].map(n => targetName(track(), n))");
+    assert.deepEqual(names, ['FX 1 time', 'FX 1 repeats', 'FX 2 size']);
     await page.close();
 });

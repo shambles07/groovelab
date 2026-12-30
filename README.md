@@ -137,9 +137,15 @@ Every track has two LFOs and a grid that says what moves what. Open **Motion** (
 
 The scope shows the waves as they play. If notes restart the LFO, the wave stands still and each restart is marked. If it runs free, the wave rolls past and notes leave a tick. **X/Y** draws LFO 1 across and LFO 2 up and down; rates that fit together, such as 3 and 2 Hz, close into a figure.
 
+The knobs of FX 1 and FX 2 can be moved too, such as the time and repeats of a delay. All tracks share those effects, so everyone hears the change, and what two tracks do adds up. Each new note starts that movement as it starts its own LFOs, and it goes on while the effect rings.
+
 Every note has its own LFOs and envelopes. Volume, pan and sends move for each note. Drive placed after the filter works on the whole track, so it follows the newest note.
 
 On the hats, cymbal, ride, cowbell and clang the fourth knob is **Inharmonicity**. Low is close to a clear note, 50% is the drum as designed, high is a wild clash. Hold a step and turn it to change it for that step.
+
+## Delay
+
+The time goes from 0.5 ms to 1.5 s. Below about 20 ms the echoes melt together: a wide stereo sound with few repeats, a metal tube with many. At 100% repeats the echoes stay until you turn it down, and they never get louder than the loudest sound the effect can make.
 
 ## Sends
 
@@ -184,6 +190,24 @@ Settings, **MIDI**, **Set up** (Alt 5). Chrome asks once whether humdrum may use
 - A linked knob works on the track you are on, without leaving the page you are looking at. Hold a step and turn it to change only that step.
 - Nothing jumps. If the knob on your desk stands somewhere else than the one on the page, a dot shows where it is, and it takes over once it gets there.
 - Knobs that turn without end are recognised while you link them. If one jumps or runs the wrong way, click **Knob** beside its link to try the other kinds.
+
+### Launch Control XL MK3
+
+Plug it in and it works; nothing needs to be linked. The lights follow the page.
+
+| On the device | In humdrum |
+| --- | --- |
+| Knobs, top row | Sound, Filter |
+| Knobs, middle row | Drive, Voices |
+| Knobs, bottom row | Volume envelope, Filter envelope |
+| Faders 1 to 6 | Level of each track |
+| Faders 7 and 8 | How much of the chosen track goes to FX 1 and FX 2 |
+| 16 buttons | The steps. Hold one and turn a knob to change only that step |
+| Track buttons | Previous and next track |
+| Play, Record | The pattern |
+| Shift and Page | Previous and next 16 steps |
+
+The faders have no motors, so after a change of track they first have to reach the value. A link of your own takes the place of what is above. In the MIDI drawer, **Names on its screen** shows what you turn on the device itself; the browser asks one more permission for that. **Ready-made layout** switches it all off, for when another program uses the device.
 
 **Follow clock**: that device sets the tempo, and starts and stops the pattern. **Send clock**: that device gets ours. One device can lead, and it gets no clock back. The clock is lined up with what comes out of your speakers.
 
