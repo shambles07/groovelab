@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fadeAt, lengthOf, LFO_MODE, lfoSetting, restOf, waveAt, WAVE } from '../src/engine/lfo.ts';
-import { COLUMNS, COLUMN_SETTINGS, FIRST_AMOUNT, FIRST_COLUMN, FIRST_PAD_NOTE, FIRST_PAD_SETTING, LFO, P, PITCH, SETTINGS, SOURCE, TOUCH, TOUCH_MODE } from '../src/engine/parameters.ts';
+import { COLUMNS, COLUMN_SETTINGS, EFFECT, FIRST_AMOUNT, FIRST_COLUMN, FIRST_EFFECT_KNOB, FIRST_PAD_NOTE, FIRST_PAD_SETTING, LFO, P, PITCH, SETTINGS, SOURCE, TOUCH, TOUCH_MODE } from '../src/engine/parameters.ts';
 import type { Engine } from '../src/engine/engine.ts';
-import { lift, loudest, loudness, makeEngine, play, press, RATE, render, setPads, sharpestBend, step, strengthAt, tempo, type Settings } from './helpers.ts';
+import { change, lift, loudest, loudness, makeEngine, play, press, RATE, render, setPads, sharpestBend, step, strengthAt, tempo, type Settings } from './helpers.ts';
 
 const SOURCE_AT = { lfo1: 0, lfo2: 1, amp: 2, filter: 3, keys: 4, wheel: 5, touch: 6 };
 const set = (engine: Engine, ...changes: [number, number][]): void => engine.handle({ type: 'settings', track: 0, changes });
@@ -189,4 +189,49 @@ test('free LFOs start over with the music', () => {
         return loudness(left) / loudness(right);
     });
     assert.ok(Math.abs(takes[0] / takes[1] - 1) < .02);
+});
+
+/* ---------- The knobs of the shared effects ---------- */
+
+const [TIME, REPEATS] = [FIRST_EFFECT_KNOB, FIRST_EFFECT_KNOB + 1];
+/** A short note into a delay, whose knobs an LFO moves. That LFO is a square of 20 seconds, so it only pushes up */
+function delayed(knobs: [number, number, number], setUp: (engine: Engine) => void, settings: Settings = {}): Engine {
+    const engine = ready({ ampSustain: 0, ampDecay: 40, send1: 1, ...settings }, e => {
+        e.handle({ type: 'effect', slot: 0, settings: { kind: EFFECT.delay, knobs, sync: false } });
+        lfo(e, 0, { wave: WAVE.square, rate: .05, mode: LFO_MODE.trig });
+        setUp(e);
+    });
+    render(engine, .3);
+    return engine;
+}
+const tail = (engine: Engine): number => { press(engine, 60); lift(engine, 60); return loudness(part(render(engine, 1.6).left, 1.05, 1.6)); };
+
+test('an LFO turns the repeats of a delay up, and goes on when the note has ended', () => {
+    const still = tail(delayed([200, 0, .9], () => {})), moved = tail(delayed([200, 0, .9], e => connect(e, { from: 'lfo1', to: REPEATS, amount: .8 })));
+    assert.ok(still < 1e-5 && moved > .001, `${still}, then ${moved}`);
+});
+
+test('what two tracks do to an effect adds up, and a muted track does nothing', () => {
+    const both = (audible: number) => tail(delayed([200, 0, .9], e => {
+        connect(e, { from: 'lfo1', to: REPEATS, amount: .45 });
+        change(e, { audible, level: 0, send1: 0 }, 1);
+        const changes: [number, number][] = [[FIRST_COLUMN, REPEATS], [FIRST_AMOUNT, .45], [lfoSetting(0, LFO.wave), WAVE.square], [lfoSetting(0, LFO.rate), .05], [lfoSetting(0, LFO.mode), LFO_MODE.trig]];
+        e.handle({ type: 'settings', track: 1, changes });
+        press(e, 60, 1);
+    }));
+    const muted = both(0), heard = both(1);
+    assert.ok(heard > muted * 5, `${muted}, then ${heard}`);
+});
+
+test('an LFO on the time of a delay bends the pitch and does not click', () => {
+    const moving = (amount: number) => {
+        const engine = delayed([12, 0, 1], e => { lfo(e, 0, { wave: WAVE.sine, rate: 5 }); connect(e, { from: 'lfo1', to: TIME, amount }); }, { ampSustain: 1 });
+        press(engine, 81);
+        return part(render(engine, 1.5).left, .4, 1.4);
+    };
+    const still = moving(0), moved = moving(.2);
+    /* Bending five times a second puts new tones 5 Hz beside the note */
+    const beside = (x: Float32Array) => strengthAt(x, 885) / strengthAt(x, 880);
+    assert.ok(beside(moved) > .1 && beside(still) < .02, `${beside(still)}, then ${beside(moved)}`);
+    assert.ok(sharpestBend(moved) < sharpestBend(still) * 1.8, `${sharpestBend(still)}, then ${sharpestBend(moved)}`);
 });

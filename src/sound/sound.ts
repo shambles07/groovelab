@@ -4,7 +4,7 @@
    what the engine needs to hear about and sends only that. Nothing here makes sound or
    keeps time; it also reports back what is being heard right now, for the lights. */
 
-import { COLUMNS, COLUMN_SETTINGS, DRIVE_NAMES, EFFECT, FIRST_AMOUNT, FIRST_COLUMN, FIRST_PAD_NOTE, FIRST_PAD_SETTING, LFO, P, PADS, PAD_LEVEL, PAD_SENDS, PAD_SETTINGS, PITCH, SETTINGS, SOURCE, SYNTH, TOUCH_MODE, TRACKS, type ParameterName } from '../engine/parameters.ts';
+import { EFFECT_KNOBS, FIRST_EFFECT_KNOB, COLUMNS, COLUMN_SETTINGS, DRIVE_NAMES, EFFECT, FIRST_AMOUNT, FIRST_COLUMN, FIRST_PAD_NOTE, FIRST_PAD_SETTING, LFO, P, PADS, PAD_LEVEL, PAD_SENDS, PAD_SETTINGS, PITCH, SETTINGS, SOURCE, SYNTH, TOUCH_MODE, TRACKS, type ParameterName } from '../engine/parameters.ts';
 import { filterCurve } from '../engine/filter.ts';
 import { ENVELOPE_REACH } from '../engine/voice.ts';
 import { fadeAt, lengthOf, lfoSetting, restOf, waveAt } from '../engine/lfo.ts';
@@ -139,6 +139,8 @@ function columnOf(track: UiSound, target: number): number[] {
     const place = targetPlace(track, target);
     if (!place) return target === 1 ? [PITCH, PITCH_REACH, 0, -48, 48] : [0, 0, 0, 0, 0];
     const { id, knob } = place;
+    /* The engine knows how far these go: it depends on the effect, which is not part of the track */
+    if (id.startsWith('fx')) return [FIRST_EFFECT_KNOB + (Number(id[2]) - 1) * EFFECT_KNOBS + knob, 0, 0, 0, 0];
     /* Each drum has its own sends */
     if (track.source === 'drum' && id === 'track' && knob >= 2) return [FIRST_PAD_SETTING + PAD_SENDS + knob - 2, 1, 0, 0, 1];
     const setting = settingFor(track, id, knob), parameter = parametersFor(id)[knob];

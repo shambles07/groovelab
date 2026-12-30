@@ -84,8 +84,9 @@ const PAGES = {
 };
 /* The two effects are sends: one of each, shared by every track. Three knobs shape
    the effect for everyone; the fourth is how much of the chosen track goes into it. */
+const SHORTEST_ECHO = .5;
 const EFFECTS = {
-    delay: { name: 'Delay', about: 'Repeats that fade away', params: [sync(logScale('Time', 20, 1500, 'ms', .65)), percent('Repeats', .55), percent('Tone', .5)] },
+    delay: { name: 'Delay', about: 'Repeats that fade away', params: [sync({ ...logScale('Time', SHORTEST_ECHO, 1500, 'ms', .81), note: 'Below 20 ms the echoes melt into one tone' }), { ...percent('Repeats', .55), note: 'At 100% the echoes stay until you turn it down' }, percent('Tone', .5)] },
     reverb: { name: 'Reverb', about: 'The sound of a room or hall', params: [percent('Size', .7), logScale('Decay', 400, 6000, 'ms', .55), percent('Tone', .45)] },
     chorus: { later: true, name: 'Chorus', about: 'Slightly detuned copies. Wider and softer', params: [logScale('Rate', .05, 10, 'Hz', .5), percent('Depth', .5), percent('Spread', .6)] },
 };

@@ -15,6 +15,7 @@ const TOUCH_MODES = ['Both', 'Velocity', 'Aftertouch'];
 const TARGETS = [
     null, 'pitch', ['sound', 0], ['sound', 1], ['sound', 2], ['sound', 3], ['filter', 0], ['filter', 1], ['filter', 3], ['drive', 0], ['drive', 1], ['drive', 2], ['drive', 3],
     ['track', 0], ['track', 1], ['track', 2], ['track', 3], ['env-amp', 0], ['env-amp', 1], ['env-amp', 2], ['env-amp', 3], ['env-filter', 0], ['env-filter', 1], ['env-filter', 2], ['env-filter', 3], ['lfo-1', 1], ['lfo-2', 1],
+    ['fx1', 0], ['fx1', 1], ['fx1', 2], ['fx2', 0], ['fx2', 1], ['fx2', 2],
 ];
 /* For a drum, the first knob is its pitch already */
 const FIRST_COLUMNS = { synth: [1, 6, 2, 14, 3, 9, 0, 0], drum: [1, 6, 3, 14, 4, 9, 0, 0] }, GRID_COLUMNS = 8;
@@ -24,13 +25,14 @@ const newMatrix = source => ({ values: { matrix: Array(SOURCE_ROWS.length * GRID
 function targetPlace(sound, n) {
     if (!Array.isArray(TARGETS[n])) return null;
     const [page, knob] = TARGETS[n];
-    return { id: page === 'sound' ? sound.source === 'drum' ? 'drum-0' : sound.variant.synth : sound.variant[page] ?? page, knob };
+    return { id: page === 'sound' ? sound.source === 'drum' ? 'drum-0' : sound.variant.synth : sound.variant[page] ?? state.shared.variant[page] ?? page, knob };
 }
 function targetName(sound, n) {
     if (!TARGETS[n]) return '';
     if (TARGETS[n] === 'pitch') return 'Pitch';
     const [page, knob] = TARGETS[n], { id } = targetPlace(sound, n), { name } = Object.values(PAGES).find(p => p.variants[id]).variants[id].params[knob];
     if (page === 'filter') return ['Cutoff', 'Resonance', '', 'Filter env'][knob];
+    if (page.startsWith('fx')) return `FX ${page[2]} ${name.toLowerCase()}`;
     if (page === 'drive' && knob) return `Drive ${name.toLowerCase()}`;
     if (page === 'track') return ['Volume', 'Pan', 'FX 1 send', 'FX 2 send'][knob];
     if (page.startsWith('env-')) return `${page === 'env-amp' ? 'Amp' : 'Filter'} ${name.toLowerCase()}`;

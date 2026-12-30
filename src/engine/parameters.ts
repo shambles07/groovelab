@@ -55,6 +55,11 @@ export const FIRST_AMOUNT = FIRST_COLUMN + COLUMNS * COLUMN_SETTINGS;
 
 export const SETTINGS = FIRST_AMOUNT + SOURCES * COLUMNS;
 
+/** A column can also move a knob of a send effect. All tracks share those, so they are no setting of a track:
+    the numbers after the last one stand for them, three for the first effect and three for the second */
+export const EFFECT_KNOBS = 3;
+export const FIRST_EFFECT_KNOB = SETTINGS;
+
 export const SOURCE = { synth: 0, drum: 1 } as const;
 export const SYNTH = { analog: 0, fm: 1, string: 2 } as const;
 export const FILTER = { lowPass: 0, bandPass: 1, highPass: 2 } as const;

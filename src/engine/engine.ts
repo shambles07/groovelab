@@ -5,7 +5,7 @@
    screen is doing. It knows nothing about the browser, so the same code can also
    render a song to a file, or run in a test. */
 
-import { EFFECT_SLOTS, TRACKS } from './parameters.ts';
+import { EFFECT_KNOBS, EFFECT_SLOTS, TRACKS } from './parameters.ts';
 import { CHUNK, clamp, Noise, TAU } from './maths.ts';
 import type { Step, ToEngine } from './messages.ts';
 import { Track } from './track.ts';
@@ -475,6 +475,7 @@ export class Engine {
             track.renderNotes(n, Math.min(1, progress), this.bpm);
             this.tape.render(t, track.left, track.right, n);
             track.finish(n);
+            for (let s = 0; s < EFFECT_SLOTS; s++) slots[s].push(track.effectMoves.pushes, s * EFFECT_KNOBS);
             for (let i = 0; i < n; i++) {
                 mixLeft[i] += track.left[i];
                 mixRight[i] += track.right[i];

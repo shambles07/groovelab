@@ -396,3 +396,40 @@ test('the picture of the filter shows what the filter does', () => {
         assert.ok(Math.abs(heard - curve(hz)) < .3, `type ${type}, ${slope} dB, ${hz} Hz: ${heard} dB heard, ${curve(hz)} drawn`);
     }
 });
+
+/** What rings on after one short note, through a delay with these knobs */
+function echoes(ms: number, repeats: number, tone: number, seconds: number): Float32Array {
+    const engine = makeEngine({ synth: SYNTH.analog, ampSustain: 0, ampDecay: 60, send1: .7 });
+    engine.handle({ type: 'effect', slot: 0, settings: { kind: EFFECT.delay, knobs: [ms, repeats, tone], sync: false } });
+    render(engine, .3);
+    press(engine, 60);
+    lift(engine, 60);
+    return render(engine, seconds).left;
+}
+for (const [ms, tone] of [[300, 1], [300, .5], [20, 1], [5, 1], [.5, 1], [.5, .5]]) test(`at 100% the echoes of ${ms} ms stay, with the tone at ${tone * 100}%`, () => {
+    const left = echoes(ms, 1, tone, 8), second = (s: number) => loudness(left.subarray(s * RATE, (s + .9) * RATE)), lost = decibels(second(1) / second(7));
+    assert.ok(Math.abs(lost) < 2, `lost ${lost.toFixed(1)} dB in 6 seconds`);
+});
+test('below 100% the echoes still fade', () => {
+    const left = echoes(300, .9, 1, 8), second = (s: number) => loudness(left.subarray(s * RATE, (s + .9) * RATE));
+    assert.ok(second(7) < second(1) / 5, `${second(1)}, then ${second(7)}`);
+});
+test('an endless delay rounds off when you play on, and goes quiet when you turn it down', () => {
+    for (const ms of [.5, 3.1, 300]) {
+        const engine = makeEngine({ synth: SYNTH.analog, send1: 1, level: 1 }), repeats = (amount: number) => engine.handle({ type: 'effect', slot: 0, settings: { kind: EFFECT.delay, knobs: [ms, amount, 1], sync: false } });
+        repeats(1);
+        [36, 43, 48, 55].forEach(note => press(engine, note));
+        assert.ok(loudest(render(engine, 6).left) <= 1);
+        [36, 43, 48, 55].forEach(note => lift(engine, note));
+        const { left } = render(engine, 10), end = left.subarray(9 * RATE);
+        assert.ok(loudest(end) <= 1 && loudness(end) > .05, `${ms} ms`);
+        assert.ok(Math.abs(end.reduce((sum, v) => sum + v, 0) / end.length) < .01, 'no standing offset');
+        repeats(.3);
+        render(engine, 6);
+        assert.ok(loudest(render(engine, .5).left) < .001);
+    }
+});
+test('an echo of 0.5 ms rings at 2000 Hz', () => {
+    const left = echoes(.5, .98, 1, 1).subarray(.1 * RATE);
+    assert.ok(strengthAt(left, 2000) > 10 * strengthAt(left, 1500), `${strengthAt(left, 2000)} against ${strengthAt(left, 1500)}`);
+});

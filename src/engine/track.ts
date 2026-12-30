@@ -10,6 +10,7 @@ import { chokes } from './drums.ts';
 import { makeGenerators } from './synths.ts';
 import { MOST_VOICES, Unison } from './unison.ts';
 import type { Hands } from './modulation.ts';
+import { EffectMoves } from './effect-moves.ts';
 
 /** A drum can ring on under its next hit. Drums have their own voices, so none takes another's */
 const VOICES_PER_PAD = 2;
@@ -30,6 +31,9 @@ export class Track {
     readonly right = new Float32Array(CHUNK);
     /** What goes to each effect */
     readonly buses: Bus[] = Array.from({ length: EFFECT_SLOTS }, () => ({ left: new Float32Array(CHUNK), right: new Float32Array(CHUNK) }));
+
+    /** What this track does to the knobs of the effects */
+    readonly effectMoves: EffectMoves;
 
     /** The track's own sound */
     private readonly own: Patch;
@@ -62,6 +66,7 @@ export class Track {
         this.voices = Array.from({ length: VOICES }, (_, i) => new Voice(sampleRate, seed * 100 + i, this.own, this.hands, generators, this.unison));
         this.newest = this.voices[0];
         this.drive = new Drive(sampleRate);
+        this.effectMoves = new EffectMoves(sampleRate);
     }
 
     /* ---------- Settings and locks ---------- */
@@ -132,6 +137,7 @@ export class Track {
         if (live) this.hands.keys[note] = this.wanted.keys[note] = 0;
         this.newest = chosen;
         chosen.start(++this.serial, note, velocity, live, patch, isDrum ? 0 : place * this.unison.copies);
+        this.effectMoves.start(patch, this.serial);
         return this.serial;
     }
 
@@ -225,6 +231,7 @@ export class Track {
             bus.right.fill(0);
         }
         for (const voice of voices) if (voice.active) voice.render(left, right, n, this.buses);
+        this.effectMoves.advance(n, this.newest.active ? this.newest.patch : own, this.newest, this.hands, now[P.audible] > 0);
         if (now[P.driveAfter]) this.driveWholeTrack(n);
         /* Drums have sent themselves. What the tape adds from here on goes by the track's own sends:
            by taking away what is there now, only the tape is left when all of it is added in finish() */

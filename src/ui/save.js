@@ -34,7 +34,7 @@ const eachStep = (pattern, change) => pattern && pattern.map(track => Object.fro
 
 const packPattern = pattern => pattern && eachStep(pattern, packStep);
 const packProject = () => ({
-    version: 5, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
+    version: 6, bpm: state.bpm, signature: state.signature, swing: state.swing, lastOf: state.lastOf, shared: state.shared, patternAt: state.patternAt,
     tracks: state.tracks.map(({ source, stack, variant, values, alts, parked }) => ({ source, stack, variant, values, alts, parked: parked && { values: parked.values, alts: parked.alts } })),
     sounds: packSounds(), pattern: packPattern(takeOut()),
     waiting: Object.fromEntries(range(PATTERNS).filter(i => state.patterns[i] !== shelf.has[i]).map(i => [i, packPattern(state.patterns[i])])),
@@ -101,13 +101,21 @@ function pushProject(saved) {
     return { ...saved, version: 5, tracks, pattern: pushPattern(saved.pattern, saved), waiting: Object.fromEntries(Object.entries(saved.waiting).map(([i, pattern]) => [i, pushPattern(pattern, saved)])) };
 }
 
+/* Up to version 5 the shortest delay time was 20 ms. The same time now sits higher on the knob */
+function shortenEcho(saved) {
+    const values = { ...saved.shared.values };
+    for (const slot of ['fx1', 'fx2']) { const id = `${slot}-delay`; if (values[id]) values[id] = [toUnit(PAGES[slot].variants[id].params[0], 20 * 75 ** values[id][0]), ...values[id].slice(1)]; }
+    return { ...saved, version: 6, shared: { ...saved.shared, values } };
+}
+
 function unpackProject(saved) {
     const first = structuredClone(FIRST_PROJECT);
     if (saved.version === 1) saved = upgrade(saved);
     if (saved.version === 2) saved = stretchDecay(saved);
     if (saved.version === 3) saved = dropOldLfos(saved);
     if (saved.version === 4) saved = pushProject(saved);
-    if (saved.version !== 5 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
+    if (saved.version === 5) saved = shortenEcho(saved);
+    if (saved.version !== 6 || saved.tracks.length !== TRACKS) throw new Error('unknown version');
     const patterns = shelf.has.map((kept, i) => i in saved.waiting ? eachStep(saved.waiting[i], unpackStep) : kept), patternAt = clamp(saved.patternAt, 0, PATTERNS - 1), now = eachStep(saved.pattern, unpackStep);
     const tracks = first.tracks.map((t, n) => {
         const from = saved.tracks[n], source = from.source === 'drum' ? 'drum' : 'synth', mine = now?.[n], track = fillSound({ source, stack: savedStack(from.stack), variant: known(t.variant, from.variant), ...newSound(source), steps: mine?.[source] ?? emptySteps() }, from);

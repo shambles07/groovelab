@@ -2,7 +2,7 @@
    heard right now. Every track has one for its own sound. A step with a sound of its own
    borrows another, and the notes it starts keep that one until they have faded. */
 
-import { COLUMNS, COLUMN_SETTINGS, FIRST_AMOUNT, FIRST_COLUMN, FIRST_PAD_SETTING, FIRST_SMOOTH, LFOS, P, SETTINGS, SOURCES } from './parameters.ts';
+import { COLUMNS, COLUMN_SETTINGS, FIRST_AMOUNT, FIRST_COLUMN, FIRST_EFFECT_KNOB, FIRST_PAD_SETTING, FIRST_SMOOTH, LFOS, P, SETTINGS, SOURCES } from './parameters.ts';
 import { speedOf } from './lfo.ts';
 import { clamp, glideAmount, mix } from './maths.ts';
 import type { EnvelopeSettings } from './envelope.ts';
@@ -40,6 +40,8 @@ export class Patch {
     readonly mod = envelopeSettings();
     /** Whether the modulation grid does anything */
     moves = false;
+    /** Whether it does anything to the send effects */
+    movesEffects = false;
     /** Marked by the track while a note plays with this */
     sounds = false;
     /** How far each LFO has come that runs on whatever you play, in turns */
@@ -136,13 +138,14 @@ export class Patch {
         for (let i = 0; i < FIRST_SMOOTH; i++) now[i] = target[i];
         for (let i = FIRST_PAD_SETTING; i < FIRST_AMOUNT; i++) now[i] = target[i];
         readEnvelopes(now, amp, mod);
-        this.moves = this.hasRoutes();
+        this.moves = this.hasRoutes(1);
+        this.movesEffects = this.moves && this.hasRoutes(FIRST_EFFECT_KNOB);
     }
 
-    /** Whether anything in the modulation grid is in use */
-    private hasRoutes(): boolean {
+    /** Whether anything in the modulation grid is in use, for targets from this number on */
+    private hasRoutes(from: number): boolean {
         const { now, target } = this;
-        for (let c = 0; c < COLUMNS; c++) if (now[FIRST_COLUMN + c * COLUMN_SETTINGS]) for (let s = 0; s < SOURCES; s++) {
+        for (let c = 0; c < COLUMNS; c++) if (now[FIRST_COLUMN + c * COLUMN_SETTINGS] >= from) for (let s = 0; s < SOURCES; s++) {
             const at = FIRST_AMOUNT + s * COLUMNS + c;
             if (target[at] || Math.abs(now[at]) > 1e-5) return true;
         }

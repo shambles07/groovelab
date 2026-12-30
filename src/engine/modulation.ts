@@ -2,7 +2,7 @@
    key, the wheel, and velocity with touch. Eight columns are what they move. Every note has its own LFOs
    and envelopes, so every note also needs its own copy of the settings they move. */
 
-import { COLUMNS, COLUMN_SETTINGS, FIRST_AMOUNT, FIRST_COLUMN, FIRST_LFO, FIRST_PAD_SETTING, LFOS, P, PAD_SETTINGS, PITCH, SETTINGS, SOURCES, TOUCH, TOUCH_MODE } from './parameters.ts';
+import { COLUMNS, COLUMN_SETTINGS, FIRST_AMOUNT, FIRST_COLUMN, FIRST_EFFECT_KNOB, FIRST_LFO, FIRST_PAD_SETTING, LFOS, P, PAD_SETTINGS, PITCH, SETTINGS, SOURCES, TOUCH, TOUCH_MODE } from './parameters.ts';
 import { clamp, glideAmount } from './maths.ts';
 import type { Envelope } from './envelope.ts';
 import { Lfo } from './lfo.ts';
@@ -43,7 +43,8 @@ export class Modulation {
     private readonly movedKnobs = new Float64Array(4);
     private readonly movedAmp = envelopeSettings();
     private readonly movedMod = envelopeSettings();
-    private readonly sources = new Float64Array(SOURCES);
+    /** Where the seven sources are, while anything uses them */
+    readonly sources = new Float64Array(SOURCES);
     private readonly pushes = new Float64Array(COLUMNS);
     private readonly sampleRate: number;
     private readonly hands: Hands;
@@ -125,7 +126,8 @@ export class Modulation {
         moved.set(now);
         for (let c = 0; c < COLUMNS; c++) {
             const at = FIRST_COLUMN + c * COLUMN_SETTINGS, target = now[at];
-            if (!target) continue;
+            /* The effects are no part of a note. The track moves those, in effect-moves.ts */
+            if (!target || target >= FIRST_EFFECT_KNOB) continue;
             let wanted = 0;
             for (let s = 0; s < SOURCES; s++) wanted += now[FIRST_AMOUNT + s * COLUMNS + c] * sources[s];
             pushes[c] += (wanted - pushes[c]) * follow;
