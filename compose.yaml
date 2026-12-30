@@ -1,13 +1,15 @@
-# Start it with "make up", which fills in the name of this computer.
+# Start it with "make up" or "make public", which fill in the names and ports.
 
 services:
     humdrum:
         build: .
         image: humdrum
         restart: unless-stopped
+        # "home" makes its own certificate for your network, "public" gets a real one for the internet
+        command: caddy run --config /etc/caddy/${HUMDRUM_SITE:-home}.Caddyfile --adapter caddyfile
         ports:
-            - "${HUMDRUM_HTTPS_PORT:-8443}:443"
-            - "${HUMDRUM_HTTP_PORT:-8080}:80"
+            - "${BIND:-0.0.0.0}:${HUMDRUM_HTTPS_PORT:-8443}:443"
+            - "${BIND:-0.0.0.0}:${HUMDRUM_HTTP_PORT:-8080}:80"
         environment:
             HUMDRUM_HOST: ${HUMDRUM_HOST:-localhost}
             HUMDRUM_HTTPS_PORT: ${HUMDRUM_HTTPS_PORT:-8443}

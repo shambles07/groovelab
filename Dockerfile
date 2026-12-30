@@ -11,7 +11,8 @@ COPY src src
 RUN npm run --silent build
 
 FROM caddy:2-alpine
-COPY docker/Caddyfile /etc/caddy/Caddyfile
+COPY docker/home.Caddyfile docker/public.Caddyfile /etc/caddy/
 COPY docker/index.html /srv/help/index.html
 COPY --from=build /app/dist /srv/humdrum
+CMD ["caddy", "run", "--config", "/etc/caddy/home.Caddyfile", "--adapter", "caddyfile"]
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://localhost/ || exit 1

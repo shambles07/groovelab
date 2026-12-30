@@ -1,0 +1,21 @@
+# humdrum on the internet, under a name of your own. Caddy gets a real certificate for that
+# name by itself, and renews it. For that, the name has to point to this computer, and
+# ports 80 and 443 have to be reachable from outside.
+
+{
+	admin off
+}
+
+{$HUMDRUM_HOST} {
+	root * /srv/humdrum
+	encode gzip
+	# Always look for a newer version, but do not download the same one twice
+	header Cache-Control no-cache
+	header X-Content-Type-Options nosniff
+	file_server
+}
+
+# Docker asks here whether all is well. Nobody outside can: it only answers to this name
+http://localhost {
+	respond "ok"
+}
