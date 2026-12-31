@@ -1,0 +1,27 @@
+/* The MIDI drawer and Learn */
+.drawer.midi { right: 1.6em; top: 6.8em; width: max(350px, 48em); max-width: 97%; transform: translateY(-1em); }
+.midi header { display: flex; align-items: center; justify-content: center; position: relative; min-height: max(30px, 2.8em); } .drawer.midi h2 { margin: 0; }
+.midi .shut { position: absolute; right: 0; width: max(28px, 2.8em); height: max(26px, 2.6em); display: grid; place-items: center; }
+.midi p { margin: .4em 0; text-align: center; font-size: max(12px, 1.2em); } .midi p:empty { display: none; }
+.midi .line > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.midi .chips { display: flex; gap: .5em; flex: none; }
+.midi .chip { flex: none; min-height: max(28px, 2.3em); padding: 0 .9em; font-size: max(12px, 1.1em); font-weight: 500; background: var(--panel); border: var(--edge); border-radius: 2em; display: grid; place-items: center; white-space: nowrap; }
+.midi .chip.lit { background: var(--c); color: #1b1b1b; } .midi .chip svg { width: 1.1em; height: 1.1em; }
+.linklist { max-height: max(180px, 24em); overflow-y: auto; }
+
+/* Where the hardware stands while it has not reached the control yet: a dot on the ring */
+.offhand .knob { position: relative; }
+.offhand .knob::after { content: ''; position: absolute; inset: 0; rotate: var(--hand); background: radial-gradient(circle at 50% 8.3%, var(--panel) 0 3.5%, var(--ink) 4% 7%, transparent 7.6%); pointer-events: none; }
+
+/* Learning: everything that can be linked has a dashed ring. A number is the control it is linked to */
+.learnbar { display: none; position: absolute; z-index: 9; left: 50%; bottom: .8em; translate: -50% 0; width: max-content; max-width: 96%; align-items: center; gap: 1em; padding: .8em 1.2em; background: var(--ink); color: var(--face); border-radius: var(--r); font-size: max(13px, 1.2em); font-weight: 500; }
+.learning .learnbar { display: flex; } .learnbar .alt { flex: none; width: auto; min-height: 30px; padding: 0 1em; color: var(--ink); font-size: 1em; } .learnbar .alt[hidden] { display: none; }
+.linkable { position: relative; outline: 2px dashed var(--ink); outline-offset: -2px; cursor: pointer; } .linkable * { cursor: pointer; }
+.crossing.linkable, .strip6 .linkable { outline-width: 1px; }
+
+.linked::before { content: attr(data-linked); position: absolute; z-index: 3; left: 2px; top: 2px; padding: 0 4px; background: var(--ink); color: var(--face); border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.5; font-style: normal; pointer-events: none; }
+.narrow .drawer.midi { left: 1em; right: 1em; width: auto; top: 7.4em; }
+button.linkable { outline-offset: -.5em; } .strip6 button.linkable { outline-offset: -2px; } .linkable.chosenlink.chosenlink { outline: max(3px, .35em) solid var(--ink); outline-offset: 0; } .learning .tip { display: none; }
+.drawer.midi .chips .chip { min-height: max(26px, 2.2em); font-size: max(12px, 1.15em); } .drawer.midi .shut { border: 0; box-shadow: none; background: none; }
+/* With many devices the list of links gives way, and scrolls */
+.drawer.midi { display: flex; flex-direction: column; max-height: calc(100vh - max(100px, 9.6em)); } .drawer.midi > * { flex: none; } .drawer.midi > .linklist { flex: 0 1 auto; min-height: 0; }

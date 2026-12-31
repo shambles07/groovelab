@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Groovebox design directions</title>
+<meta name="claude:search" content="Three clickable design directions for a browser groovebox, shown as full devices with a live synth screen, four colour-coded encoders, a step sequencer, transport and an on-screen keyboard. Switch between Block, Orbit and Ribbon, turn encoders and watch the drawing change, then compare the trade-offs. A silent interface mock-up, prototype or wireframe for a synth, sampler and tape instrument.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Rubik:wght@400;500;600&family=Urbanist:wght@500;600;700&display=swap">
+<style>
+/* ---------- Page ------------------------------------------------------- */
+* { box-sizing: border-box; min-width: 0; }
+body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 16px/1.5 var(--font); overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+svg { display: block; }
+kbd { font: inherit; }
+
+/* One palette per direction. --c0 to --c3 are the four encoder colours. */
+body.block {
+    --page: #f5c63c; --ink: #23211c; --body: #fbfaf6; --panel: #ece9df; --key: #ffffff; --key-dark: #2e2b25;
+    --screen: #15352e; --screen-ink: #eaf5ec; --focus: #15352e; --lit: #ff5a3c;
+    --c0: #ff6a4d; --c1: #ffa5cb; --c2: #6cc5ff; --c3: #ffd94a;
+    --font: Rubik, system-ui, sans-serif; color-scheme: light;
+}
+body.orbit {
+    --page: #0d3f47; --ink: #eaf6f3; --body: #0d3f47; --panel: #165560; --key: #dff1ec; --key-dark: #072a31;
+    --screen: #072a31; --screen-ink: #eaf6f3; --focus: #ffe08a; --lit: #ffe08a;
+    --c0: #ff8fa3; --c1: #ffe08a; --c2: #7fe0d4; --c3: #c5b4ff;
+    --font: Urbanist, system-ui, sans-serif; color-scheme: dark;
+}
+body.ribbon {
+    --page: #ffffff; --ink: #111111; --body: #ffffff; --panel: #efefef; --key: #ffffff; --key-dark: #111111;
+    --screen: #ffffff; --screen-ink: #111111; --focus: #2a4bff; --lit: #ff3b30;
+    --c0: #ff3b30; --c1: #2a4bff; --c2: #ffc400; --c3: #00995f;
+    --font: Archivo, system-ui, sans-serif; color-scheme: light;
+}
+
+.bar { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; padding: 8px 16px; max-width: 1392px; margin: auto; }
+.bar h1 { font-size: 17px; line-height: 1.2; margin: 0; font-weight: 600; }
+.bar p { margin: 0 0 0 auto; font-size: 14px; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { min-height: 44px; padding: 0 16px; border-radius: 22px; font-weight: 600; }
+.tabs [aria-selected=true] { background: var(--ink); color: var(--page); }
+
+/* ---------- Device: every size is in em, and script sets 1em = width/100 --- */
+.device { width: 100em; margin: 0 auto; position: relative; user-select: none; -webkit-user-select: none; }
+.device button, .device .knob, .device .key { touch-action: none; }
+.small { font-size: max(12px, 1.35em); line-height: 1.2; }
+
+.screen { position: relative; overflow: hidden; background: var(--screen); color: var(--screen-ink); }
+.screen > svg { width: 100%; height: 100%; }
+.head { position: absolute; display: flex; align-items: center; z-index: 1; font-weight: 600; }
+.engine { display: flex; align-items: center; }
+.engine button { width: max(32px, 3.4em); height: max(36px, 3.6em); display: grid; place-items: center; }
+.engine svg { width: 1.6em; }
+.engine span { font-size: max(14px, 1.7em); text-align: center; min-width: 4.2em; }
+.tape { display: flex; align-items: center; gap: .6em; min-height: max(36px, 3.6em); }
+.tape svg { width: max(26px, 3.2em); }
+.tape b { font-size: max(12px, 1.35em); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.recording .tape { color: var(--lit); }
+
+/* Keycap chips: show which computer key operates a control */
+.chip {
+    display: inline-grid; place-items: center; min-width: 1.7em; height: 1.6em; padding: 0 .35em;
+    font-size: max(10px, 1.05em); font-weight: 600; line-height: 1; border-radius: .35em;
+    border: 1px solid currentColor; opacity: .62; pointer-events: none;
+}
+.no-chips .chip { display: none; }
+
+/* Encoders */
+.enc { position: relative; }
+.knob { cursor: grab; border-radius: 50%; }
+.knob:active { cursor: grabbing; }
+.enc .name { font-weight: 500; }
+.val { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; min-height: 32px; touch-action: manipulation; }
+.val input {
+    width: 5.5em; font: inherit; font-size: 16px; color: inherit; background: transparent; padding: 0;
+    border: 0; border-bottom: 2px solid currentColor; outline: 0; text-align: inherit;
+}
+.off .enc { opacity: .28; pointer-events: none; }
+
+/* Buttons shared by all directions */
+.btn { display: grid; place-items: center; align-content: center; gap: .35em; position: relative; }
+.btn svg { width: max(20px, 2.3em); }
+.btn[aria-pressed=true] .chip, .btn.on .chip { opacity: .8; }
+.play.on svg { animation: beat .5s ease-in-out infinite alternate; }
+.rec svg { color: var(--lit); }
+.rec.on svg { animation: beat .4s ease-in-out infinite alternate; }
+@keyframes beat { to { transform: scale(1.16); } }
+
+/* Keyboard */
+.kbd { position: relative; }
+.key { position: absolute; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: pointer; }
+.key.white { bottom: 0; top: 0; width: 9.6%; background: var(--key); color: var(--key-text, #23211c); padding-bottom: .8em; }
+.key.black { top: 0; height: 58%; width: 7%; background: var(--key-dark); color: #fff; z-index: 1; padding-bottom: .6em; }
+.key.stub { top: 0; height: 21%; width: 6%; background: var(--panel); border-radius: 0 0 .9em .9em; z-index: 1; cursor: default; pointer-events: none; justify-content: center; }
+.cap { display: flex; align-items: center; gap: .4em; pointer-events: none; }
+.cap i { font-style: normal; font-size: max(11px, 1.2em); font-weight: 600; }
+.black .cap { flex-direction: column; } .cap i { white-space: nowrap; }
+.cap.set i { color: var(--mark); }
+.no-chips .key.stub { visibility: hidden; }
+.keys-on .key:not(.stub) .chip { opacity: 1; background: var(--c1); color: #111; border-color: transparent; }
+.key.down { filter: brightness(.86); }
+.key.black.down { filter: brightness(1.7); }
+.side { display: grid; gap: .8em; }
+
+/* ---------- A. Block: chunky tiles, knobs beside the screen, steps always out --- */
+.block .device { padding: 2.4em; background: var(--body); border-radius: 3.4em; box-shadow: 0 .9em 0 #c79a1a; }
+.block .device { display: grid; gap: 1.2em; grid-template: 30em 6.6em 5.4em 13.4em / 60em 1fr; grid-template-areas: "screen encs" "nav nav" "steps steps" "kb kb"; }
+.block .screen { grid-area: screen; border-radius: 2em; }
+.block .head.l { left: 1em; top: .8em; } .block .head.r { right: 1.6em; top: .8em; }
+.block .encs { grid-area: encs; display: grid; grid-template-columns: 1fr 1fr; gap: 1.2em; }
+.block .enc { background: var(--panel); border-radius: 2em; display: grid; justify-items: center; align-content: center; padding: .4em; }
+.block .knob { width: 8.6em; height: 8.6em; }
+.block .enc .name { font-size: max(12px, 1.3em); margin-top: .2em; } .block .val { font-size: max(14px, 1.7em); min-width: 44px; line-height: 1.1; }
+.block .enc > .chip { position: absolute; left: 1.1em; top: 1.1em; }
+.block .enc.sel { box-shadow: inset 0 0 0 .25em var(--c); }
+.block .nav { grid-area: nav; display: grid; grid-template-columns: repeat(4, 1fr) .4em repeat(5, 1fr) .4em repeat(3, 1fr); gap: .8em; }
+.block .btn { background: var(--panel); border-radius: 1.4em; }
+.block .btn small { font-size: max(11px, 1.15em); font-weight: 500; }
+.block .btn .chip { position: absolute; right: .5em; top: .5em; font-size: max(9px, .9em); }
+.block .tr { justify-items: start; padding-left: 1.1em; }
+.block .btn[aria-pressed=true] { background: var(--screen); color: var(--screen-ink); }
+.block .play.on { background: #bfe3b4; } .block .rec.on { background: #ffd3c8; }
+.block .steps { grid-area: steps; display: grid; grid-template-columns: repeat(16, 1fr); gap: .6em; }
+.block .step { background: var(--panel); border-radius: 1.1em; position: relative; display: grid; place-items: center; font-size: 1em; }
+.block .step:nth-child(4n+1):not(:first-child) { margin-left: .5em; }
+.block .step i { width: 2.2em; height: 2.2em; border-radius: .7em; background: #d5d0c1; transition: transform .12s; }
+.block .step.on i { background: var(--lit); transform: scale(1.25); }
+.block .step.now { background: var(--ink); } .block .step.cur { box-shadow: inset 0 0 0 .2em var(--ink); }
+.block .kb { grid-area: kb; display: grid; grid-template-columns: 10em 1fr; gap: 1.2em; }
+.block .side .btn { border-radius: 1.4em; }
+.block .side { grid-template: 1.3fr 1fr / 1fr 1fr; } .block .side .keysmode { grid-column: 1 / 3; }
+.block .side .keysmode.on { background: var(--c1); color: var(--ink); }
+.block .key.white { border-radius: 1.2em; box-shadow: inset 0 0 0 1px #d8d3c5, 0 .4em 0 #d8d3c5; }
+.block .key.black { border-radius: 0 0 1.1em 1.1em; } .block .key.stub { color: #6b6657; }
+.block { --mark: #d13e20; } .block .key.black { --mark: #ff9c86; }
+
+/* ---------- B. Orbit: round picture, steps circle it, encoders under the thumbs --- */
+.orbit .device { height: 58em; }
+.orbit .screen { position: absolute; left: 29.5em; top: 0; width: 41em; height: 41em; border-radius: 50%; overflow: visible; background: none; }
+.orbit .head.l { left: 50%; top: 7em; transform: translateX(-50%); }
+.orbit .head.r { position: static; background: var(--panel); border-radius: 2.4em; height: 8.6em; justify-content: center; }
+.orbit .tape { flex-direction: column; } .orbit .tape b { white-space: pre-line; text-align: center; }
+.orbit .engine span { min-width: 4.4em; }
+.orbit .pages { position: absolute; left: 50%; bottom: 5.2em; transform: translateX(-50%); display: flex; gap: .3em; z-index: 1; }
+.orbit .pages .btn { width: max(30px, 4.2em); height: max(36px, 4.6em); border-radius: 1.6em; } .orbit .pages small, .orbit .pages .chip { display: none; }
+.orbit .pages [aria-pressed=true] { background: var(--ink); color: var(--screen); }
+.orbit .ringstep { cursor: pointer; touch-action: none; }
+.orbit .enc { position: absolute; width: 17em; text-align: center; }
+.orbit .enc .knob { width: 12em; height: 12em; margin: 0 auto; }
+.orbit .enc:nth-child(1) { left: 11em; top: 1em; } .orbit .enc:nth-child(3) { left: 11em; top: 21em; }
+.orbit .enc:nth-child(2) { right: 11em; top: 1em; } .orbit .enc:nth-child(4) { right: 11em; top: 21em; }
+.orbit .enc .name { display: block; font-size: max(12px, 1.45em); color: var(--c); font-weight: 600; margin-top: .2em; } .orbit .val { font-size: max(16px, 2.2em); line-height: 1; }
+.orbit .enc > .chip { position: absolute; left: 1em; top: .6em; }
+.orbit .enc.sel .name { text-decoration: underline; text-decoration-thickness: .16em; text-underline-offset: .25em; }
+.orbit .modes, .orbit .transport { position: absolute; top: 1em; width: 8.4em; display: grid; gap: 1em; }
+.orbit .modes { left: 1em; } .orbit .transport { right: 1em; }
+.orbit .modes .btn { height: 8.6em; } .orbit .transport .btn { height: 8.6em; }
+.orbit .btn { border-radius: 2.4em; background: var(--panel); } .orbit .btn small { font-size: max(11px, 1.2em); font-weight: 600; }
+.orbit .btn[aria-pressed=true] { background: var(--ink); color: var(--screen); }
+.orbit .pages .btn:not([aria-pressed=true]) { background: none; }
+.orbit .btn.on { box-shadow: inset 0 0 0 .3em var(--lit); }
+.orbit .kb { position: absolute; left: 1em; right: 1em; bottom: 0; height: 14.6em; display: grid; grid-template-columns: 1fr 9em; gap: 1.4em; }
+.orbit .side { grid-template: 1.4fr 1fr / 1fr 1fr; } .orbit .side .keysmode { grid-column: 1 / 3; } .orbit .side .btn { border-radius: 1.8em; }
+.orbit .key.white { border-radius: 2.4em; } .orbit .key.black { border-radius: 2em; box-shadow: 0 0 0 .35em var(--body); height: 56%; }
+.orbit { --mark: #a01f3d; } .orbit .key.black, .orbit .key.stub { --mark: #ffe08a; }
+.orbit .key.stub { color: var(--ink); border-radius: 1.4em; box-shadow: 0 0 0 .35em var(--body); }
+
+/* ---------- C. Ribbon: the signal path is the menu, wide rollers under a wide picture --- */
+.ribbon .device { display: grid; gap: 0; grid-template: 9em 27em 9.4em 14.6em / 100%; border: .35em solid var(--ink); }
+.ribbon .path { display: grid; grid-template-columns: repeat(9, 1fr); border-bottom: .35em solid var(--ink); }
+.ribbon .path .btn { gap: .5em; border-right: 1px solid #c9c9c9; }
+.ribbon .path .btn svg { width: 80%; height: 2.7em; } .ribbon .path .btn.icon svg { width: 2.7em; }
+.ribbon .path .btn small { font-size: max(11px, 1.25em); font-weight: 700; white-space: nowrap; }
+.ribbon .path .chip { position: absolute; left: .4em; top: .4em; font-size: max(9px, .85em); opacity: .5; border: 0; }
+.ribbon .path .btn[aria-pressed=true] { background: var(--ink); color: #fff; }
+.ribbon .path .btn[aria-pressed=true] svg { background: #fff; color: #111; } .ribbon .path .btn.icon[aria-pressed=true] svg { background: none; color: #fff; }
+.ribbon .path .motion { border-right: 0; border-left: .35em solid var(--ink); margin-left: -1px; }
+.ribbon .screen { display: grid; grid-template-rows: 1fr 5em; }
+.ribbon .head.l { left: .6em; top: .3em; background: #fff; } .ribbon .head.r { right: 1.4em; top: .3em; background: #fff; padding-left: .6em; }
+.ribbon .steps { display: grid; grid-template-columns: repeat(16, 1fr); border-top: 1px solid var(--ink); }
+.ribbon .step { border-right: 1px solid #c9c9c9; position: relative; } .ribbon .step:nth-child(4n) { border-right-color: var(--ink); }
+.ribbon .step i { position: absolute; left: 0; bottom: 0; width: 72%; height: 0; background: var(--ink); transition: height .12s; }
+.ribbon .step.on i { height: var(--h); } .ribbon .step.now { background: #ffe58a; } .ribbon .step.now i { background: var(--lit); }
+.ribbon .step.cur::after { content: ""; position: absolute; inset: 0 0 auto; height: .4em; background: var(--ink); }
+.ribbon .encs { display: grid; grid-template-columns: repeat(4, 1fr); border-block: .35em solid var(--ink); }
+.ribbon .enc { background: var(--c); color: #fff; overflow: hidden; } .ribbon .enc:nth-child(3) { color: #111; }
+.ribbon .knob { position: absolute; inset: 0; border-radius: 0; cursor: ew-resize; }
+.ribbon .knob::before { content: ""; position: absolute; inset: 62% 0 0; background: linear-gradient(90deg, currentColor .28em, transparent 0) var(--roll, 0) 0 / 1.6em 100%; opacity: .8; }
+.ribbon .enc .name, .ribbon .val { position: absolute; top: .55em; }
+.ribbon .enc .name { left: 1em; font-size: max(13px, 1.6em); font-weight: 700; pointer-events: none; }
+.ribbon .val { right: .6em; font-size: max(15px, 2em); font-weight: 700; top: .2em; min-width: 2em; text-align: right; }
+.ribbon .enc > .chip { position: absolute; left: 1.4em; top: 2.75em; opacity: .85; }
+.ribbon .enc.sel .knob::before { opacity: 1; inset: 54% 0 0; }
+.ribbon .kb { display: grid; grid-template-columns: 24em 1fr; }
+.ribbon .side { gap: 0; grid-template: 1.35fr 1fr / repeat(6, 1fr); border-right: .35em solid var(--ink); }
+.ribbon .side .btn { border-right: 1px solid #c9c9c9; border-bottom: 1px solid #c9c9c9; } .ribbon .side small { font-size: max(11px, 1.2em); font-weight: 700; }
+.ribbon .side .play, .ribbon .side .stop, .ribbon .side .rec { grid-column: span 2; order: -1; } .ribbon .side .keysmode { grid-column: span 4; }
+.ribbon .side .chip { position: absolute; right: .3em; top: .4em; border: 0; font-size: max(9px, .9em); }
+.ribbon .btn.on { background: #ffe58a; } .ribbon .side .keysmode.on { background: var(--c1); color: #fff; }
+.ribbon .key.white { width: 10%; border-right: 1px solid var(--ink); } .ribbon .key.black { height: 56%; }
+.ribbon .key.stub { color: #555; }
+.ribbon { --mark: #d3200f; } .ribbon .key.black { --mark: #ff9d96; }
+.ribbon.keys-on .key:not(.stub) .chip { background: var(--c1); color: #fff; }
+
+/* ---------- Beside a chat (640 to 900px): no keycaps on the small buttons --- */
+.compact .btn .chip, .compact .enc > .chip { display: none; }
+.compact.block .tr { justify-items: center; padding-left: 0; }
+.compact.block .knob { width: 5.4em; height: 5.4em; }
+
+/* ---------- Phone-width fallback: 1em = width/50, everything stacked --- */
+.narrow .device { width: 50em; }
+.narrow.block .device { padding: 1.6em; grid-template: 25em 15em auto 10em 17em / 100%; grid-template-areas: "screen" "encs" "nav" "steps" "kb"; }
+.narrow .encs { grid-template-columns: repeat(4, 1fr); }
+.narrow.block .encs { grid-template-columns: repeat(4, 1fr); gap: .8em; } .narrow.block .knob { width: 6.4em; height: 6.4em; }
+.narrow.block .nav { grid-template-columns: repeat(12, 1fr); } .narrow.block .nav hr { display: none; }
+.narrow.block .nav .btn { height: 6.6em; grid-column: span 3; } .narrow.block .nav .page { grid-column: span 4; } .narrow.block .nav .tr { grid-column: span 4; }
+.narrow.block .nav .page:nth-of-type(n+8) { grid-column: span 6; }
+.narrow.block .steps { grid-template-columns: repeat(8, 1fr); } .narrow.block .step:nth-child(4n+1) { margin-left: 0 !important; }
+.narrow.block .kb, .narrow.orbit .kb, .narrow.ribbon .kb { grid-template-columns: 1fr; grid-template-rows: 5.6em 1fr; gap: .8em; }
+.narrow .side { grid-template: 1fr / 2fr 1fr 1fr !important; grid-column: auto; order: -1; } .narrow .side .keysmode { grid-column: auto !important; }
+.narrow.orbit .device { height: 104em; } .narrow.orbit .screen { left: 4em; top: 8em; }
+.narrow.orbit .modes { left: 0; top: 0; width: 50em; grid-template-columns: repeat(4, 1fr); } .narrow.orbit .modes .btn { height: 6.6em; }
+.narrow.orbit .transport { left: 0; top: 68em; width: 50em; grid-template-columns: repeat(4, 1fr); } .narrow.orbit .head.r { height: 8.6em; } .narrow.orbit .transport .btn { height: 8.6em; }
+.narrow.orbit .enc { width: 12em; top: 50em !important; } .narrow.orbit .enc .knob { width: 9em; height: 9em; }
+.narrow.orbit .enc:nth-child(1) { left: 0; } .narrow.orbit .enc:nth-child(2) { left: 12.6em; } .narrow.orbit .enc:nth-child(3) { left: 25.2em; } .narrow.orbit .enc:nth-child(4) { left: 37.8em; }
+.narrow.orbit .kb { left: 0; right: 0; height: 26em; } .narrow.orbit .kb .kbd { grid-row: 2; }
+.narrow.ribbon .device { grid-template: 9em 26em 11em 28em / 100%; } .narrow.ribbon .path { grid-template-columns: repeat(9, 10em); overflow-x: auto; } .narrow.ribbon .path .btn { touch-action: pan-x; }
+.narrow.ribbon .kb { grid-template-rows: 12em 1fr; gap: 0; } .narrow.ribbon .side { grid-template: 1fr 1fr / repeat(6, 1fr) !important; border-right: 0; border-bottom: .35em solid var(--ink); } .narrow.ribbon .side .keysmode { grid-column: span 4 !important; }
+.narrow.ribbon .val { top: 1.5em; left: .7em; right: auto; text-align: left; } .narrow.ribbon .knob::before { inset: 74% 0 0 !important; }
+.narrow .chip { display: none; } .narrow .key.stub { visibility: hidden; }
+
+/* ---------- Comparison under the device --- */
+.compare { max-width: 1240px; margin: 0 auto; padding: 40px 16px 64px; }
+.compare h2 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.1; margin: 0 0 6px; font-weight: 600; }
+.compare > p { margin: 0 0 24px; max-width: 66ch; }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.cols section { border-top: 4px solid var(--ink); padding-top: 12px; }
+.cols h3 { margin: 0; font-size: 22px; } .cols dl { margin: 0; } .cols dt { font-weight: 600; margin-top: 12px; } .cols dd { margin: 0; }
+.cols section.current { border-top-width: 12px; padding-top: 4px; }
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr; } .bar p { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body class="block">
+<header class="bar">
+    <h1>Pick a direction</h1>
+    <div class="tabs" role="tablist" aria-label="Design direction"></div>
+    <p>Silent mock-up. Press Space, then turn an encoder.</p>
+</header>
+<main>
+    <div class="device" id="device"></div>
+    <div class="compare">
+        <h2>What you are choosing between</h2>
+        <p>All three do the same job with the same four encoders and the same shortcuts. They disagree about where your hands go, how you reach the next page, and where the pattern lives.</p>
+        <div class="cols" id="compare"></div>
+    </div>
+</main>
+
+<script>
+{
+'use strict';
+
+/* ======================================================================
+   Helpers
+   ====================================================================== */
+const TAU = Math.PI * 2;
+const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+const mix = (a, b, t) => a + (b - a) * t;
+const range = n => [...Array(n).keys()];
+const r1 = x => Math.round(x * 10) / 10;
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/* ======================================================================
+   Parameters. Values are stored as 0..1; the table says how to print them.
+   ====================================================================== */
+const percent = (name, start) => ({ name, lo: 0, hi: 100, unit: '%', start });
+const log = (name, lo, hi, unit, start) => ({ name, lo, hi, unit, start, log: true });
+const stepped = (name, lo, hi, step, unit, start) => ({ name, lo, hi, step, unit, start });
+
+const ENGINES = [
+    { id: 'analog', name: 'Analog', params: [percent('Shape', .3), percent('Detune', .35), percent('Sub', .4), percent('Width', .55)] },
+    { id: 'fm', name: 'Two-op', params: [stepped('Ratio', .5, 8, .5, ':1', .4), percent('Depth', .5), percent('Feedback', .3), percent('Width', .5)] },
+    { id: 'string', name: 'String', params: [percent('Pluck', .28), percent('Bright', .5), log('Decay', 100, 8000, 'ms', .6), percent('Width', .5)] },
+];
+const PAGES = {
+    filter: { name: 'Filter', params: [log('Cutoff', 30, 18000, 'Hz', .62), percent('Peak', .4), stepped('Slope', 6, 24, 6, 'dB', .67), percent('Envelope', .35)] },
+    envelope: { name: 'Envelope', params: [log('Attack', 1, 4000, 'ms', .2), log('Decay', 1, 4000, 'ms', .6), percent('Sustain', .5), log('Release', 1, 6000, 'ms', .65)] },
+    fx1: { name: 'FX 1', title: 'Delay', params: [log('Time', 20, 1500, 'ms', .65), percent('Repeats', .55), percent('Tone', .5), percent('Mix', .4)] },
+    fx2: { name: 'FX 2', title: 'Reverb', params: [percent('Size', .7), log('Decay', 400, 6000, 'ms', .55), percent('Tone', .45), percent('Mix', .35)] },
+    motion: { name: 'Motion', title: 'LFO 1', params: [log('Rate', .05, 1100, 'Hz', .4), percent('Shape', .1), percent('Fade in', .3), percent('Amount', .6)] },
+};
+const MODES = { synth: 'Synth', drum: 'Drum', tape: 'Tape', mixer: 'Mixer' };
+
+const toReal = (p, v) => {
+    const real = p.log ? p.lo * (p.hi / p.lo) ** v : mix(p.lo, p.hi, v);
+    return p.step ? Math.round(real / p.step) * p.step : real;
+};
+const toUnit = (p, real) => clamp(p.log ? Math.log(Math.max(real, 1e-6) / p.lo) / Math.log(p.hi / p.lo) : (real - p.lo) / (p.hi - p.lo));
+
+function print(p, v) {
+    const real = toReal(p, v);
+    if (p.unit === 'ms' && real >= 1000) return `${(real / 1000).toFixed(2)} s`;
+    if (p.unit === 'Hz' && real >= 1000) return `${(real / 1000).toFixed(1)} kHz`;
+    const digits = p.unit === '%' ? 0 : real < 10 && !(p.step >= 1) ? (p.step ? 1 : 2) : 0;
+    return `${real.toFixed(digits)}${p.unit === '%' || p.unit === ':1' ? '' : ' '}${p.unit}`;
+}
+function parse(p, text) {
+    const match = text.trim().toLowerCase().replace(',', '.').match(/^(-?[\d.]+)\s*(k|s$)?/);
+    if (!match || Number.isNaN(+match[1])) return null;
+    return toUnit(p, +match[1] * (match[2] ? 1000 : 1));
+}
+
+/* ======================================================================
+   State
+   ====================================================================== */
+const startValues = params => params.map(p => p.start);
+const pattern = [0, , 7, , 3, , , 10, 0, , 12, , 7, , 3, 5];
+const state = {
+    dir: 'block', mode: 'synth', page: 'sound', engine: 0, encoder: 0,
+    keysMode: false, playing: false, recording: false, octave: 0, track: 0, bpm: 104,
+    step: -1, cursor: 0, lastNote: 0, tapeTime: 0,
+    steps: range(16).map(i => ({ on: pattern[i] !== undefined, note: pattern[i] ?? 0 })),
+    values: Object.fromEntries([...ENGINES.map(e => [e.id, startValues(e.params)]), ...Object.entries(PAGES).map(([id, p]) => [id, startValues(p.params)])]),
+};
+/* What is drawn: eased copies of the values, plus the energy of the last note. */
+const shown = structuredClone(state.values);
+const live = { energy: 0, phase: 0, clock: 0, held: new Set() };
+const history = [];
+
+const pageKey = () => state.page === 'sound' ? ENGINES[state.engine].id : state.page;
+const pageParams = () => state.page === 'sound' ? ENGINES[state.engine].params : PAGES[state.page].params;
+
+/* ======================================================================
+   Drawings. Each returns SVG text. Colour n belongs to encoder n, always.
+   v: four values 0..1, e: note energy 0..1, t: slow phase
+   ====================================================================== */
+const C = i => `var(--c${i})`;
+const wave = (x, shape) => {
+    const f = x - Math.floor(x);
+    const sine = Math.sin(TAU * f), saw = 1 - 2 * f, square = Math.tanh(7 * sine);
+    return shape < .5 ? mix(sine, saw, shape * 2) : mix(saw, square, shape * 2 - 1);
+};
+const line = (n, point) => range(n + 1).map(i => { const [x, y] = point(i / n); return `${i ? 'L' : 'M'}${r1(x)} ${r1(y)}`; }).join('');
+const circle = (x, y, r, fill, more = '') => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(Math.max(0, r))}" fill="${fill}" ${more}/>`;
+const rect = (x, y, w, h, fill, more = '') => `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(Math.max(0, w))}" height="${r1(Math.max(0, h))}" fill="${fill}" ${more}/>`;
+const stroke = (d, colour, width, more = '') => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
+const arc = (r, from, to) => line(24, k => [r * Math.cos(mix(from, to, k)), r * Math.sin(mix(from, to, k))]);
+
+/* A. Block draws things: a landscape, a machine, an instrument. 600 x 300 */
+const blockArt = {
+    analog([shape, detune, sub, width], e, t) {
+        const hill = (offset, base, height) => `${line(150, k => [k * 600, base - height * wave(k * 3 + offset, shape)])}L600 300L0 300Z`;
+        const sea = 300 - 14 - sub * 92;
+        return range(14).map(i => circle((i * 83 + 40) % 600, 62 + (i * 37) % 80, 1.6, 'var(--screen-ink)', 'opacity=".5"')).join('')
+            + [-1, 1].map(s => circle(300 + s * width * 235, 92 - e * 10, 24 + e * 5, C(3))).join('')
+            + `<path d="${hill(.05 + detune * .3, 178, 50 + e * 14)}" fill="${C(1)}"/>`
+            + `<path d="${hill(0, 206, 50 + e * 22)}" fill="${C(0)}"/>`
+            + `<path d="${line(60, k => [k * 600, sea + (3 + e * 6) * Math.sin(k * 26 + t * 2)])}L600 300L0 300Z" fill="${C(2)}"/>`;
+    },
+    fm([ratio, depth, feedback, width], e, t) {
+        const teeth = Math.round(5 + ratio * 19), long = 8 + depth * 40 + e * 6, spin = t * 24;
+        const cog = range(teeth).map(i => rect(-6, -62 - long, 12, long + 14, C(1), `rx="5" transform="rotate(${r1(i * 360 / teeth + spin)})"`)).join('');
+        const small = range(8).map(i => rect(-5, -46, 10, 20, 'var(--screen-ink)', `rx="4" transform="rotate(${r1(i * 45 - spin * 1.6)})"`)).join('');
+        const horn = side => `<g transform="rotate(${r1(side * width * 52)})">${rect(24, -7, 50, 14, C(3))}<path d="M70 -9L${r1(116 + e * 14)} -32L${r1(116 + e * 14)} 32L70 9Z" fill="${C(3)}"/></g>`;
+        return `<g transform="translate(215 168)">${stroke(arc(118, -Math.PI / 2, -Math.PI / 2 + .02 + feedback * TAU * .96), C(2), 9)}${cog}${circle(0, 0, 60, C(0))}${circle(0, 0, 22 + e * 9, 'var(--screen)')}</g>`
+            + `<g transform="translate(405 168)">${horn(-1)}${horn(1)}${small}${circle(0, 0, 32, 'var(--screen-ink)')}${circle(0, 0, 10, 'var(--screen)')}</g>`;
+    },
+    string([pluck, bright, decay, width], e, t) {
+        const px = mix(90, 510, pluck), swing = Math.cos(t * 30);
+        const bow = (amount, x) => 172 - amount * (x < px ? (x - 60) / (px - 60) : (540 - x) / (540 - px));
+        const string = amount => line(40, k => [mix(60, 540, k), bow(amount, mix(60, 540, k))]);
+        const echoes = 1 + Math.round(decay * 7), beads = 2 + Math.round(bright * 13);
+        return `<path d="M30 226Q300 196 570 226V300H30Z" fill="var(--screen-ink)" opacity=".13"/>`
+            + [-1, 1].map(s => `<ellipse cx="${r1(300 + s * width * 200)}" cy="262" rx="${r1(38 + e * 5)}" ry="${r1(17 + e * 3)}" fill="${C(3)}"/>`).join('')
+            + range(echoes).map(i => stroke(string(-62 + i * 15), C(2), 3, `opacity="${r1(.95 - i * .1)}"`)).join('')
+            + stroke(string(62 * mix(1, swing, e)), 'var(--screen-ink)', 5)
+            + range(beads).map(i => { const x = mix(60, 540, (i + 1) / (beads + 1)); return circle(x, bow(62 * mix(1, swing, e), x), 5 + bright * 4 + e * 3, C(1)); }).join('')
+            + rect(48, 120, 16, 118, 'var(--screen-ink)', 'rx="8"') + rect(536, 120, 16, 118, 'var(--screen-ink)', 'rx="8"')
+            + `<path d="M${r1(px - 20)} 62Q${r1(px)} 52 ${r1(px + 20)} 62L${r1(px)} ${r1(104 - e * 12)}Z" fill="${C(0)}" stroke="${C(0)}" stroke-width="8" stroke-linejoin="round"/>`;
+    },
+};
+
+/* B. Orbit wraps every sound around a circle. Centre 0,0; art stays inside r = 140 */
+const earArcs = (width, e) => [0, Math.PI].map(a => stroke(arc(146 + e * 5, a - .04 - width * .8, a + .04 + width * .8), C(3), 9)).join('');
+const loop = (n, radius) => `${line(n, k => { const r = radius(k); return [r * Math.cos(k * TAU), r * Math.sin(k * TAU)]; })}Z`;
+const orbitArt = {
+    analog([shape, detune, sub, width], e, t) {
+        const ring = (offset, r, depth) => loop(240, k => r + depth * wave(k * 6 + offset + t * .05, shape));
+        return `<path d="${ring(.06 + detune * .5, 102, 22)}" fill="${C(1)}"/><path d="${ring(0, 92, 20 + e * 12)}" fill="${C(0)}"/>`
+            + circle(0, 0, 14 + sub * 50 + e * 5, C(2)) + earArcs(width, e);
+    },
+    fm([ratio, depth, feedback, width], e, t) {
+        const petals = Math.max(2, Math.round(2 + ratio * 12)), size = 14 + depth * 62 + e * 8;
+        const bloom = scale => loop(300, k => { const a = k * TAU * petals + t; return scale * (56 + size * (.5 + .5 * Math.sin(a + feedback * 1.6 * Math.sin(a)))); });
+        const spiral = line(90, k => { const a = k * TAU * (.4 + feedback * 3.4); return [k * 44 * Math.cos(a), k * 44 * Math.sin(a)]; });
+        return `<path d="${bloom(1)}" fill="${C(0)}"/>${stroke(bloom(.78), C(1), 3 + depth * 7)}${circle(0, 0, 50, 'var(--screen)')}${stroke(spiral, C(2), 6)}${earArcs(width, e)}`;
+    },
+    string([pluck, bright, decay, width], e, t) {
+        const at = pluck * TAU - Math.PI / 2, rings = 1 + Math.round(decay * 7), scallops = 3 + Math.round(bright * 30);
+        const dent = k => { const d = Math.abs(((k * TAU - at + Math.PI * 5) % TAU) - Math.PI); return Math.exp(-d * d * 5); };
+        const tip = 128 + e * 10 * Math.cos(t * 30);
+        return range(rings).map(i => stroke(loop(90, k => (92 - i * 11) + dent(k) * (20 - i * 2.4)), C(2), 4, `opacity="${r1(1 - i * .1)}"`)).join('')
+            + stroke(loop(260, k => 104 + dent(k) * 22 + (3 + bright * 5 + e * 5) * Math.sin(k * TAU * scallops)), C(1), 5)
+            + circle(tip * Math.cos(at), tip * Math.sin(at), 13 + e * 4, C(0)) + earArcs(width, e);
+    },
+};
+
+/* C. Ribbon prints flat shapes across the full width; top half is left, bottom half is right. 1200 x 220 */
+const ribbonArt = {
+    analog([shape, detune, sub, width], e) {
+        const gap = 2 + width * 22, mid = 116, bars = 80, step = 1200 / bars;
+        const bar = (i, side) => {
+            const second = i % 2, tall = 10 + 66 * (.5 + .5 * wave(i / bars * 5 + (second ? detune * .6 * (1 + side * width * .4) : 0), shape)) * (1 + e * .22);
+            return rect(i * step + 1, side < 0 ? mid - gap - tall : mid + gap, step - 3, tall, C(second));
+        };
+        return range(5).map(i => rect(i * 240, mid + gap, 120, sub ** .5 * 104, C(2))).join('')
+            + range(bars).map(i => bar(i, -1) + bar(i, 1)).join('') + rect(0, mid - gap + 3, 1200, gap * 2 - 6, C(3));
+    },
+    fm([ratio, depth, feedback, width], e, t) {
+        const count = 3 + Math.round(ratio * 11), step = 1200 / count, r = Math.min(84, step / 2 - 3), split = width * 20;
+        const half = (radius, side, fill) => `<path d="M${-r1(radius)} 0A${r1(radius)} ${r1(radius)} 0 0 ${side < 0 ? 1 : 0} ${r1(radius)} 0Z" fill="${fill}"/>`;
+        return rect(0, 116 - split, 1200, split * 2, C(3)) + range(count).map(i => {
+            const beat = e * Math.sin(i * 1.3 + t * 8) * .06 + 1;
+            return `<g transform="translate(${r1(step * (i + .5))} 116)">${[-1, 1].map(s => `<g transform="translate(0 ${r1(s * split)})">${half(r * beat, s, C(0))}${half(r * (.18 + depth * .68) * (1 + e * .1), s, C(1))}${half(r * feedback * .62, s, C(2))}</g>`).join('')}</g>`;
+        }).join('');
+    },
+    string([pluck, bright, decay, width], e, t) {
+        const px = mix(150, 1050, pluck), strands = 3 + Math.round(decay * 14), beads = 2 + Math.round(bright * 16), end = 24 + width * 78;
+        const fan = i => (i / (strands - 1) - .5) * 176 * (1 + e * .12 * Math.cos(t * 30));
+        return range(strands).map(i => stroke(`M0 116L${r1(px)} ${r1(116 + fan(i))}L1200 116`, C(2), 4)).join('')
+            + stroke('M0 116H1200', 'var(--ink)', 3)
+            + range(beads).map(i => circle(1200 * (i + 1) / (beads + 1), 116, 7 + bright * 6 + e * 4, C(1))).join('')
+            + circle(0, 116, end + e * 6, C(3)) + circle(1200, 116, end + e * 6, C(3)) + rect(px - 9, 14, 18, 204, C(0));
+    },
+};
+
+/* Deeper pages share one drawing each, fitted to a box [x, y, width, height] */
+const pageArt = {
+    filter([cutoff, peak, slope, env], e, t, [x, y, w, h]) {
+        const poles = 1 + Math.round(slope * 3), steep = 5 + poles * 5;
+        const level = k => 1 / Math.sqrt(1 + Math.exp((k - cutoff) * steep * 2)) + peak * .55 * Math.exp(-(((k - cutoff) * 16) ** 2));
+        const at = k => [x + k * w, y + h - clamp(level(k) / 1.35) * h];
+        const [cx, cy] = at(cutoff), reach = clamp(cutoff + env * (.35 + e * .15));
+        return `<path d="${line(120, at)}L${x + w} ${y + h}L${x} ${y + h}Z" fill="${C(0)}"/>`
+            + stroke(line(30, k => at(clamp(mix(cutoff + .02, cutoff + .34 / Math.sqrt(poles), k)))), C(2), 7)
+            + stroke(`M${r1(cx)} ${y + h * .1}H${r1(x + reach * w)}`, C(3), 7) + circle(x + reach * w, y + h * .1, 9, C(3))
+            + circle(cx, cy, 8 + peak * 14 + e * 4, C(1));
+    },
+    envelope([attack, decay, sustain, release], e, t, [x, y, w, h]) {
+        const a = .04 + attack * .24, d = .04 + decay * .24, hold = .16, r = .04 + release * .26, base = y + h, s = base - h * sustain;
+        const xs = [0, a, a + d, a + d + hold, a + d + hold + r].map(k => x + k * w);
+        const block = (i, y0, y1) => `<path d="M${r1(xs[i])} ${base}V${r1(y0)}L${r1(xs[i + 1])} ${r1(y1)}V${base}Z" fill="${C(i)}"/>`;
+        return block(0, base, y) + block(1, y, s) + block(2, s, s) + block(3, s, base) + circle(xs[1], y, 6 + e * 9, 'var(--screen-ink)');
+    },
+    fx1([time, repeats, tone, wet], e, t, [x, y, w, h]) {
+        const gap = w * (.08 + time * .2), floor = y + h * .8, r = h * .2;
+        const balls = range(14).filter(i => i * gap < w - r).map(i => {
+            const size = r * (.32 + repeats * .68) ** i;
+            return i ? circle(x + r + i * gap, floor - size - (i % 2 ? h * .34 : 0), size, C(1)) + circle(x + r + i * gap, floor - size - (i % 2 ? h * .34 : 0), size * (.15 + tone * .6), C(2)) : circle(x + r, floor - r - e * h * .2, r, C(0));
+        }).join('');
+        return rect(x, floor + 5, w, 3 + wet * h * .17, C(3)) + balls;
+    },
+    fx2([size, decay, tone, wet], e, t, [x, y, w, h]) {
+        const walls = 2 + Math.round(decay * 7), scale = .4 + size * .6, cx = x + w / 2, cy = y + h / 2;
+        const room = (k, fill, more) => rect(cx - w * k / 2, cy - h * k / 2, w * k, h * k, fill, more);
+        return room(scale, C(0)) + range(walls).map(i => room(scale * (1 - (i + 1) / (walls + 1.6)), 'none', `stroke="${C(1)}" stroke-width="${r1(3 + e * 4)}"`)).join('')
+            + circle(cx, cy, h * (.06 + tone * .14) + e * 5, C(2)) + rect(cx - w * scale / 2, cy + h * scale / 2 - 4 - wet * h * .16, w * scale, 4 + wet * h * .16, C(3));
+    },
+    motion([rate, shape, fade, amount], e, t, [x, y, w, h]) {
+        const cycles = 1 + Math.round(rate * 11), size = k => (fade ? clamp(k / (fade * .8)) : 1) * amount * h * .48, mid = y + h / 2;
+        const at = k => [x + k * w, mid - size(k) * wave(k * cycles, shape)], [dx, dy] = at((t * .12) % 1);
+        return `<path d="M${x} ${mid}${range(41).map(i => `L${r1(x + i / 40 * w)} ${r1(mid - size(i / 40))}`).join('')}${range(41).reverse().map(i => `L${r1(x + i / 40 * w)} ${r1(mid + size(i / 40))}`).join('')}Z" fill="${C(3)}" opacity=".35"/>`
+            + range(cycles + 1).map(i => rect(x + i / cycles * w - 2, y + h - 10, 4, 10, C(0))).join('')
+            + stroke(`M${x} ${mid}H${r1(x + fade * .8 * w)}`, C(2), 6) + stroke(line(300, at), C(1), 6) + circle(dx, dy, 10, C(0));
+    },
+};
+
+/* Drum, Tape and Mixer get a sign for now. They are the next design round. */
+const nextArt = {
+    drum: (x, y, u) => range(8).map(i => rect(x + (i % 4 - 2) * u * 1.1, y + (i > 3 ? .1 : -1) * u, u, u * .95, C(i % 4), `rx="${u * .2}"`)).join(''),
+    tape: (x, y, u) => [-1.3, 1.3].map((s, i) => circle(x + s * u, y, u, C(i)) + range(3).map(a => rect(x + s * u - u * .12, y - u * .8, u * .24, u * .45, 'var(--screen)', `rx="4" transform="rotate(${a * 120 + 20} ${x + s * u} ${y})"`)).join('') + circle(x + s * u, y, u * .22, 'var(--screen)')).join(''),
+    mixer: (x, y, u) => range(6).map(i => rect(x + (i - 2.75) * u * .75, y - u, u * .14, u * 2, 'currentColor', 'opacity=".3"') + rect(x + (i - 2.75) * u * .75 - u * .18, y - u * .8 + ((i * 7) % 5) * u * .3, u * .5, u * .3, C(i % 4), 'rx="4"')).join(''),
+};
+
+/* ======================================================================
+   Icons (24 x 24, drawn for this project)
+   ====================================================================== */
+const icon = body => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const ICONS = {
+    synth: '<path d="M2 12c2.500-9 5-9 7.500 0s5 9 7.500 0 3.500-5 5-5"/>',
+    drum: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="14" y="3" width="7" height="8" rx="2" fill="currentColor"/><rect x="3" y="14" width="8" height="7" rx="2" fill="currentColor"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+    tape: '<circle cx="7" cy="11" r="5"/><circle cx="17" cy="11" r="5"/><path d="M4 20h16"/><circle cx="7" cy="11" r=".8"/><circle cx="17" cy="11" r=".8"/>',
+    mixer: '<path d="M5 3v18M12 3v18M19 3v18"/><path d="M3 8h4M10 15h4M17 10h4" stroke-width="4"/>',
+    filter: '<path d="M2 9h8c3 0 3-4 5-4s2 14 7 14"/>',
+    envelope: '<path d="M2 20L8 4l4 8h5l5 8"/>',
+    fx1: '<circle cx="6" cy="12" r="4"/><circle cx="14" cy="12" r="2.500"/><circle cx="20" cy="12" r="1.200"/>',
+    fx2: '<rect x="2" y="4" width="20" height="16" rx="1"/><rect x="6" y="7.500" width="12" height="9"/><path d="M11 12h2"/>',
+    motion: '<path d="M2 12h3l3-7 5 14 4-10 2 3h3"/>',
+    play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>', stop: '<rect x="5" y="5" width="14" height="14" rx="1.500" fill="currentColor"/>', rec: '<circle cx="12" cy="12" r="7" fill="currentColor"/>',
+    keysMode: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8.500 5v8M15.500 5v8M8.500 13v6M15.500 13v6"/>',
+    left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M5 12h14M12 5v14"/>',
+};
+
+/* ======================================================================
+   Building blocks shared by the three devices
+   ====================================================================== */
+const chip = code => `<kbd class="chip" data-code="${code}"></kbd>`;
+const button = (action, label, iconName, code, extra = '') => `<button class="btn ${extra}" data-do="${action}" aria-label="${label}">${icon(ICONS[iconName])}<small>${label}</small>${code ? chip(code) : ''}</button>`;
+const modeButtons = () => Object.entries(MODES).map(([id, name], i) => button(`mode:${id}`, name, id, `Digit${i + 1}`)).join('');
+const pageButtons = () => Object.entries(PAGES).map(([id, p], i) => button(`page:${id}`, p.name, id, `Digit${i + 5}`, 'page')).join('');
+const transport = () => button('play', 'Play', 'play', 'Space', 'tr play') + button('stop', 'Stop', 'stop', 'Escape', 'tr stop') + button('rec', 'Record', 'rec', 'Enter', 'tr rec');
+const encoders = face => `<div class="encs">${range(4).map(i => `<div class="enc" data-enc="${i}" style="--c:${C(i)}"><div class="knob" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">${face(i)}</div><span class="name"></span><button class="val" title="Click to type, double-click to reset"></button>${chip(['KeyZ', 'KeyX', 'KeyC', 'KeyV'][i])}</div>`).join('')}</div>`;
+const stepRow = () => `<div class="steps">${range(16).map(i => `<button class="step" data-step="${i}" aria-label="Step ${i + 1}"><i></i></button>`).join('')}</div>`;
+const engineHead = () => `<div class="head l"><div class="engine"><button data-do="engine:-1" aria-label="Previous sound">${icon(ICONS.left)}</button><span id="title"></span><button data-do="engine:1" aria-label="Next sound">${icon(ICONS.right)}</button></div></div>`;
+const tapeHead = () => `<div class="head r"><button class="tape" data-do="track" aria-label="Choose tape track"><svg viewBox="0 0 34 18" fill="none" stroke="currentColor" stroke-width="2"><g class="reel"><circle cx="9" cy="9" r="7"/><path d="M9 9V3"/></g><g class="reel"><circle cx="25" cy="9" r="7"/><path d="M25 9V3"/></g></svg><b id="tape"></b></button></div>`;
+const side = (withTransport = '') => `<div class="side">${withTransport}${button('keysMode', 'Keys mode', 'keysMode', 'Backquote', 'keysmode')}${button('octave:-1', 'Octave down', 'minus', 'Minus', 'oct').replace('<small>Octave down</small>', '')}${button('octave:1', 'Octave up', 'plus', 'Equal', 'oct').replace('<small>Octave up</small>', '')}</div>`;
+
+/* The keyboard follows the computer's own rows, so each letter sits where your finger expects it. */
+const WHITE = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon'];
+const WHITE_NOTES = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16];
+const UPPER = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'];
+const UPPER_NOTES = [null, 1, 3, null, 6, 8, 10, null, 13, 15];
+const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const NOTE_OF = Object.fromEntries([...WHITE.map((c, i) => [c, WHITE_NOTES[i]]), ...UPPER.map((c, i) => [c, UPPER_NOTES[i]])].filter(([, n]) => n !== null));
+const cap = code => `<span class="cap" data-cap="${code}">${chip(code)}<i></i></span>`;
+const keyboard = () => `<div class="kbd">${WHITE.map((c, i) => `<div class="key white" data-note="${WHITE_NOTES[i]}" style="left:${i * 10 + (state.dir === 'ribbon' ? 0 : .2)}%">${cap(c)}</div>`).join('')}${UPPER.map((c, i) => UPPER_NOTES[i] === null ? `<div class="key stub" style="left:${i ? i * 10 - 3 : 0}%">${cap(c)}</div>` : `<div class="key black" data-note="${UPPER_NOTES[i]}" style="left:${i * 10 - 3.5}%">${cap(c)}</div>`).join('')}</div>`;
+
+/* ======================================================================
+   The three directions
+   ====================================================================== */
+const DIRECTIONS = {
+    block: {
+        letter: 'A', name: 'Block', height: 65.4, art: blockArt, view: '0 0 600 300', box: [50, 78, 500, 178], next: [300, 150, 58],
+        summary: 'A chunky box where every control is always in the same place.',
+        rows: {
+            Encoders: 'Four knobs in a square beside the screen.',
+            'One step deeper': 'A row of page keys. Every page is one press from every other page.',
+            Steps: 'All 16 always out, between the screen and the keys.',
+            Pictures: 'Things you recognise: a landscape, a machine, a string on a body.',
+            'Best at': 'Building patterns quickly. Easiest to learn, because nothing moves.',
+            'Costs you': 'The most buttons on show at once, and the smallest picture.',
+        },
+        build: () => `<div class="screen">${engineHead()}${tapeHead()}<svg id="art" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice"></svg></div>
+            ${encoders(i => `<svg viewBox="0 0 100 100"><circle cx="50" cy="54" r="44" fill="#cfc9b8"/><circle cx="50" cy="49" r="44" fill="${C(i)}"/><circle cx="50" cy="49" r="33" fill="#fff" opacity=".26"/><g class="turn"><rect x="45.500" y="9" width="9" height="24" rx="4.500" fill="#23211c"/></g></svg>`)}
+            <div class="nav">${modeButtons()}<hr style="visibility:hidden">${pageButtons()}<hr style="visibility:hidden">${transport()}</div>${stepRow()}
+            <div class="kb">${side()}${keyboard()}</div>`,
+    },
+    orbit: {
+        letter: 'B', name: 'Orbit', height: 58, art: orbitArt, view: '-205 -205 410 410', box: [-128, -88, 256, 156], next: [0, -14, 38],
+        summary: 'One big round picture, with your pattern travelling around it.',
+        rows: {
+            Encoders: 'Two on each side, where your thumbs rest when you hold an iPad.',
+            'One step deeper': 'Small icons at the bottom of the picture, or swipe the picture.',
+            Steps: 'A ring around the picture. One lap is one bar.',
+            Pictures: 'Every sound is a closed shape: a wave, a flower, a ripple.',
+            'Best at': 'Touch, and looking like nothing else. The most fun to watch.',
+            'Costs you': 'Long patterns are harder to read on a ring, and tape does not suit a circle, so that screen would need its own shape.',
+        },
+        build: () => `${encoders(i => `<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54" fill="none" stroke="var(--panel)" stroke-width="9"/><path class="fill" fill="none" stroke="${C(i)}" stroke-width="9" stroke-linecap="round"/><circle cx="60" cy="60" r="40" fill="${C(i)}"/><g class="turn"><circle cx="60" cy="31" r="6" fill="var(--screen)"/></g></svg>`)}
+            <div class="modes">${modeButtons()}</div><div class="transport">${transport()}${tapeHead()}</div>
+            <div class="screen">${engineHead()}<svg viewBox="-205 -205 410 410"><circle r="172" fill="var(--screen)"/><g id="ring"></g><g transform="translate(0 0) scale(.84)"><g id="art"></g></g></svg><div class="pages">${pageButtons()}</div></div>
+            <div class="kb">${keyboard()}${side()}</div>`,
+    },
+    ribbon: {
+        letter: 'C', name: 'Ribbon', height: 60.7, art: ribbonArt, view: '0 0 1200 220', box: [60, 48, 1080, 164], next: [600, 116, 58],
+        summary: 'The signal path is the menu: sound on the left, mix on the right.',
+        rows: {
+            Encoders: 'Four wide rollers. Swipe sideways, no precision needed.',
+            'One step deeper': 'Tap any stage on the path. Each stage shows a small live picture of itself.',
+            Steps: 'A lane along the bottom of the screen, lined up with the picture.',
+            Pictures: 'Flat printed shapes across the full width. Top half is left, bottom half is right.',
+            'Best at': 'Knowing where you are in the sound. Tape and mixer suit a wide screen well.',
+            'Costs you': 'Feels more like software than a machine, and the path is always asking for a little attention.',
+        },
+        build: () => {
+            const stage = (id, label, action, code, extra) => `<button class="btn ${extra}" data-do="${action}" aria-label="${label}">${extra.includes('icon') ? icon(ICONS[id]) : `<svg data-thumb="${id}" viewBox="0 0 1200 220" preserveAspectRatio="xMidYMid slice"></svg>`}<small>${label}</small>${chip(code)}</button>`;
+            return `<div class="path">${stage('sound', 'Synth', 'mode:synth', 'Digit1', '')}${stage('drum', 'Drum', 'mode:drum', 'Digit2', 'icon')}${['filter', 'envelope', 'fx1', 'fx2'].map((id, i) => stage(id, PAGES[id].name, `page:${id}`, `Digit${i + 5}`, '')).join('')}${stage('tape', 'Tape', 'mode:tape', 'Digit3', 'icon')}${stage('mixer', 'Mixer', 'mode:mixer', 'Digit4', 'icon')}${stage('motion', 'Motion', 'page:motion', 'Digit9', 'motion')}</div>
+                <div class="screen">${engineHead()}${tapeHead()}<svg id="art" viewBox="0 0 1200 220" preserveAspectRatio="xMidYMid meet"></svg>${stepRow()}</div>
+                ${encoders(() => '')}<div class="kb">${side(transport())}${keyboard()}</div>`;
+        },
+    },
+};
+const direction = () => DIRECTIONS[state.dir];
+
+/* ======================================================================
+   Commands. Pointer, touch and computer keys all end up here.
+   ====================================================================== */
+const remember = () => { history.push(structuredClone({ values: state.values, steps: state.steps })); if (history.length > 100) history.shift(); };
+const commands = {
+    mode(id) { state.mode = id; state.page = 'sound'; },
+    page(id) { state.mode = 'synth'; state.page = id; },
+    swipe(by) {
+        const order = ['sound', ...Object.keys(PAGES)];
+        commands.page(order[(order.indexOf(state.page) + +by + order.length) % order.length]);
+    },
+    engine(by) { state.mode = 'synth'; state.page = 'sound'; state.engine = (state.engine + +by + ENGINES.length) % ENGINES.length; },
+    play() { state.playing = !state.playing; if (state.playing) { state.step = -1; live.clock = 1; } else commands.stop(); },
+    stop() { state.playing = state.recording = false; state.step = -1; },
+    rec() { state.recording = !state.recording; if (state.recording) { state.tapeTime = 0; if (!state.playing) commands.play(); } },
+    track(by = 1) { state.track = (state.track + +by + 6) % 6; },
+    octave(by) { state.octave = clamp(state.octave + +by, -3, 3); },
+    tempo(by) { state.bpm = clamp(state.bpm + +by, 20, 300); },
+    keysMode() { state.keysMode = !state.keysMode; },
+    encoder(i) { state.encoder = (+i + 4) % 4; },
+    turn(i, by) {
+        if (state.mode !== 'synth') return;
+        const values = state.values[pageKey()];
+        values[i] = clamp(values[i] + by); state.encoder = i;
+    },
+    set(i, value) { if (value !== null) { remember(); state.values[pageKey()][i] = value; } },
+    reset(i) { commands.set(i, pageParams()[i].start); },
+    step(i) { remember(); const step = state.steps[i]; step.on = !step.on; if (step.on) step.note = state.lastNote; state.cursor = +i; },
+    cursor(by) { state.cursor = (state.cursor + +by + 16) % 16; },
+    undo() { const last = history.pop(); if (last) Object.assign(state, last); },
+};
+function run(command, ...args) {
+    commands[command](...args);
+    refresh();
+}
+function noteOn(note) { live.held.add(note); live.energy = 1; state.lastNote = note; paintKeys(); }
+function noteOff(note) { live.held.delete(note); paintKeys(); }
+
+/* ======================================================================
+   Painting: refresh() after a command, frame() while something moves
+   ====================================================================== */
+const device = $('#device');
+let labels = {};                                       /* physical key -> printed letter, for other layouts */
+const FIXED = { Space: 'Space', Enter: 'Enter', Escape: 'Esc', Semicolon: ';', Backquote: '`', Minus: '-', Equal: '=' };
+const keyLabel = code => FIXED[code] && !labels[code] ? FIXED[code] : (labels[code] || code.replace(/Key|Digit/, '')).toUpperCase();
+
+/* What each letter does while Keys mode is off */
+const LETTERS = Object.fromEntries([
+    ...UPPER.slice(0, 8).map((c, i) => [c, { text: i + 1, step: i, run: () => run('step', i) }]),
+    ...WHITE.slice(0, 8).map((c, i) => [c, { text: i + 9, step: i + 8, run: () => run('step', i + 8) }]),
+    ['KeyO', { text: 'Tape −', run: () => run('track', -1) }], ['KeyP', { text: 'Tape +', run: () => run('track', 1) }],
+    ['KeyL', { text: 'Slower', run: () => run('tempo', -1) }], ['Semicolon', { text: 'Faster', run: () => run('tempo', 1) }],
+    ...['KeyZ', 'KeyX', 'KeyC', 'KeyV'].map((c, i) => [c, { run: () => run('encoder', i) }]),
+]);
+
+function build() {
+    document.body.classList.remove(...Object.keys(DIRECTIONS));
+    document.body.classList.add(state.dir);
+    device.innerHTML = direction().build();
+    if ($('#ring')) $('#ring').innerHTML = range(16).map(i => {
+        const from = (i + .06) / 16 * TAU - Math.PI / 2, to = (i + .94) / 16 * TAU - Math.PI / 2;
+        return `<path class="ringstep" data-step="${i}" role="button" aria-label="Step ${i + 1}" d="${line(8, k => [203 * Math.cos(mix(from, to, k)), 203 * Math.sin(mix(from, to, k))])}${line(8, k => [177 * Math.cos(mix(to, from, k)), 177 * Math.sin(mix(to, from, k))]).replace('M', 'L')}Z"/>`;
+    }).join('');
+    $$('[data-code]').forEach(el => { el.textContent = keyLabel(el.dataset.code); });
+    $('.tabs').innerHTML = Object.entries(DIRECTIONS).map(([id, d]) => `<button role="tab" aria-selected="${id === state.dir}" data-dir="${id}">${d.letter} ${d.name}</button>`).join('');
+    $('#compare').innerHTML = Object.entries(DIRECTIONS).map(([id, d]) => `<section class="${id === state.dir ? 'current' : ''}"><h3>${d.letter} ${d.name}</h3>${d.summary}<dl>${Object.entries(d.rows).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>`).join('');
+    fit(); refresh();
+}
+
+/* 1em = device width / 100, limited by the window so the whole device is visible */
+function fit() {
+    const narrow = innerWidth < 640, wide = Math.min(innerWidth - 32, 1360), tall = innerHeight - $('.bar').offsetHeight - 22;
+    document.body.classList.toggle('narrow', narrow);
+    document.body.classList.toggle('compact', !narrow && innerWidth < 900);
+    device.style.fontSize = `${narrow ? wide / 50 : Math.max(Math.min(wide / 100, tall / direction().height), Math.min(wide / 100, 7.6))}px`;
+}
+
+function refresh() {
+    const synth = state.mode === 'synth', page = PAGES[state.page];
+    $('#title').textContent = synth ? (page ? page.title || page.name : ENGINES[state.engine].name) : MODES[state.mode];
+    $$('.engine button').forEach(b => { b.style.visibility = synth && !page ? 'visible' : 'hidden'; });
+    device.classList.toggle('off', !synth);
+    device.classList.toggle('recording', state.recording);
+    document.body.classList.toggle('keys-on', state.keysMode);
+    $$('[data-do]').forEach(b => {
+        const [what, id] = b.dataset.do.split(':');
+        if (what === 'mode') b.setAttribute('aria-pressed', state.mode === id && !(synth && page && state.dir === 'ribbon'));
+        if (what === 'page') b.setAttribute('aria-pressed', synth && state.page === id);
+        if (what === 'play') b.classList.toggle('on', state.playing);
+        if (what === 'rec') b.classList.toggle('on', state.recording);
+        if (what === 'keysMode') { b.classList.toggle('on', state.keysMode); b.ariaPressed = state.keysMode; }
+    });
+    $$('.enc').forEach((el, i) => {
+        const p = pageParams()[i], v = state.values[pageKey()][i], knob = $('.knob', el), val = $('.val', el);
+        el.classList.toggle('sel', i === state.encoder);
+        $('.name', el).textContent = p.name;
+        if (!$('input', val)) val.textContent = print(p, v);
+        knob.setAttribute('aria-label', p.name); knob.setAttribute('aria-valuenow', Math.round(v * 100)); knob.setAttribute('aria-valuetext', print(p, v));
+    });
+    paintSteps(); paintKeys(); paintTape(); wake();
+}
+function paintSteps() {
+    $$('[data-step]').forEach((el, i) => {
+        const step = state.steps[i], now = i === state.step;
+        if (el.tagName === 'path') {
+            el.setAttribute('fill', now ? 'var(--ink)' : step.on ? 'var(--c1)' : 'var(--panel)');
+            el.setAttribute('stroke', i === state.cursor ? 'var(--ink)' : 'none'); el.setAttribute('stroke-width', 2.5);
+            return;
+        }
+        el.classList.toggle('on', step.on); el.classList.toggle('now', now); el.classList.toggle('cur', i === state.cursor);
+        el.style.setProperty('--h', `${28 + step.note * 4.200}%`); el.setAttribute('aria-pressed', step.on);
+    });
+}
+function paintKeys() {
+    $$('.key[data-note]').forEach(el => el.classList.toggle('down', live.held.has(+el.dataset.note)));
+    $$('.cap').forEach(el => {
+        const code = el.dataset.cap, letter = LETTERS[code], note = NOTE_OF[code];
+        $('i', el).textContent = state.keysMode ? (note === undefined ? '' : NOTE_NAMES[note % 12] + (4 + state.octave + (note > 11))) : document.body.classList.contains('no-chips') ? '' : letter.text;
+        el.classList.toggle('set', !state.keysMode && letter.step !== undefined && state.steps[letter.step].on);
+        if (el.parentElement.classList.contains('stub')) el.parentElement.style.visibility = state.keysMode ? 'hidden' : '';
+    });
+}
+function paintTape() {
+    const s = state.tapeTime;
+    $('#tape').textContent = state.recording ? `Track ${state.track + 1}${state.dir === 'orbit' ? '\n' : ' · '}${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : `Track ${state.track + 1}${state.dir === 'orbit' ? '\n' : ' · '}${state.bpm} BPM`;
+}
+function paintArt() {
+    const d = direction(), art = $('#art'), e = live.energy, t = live.phase;
+    const draw = key => (d.art[key] || pageArt[key])(shown[key], e, t, d.box);
+    if (state.mode === 'synth') art.innerHTML = draw(pageKey());
+    else {
+        const [x, y, u] = d.next;
+        art.innerHTML = nextArt[state.mode](x, y, u) + `<text x="${x}" y="${y + u * 1.850}" text-anchor="middle" fill="currentColor" font-size="${state.dir === 'ribbon' ? 26 : 16}" font-weight="600">Drawn in the next round</text>`;
+    }
+    $$('[data-thumb]').forEach(svg => { svg.innerHTML = draw(svg.dataset.thumb === 'sound' ? ENGINES[state.engine].id : svg.dataset.thumb); });
+    $$('.enc').forEach((el, i) => {
+        const v = shown[pageKey()][i], turn = $('.turn', el), fill = $('.fill', el);
+        if (turn) turn.setAttribute('transform', `rotate(${r1(-135 + v * 270)} ${state.dir === 'orbit' ? '60 60' : '50 49'})`);
+        if (fill) fill.setAttribute('d', line(24, k => { const a = (-225 + 270 * v * k) * Math.PI / 180; return [60 + 54 * Math.cos(a), 60 + 54 * Math.sin(a)]; }));
+        el.style.setProperty('--roll', `${r1(v * 32)}em`);
+    });
+    $$('.reel').forEach((el, i) => el.setAttribute('transform', `rotate(${r1(state.tapeTime * 140)} ${i ? 25 : 9} 9)`));
+}
+
+let raf = 0, last = 0;
+function wake() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+function frame(now) {
+    const dt = Math.min(.1, (now - last) / 1000); last = now; raf = 0;
+    let moving = state.playing || live.held.size > 0;
+    if (state.playing) {
+        live.clock += dt * state.bpm / 60 * 4;
+        if (live.clock >= 1) {
+            live.clock %= 1; state.step = (state.step + 1) % 16;
+            if (state.steps[state.step].on) live.energy = 1;
+            paintSteps();
+        }
+        if (state.recording) { state.tapeTime += dt; paintTape(); }
+    }
+    live.energy = Math.max(live.held.size ? .55 : 0, live.energy * Math.exp(-dt * 5));
+    if (calm.matches) live.energy = 0; else live.phase += dt * (.15 + live.energy);
+    if (live.energy > .01) moving = true; else live.energy = 0;
+    const ease = calm.matches ? 1 : 1 - Math.exp(-dt * 22);
+    for (const [key, values] of Object.entries(state.values)) values.forEach((v, i) => {
+        const gap = v - shown[key][i];
+        if (Math.abs(gap) > .0005) { shown[key][i] += gap * ease; moving = true; } else shown[key][i] = v;
+    });
+    paintArt();
+    if (moving) raf = requestAnimationFrame(frame);
+}
+
+/* ======================================================================
+   Pointer and touch
+   ====================================================================== */
+const pointers = new Map();
+device.addEventListener('pointerdown', event => {
+    const knob = event.target.closest('.knob'), key = event.target.closest('.key[data-note]'), step = event.target.closest('[data-step]');
+    if (knob) {
+        const i = +knob.parentElement.dataset.enc;
+        remember(); knob.setPointerCapture(event.pointerId); run('encoder', i);
+        pointers.set(event.pointerId, { kind: 'knob', i, x: event.clientX, y: event.clientY });
+    } else if (key) {
+        if (event.target.hasPointerCapture?.(event.pointerId)) event.target.releasePointerCapture(event.pointerId);
+        const note = +key.dataset.note; noteOn(note); wake();
+        pointers.set(event.pointerId, { kind: 'key', note });
+    } else if (step) run('step', step.dataset.step);
+    else if (event.target.closest('.screen') && !event.target.closest('button')) pointers.set(event.pointerId, { kind: 'swipe', x: event.clientX });
+});
+addEventListener('pointermove', event => {
+    const held = pointers.get(event.pointerId);
+    if (held?.kind === 'knob') {
+        const dx = event.clientX - held.x, dy = held.y - event.clientY;
+        run('turn', held.i, (state.dir === 'ribbon' ? dx / 420 : (dx + dy) / 240) * (event.shiftKey ? .2 : 1));
+        held.x = event.clientX; held.y = event.clientY;
+    } else if (held?.kind === 'key') {
+        const key = document.elementFromPoint(event.clientX, event.clientY)?.closest('.key[data-note]');
+        const note = key ? +key.dataset.note : null;
+        if (note !== held.note) { noteOff(held.note); held.note = note; if (note !== null) noteOn(note); wake(); }
+    }
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, event => {
+    const held = pointers.get(event.pointerId); pointers.delete(event.pointerId);
+    if (held?.kind === 'key') noteOff(held.note);
+    if (held?.kind === 'swipe' && state.mode === 'synth' && Math.abs(event.clientX - held.x) > 50) run('swipe', event.clientX < held.x ? 1 : -1);
+});
+device.addEventListener('wheel', event => {
+    const enc = event.target.closest('.enc');
+    if (!enc) return;
+    event.preventDefault(); run('turn', +enc.dataset.enc, -(event.deltaY + event.deltaX) / 1600);
+}, { passive: false });
+
+let typing = 0;
+device.addEventListener('click', event => {
+    const action = event.target.closest('[data-do]'), val = event.target.closest('.val'), step = event.target.closest('button[data-step]');
+    if (action) { const [name, arg] = action.dataset.do.split(':'); run(name, ...(arg === undefined ? [] : [arg])); }
+    if (step && event.detail === 0) run('step', step.dataset.step);              /* keyboard activation only */
+    if (event.detail > 0 && !val) document.activeElement?.blur();
+    if (val && !$('input', val)) { clearTimeout(typing); typing = setTimeout(() => typeValue(val), 230); }
+});
+device.addEventListener('dblclick', event => {
+    const enc = event.target.closest('.enc');
+    if (enc && event.target.closest('.knob, .val') && event.target.tagName !== 'INPUT') { clearTimeout(typing); run('reset', +enc.dataset.enc); }
+});
+function typeValue(val) {
+    const i = +val.parentElement.dataset.enc, input = document.createElement('input');
+    input.id = `value-${i}`; input.value = val.textContent; input.setAttribute('aria-label', pageParams()[i].name); input.autocomplete = 'off';
+    val.replaceChildren(input); input.select();
+    const finish = keep => { if (!input.isConnected) return; const text = input.value; val.replaceChildren(); if (keep) commands.set(i, parse(pageParams()[i], text)); refresh(); };
+    input.onblur = () => finish(true);
+    input.onkeydown = event => { event.stopPropagation(); if (event.key === 'Enter') finish(true); if (event.key === 'Escape') finish(false); };
+}
+
+/* ======================================================================
+   Computer keyboard. Uses key positions, so it works on other layouts.
+   ====================================================================== */
+const ALWAYS = {
+    Space: () => run('play'), Escape: () => run('stop'), Enter: () => run('rec'), Backspace: () => run('undo'),
+    Backquote: () => run('keysMode'), IntlBackslash: () => run('keysMode'), Minus: () => run('octave', -1), Equal: () => run('octave', 1),
+    BracketLeft: () => run('engine', -1), BracketRight: () => run('engine', 1),
+    Comma: () => run('cursor', -1), Period: () => run('cursor', 1), Slash: () => run('step', state.cursor),
+    ArrowLeft: () => run('encoder', state.encoder - 1), ArrowRight: () => run('encoder', state.encoder + 1),
+    ArrowUp: event => run('turn', state.encoder, event.shiftKey ? .005 : .025), ArrowDown: event => run('turn', state.encoder, event.shiftKey ? -.005 : -.025),
+    ...Object.fromEntries(Object.keys(MODES).map((id, i) => [`Digit${i + 1}`, () => run('mode', id)])),
+    ...Object.fromEntries(Object.keys(PAGES).map((id, i) => [`Digit${i + 5}`, () => run('page', id)])),
+};
+const REPEATS = /^(Arrow|Comma|Period)/;
+addEventListener('keydown', event => {
+    if (event.target.tagName === 'INPUT') return;
+    if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') { event.preventDefault(); run('undo'); return; }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (/^(Space|Enter)$/.test(event.code) && event.target.matches('button:focus-visible')) return;
+    if (document.body.classList.contains('no-chips')) { document.body.classList.remove('no-chips'); paintKeys(); }
+    const always = ALWAYS[event.code], note = NOTE_OF[event.code], letter = LETTERS[event.code];
+    if (!always && note === undefined && !letter) return;
+    event.preventDefault();
+    if (event.repeat && !REPEATS.test(event.code)) return;
+    if (/^Arrow(Up|Down)/.test(event.code) && !event.repeat) remember();
+    if (always) always(event);
+    else if (state.keysMode) { if (note !== undefined) { noteOn(note); wake(); } }
+    else letter?.run();
+});
+addEventListener('keyup', event => { const note = NOTE_OF[event.code]; if (note !== undefined && live.held.has(note)) noteOff(note); });
+addEventListener('blur', () => { live.held.clear(); paintKeys(); });
+
+/* ======================================================================
+   Start
+   ====================================================================== */
+const choose = id => { if (DIRECTIONS[id]) state.dir = id; build(); };
+$('.tabs').addEventListener('click', event => { const tab = event.target.closest('[data-dir]'); if (tab) { location.hash = tab.dataset.dir; choose(tab.dataset.dir); } });
+addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id !== state.dir) choose(id); });
+addEventListener('resize', fit);
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('no-chips');
+navigator.keyboard?.getLayoutMap?.().then(map => { labels = Object.fromEntries(map); build(); }).catch(() => {});
+choose(location.hash.slice(1));
+}
+</script>
+</body>
+</html>

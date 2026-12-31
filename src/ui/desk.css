@@ -1,0 +1,94 @@
+/* The large layout, see desk.js. Its rows and columns are set by script. One em is the same
+   part of a panel at every zoom, so zooming out makes every part smaller and leaves room for more. */
+
+.panel, .large :is(.screw, .knobs, .engine) { display: none; }
+.tools .zooms { display: none; } .tools { grid-template-columns: repeat(4, 1fr); } :root:not(.screens) [data-do=fullscreen] { display: none; } :root:not(.screens) .tools { grid-template-columns: repeat(3, 1fr); }
+
+.large { --much: 46%; --base: var(--panel); font-stretch: 100%; --edge: max(1.5px, .24em) solid var(--line); --r: 1.1em; }
+body.large[data-light=night] { --much: 32%; --base: var(--face); }
+.large .device { grid-template-columns: repeat(60, minmax(0, 1fr)); grid-template-areas: none; gap: .85em .8em; padding: 1em 1.1em; border-radius: 2em; background: color-mix(in srgb, var(--face) 88%, transparent); }
+.large :is(.top, .strip, .row, .bay) { display: contents; }
+.large .device .bay > div:not(.placed), .large .pages .tile:not(.fx) { display: none; }
+.large .device .bay > .placed { display: grid; height: auto; }
+.large .placed { min-height: 0; }
+
+/* ---------- The bar at the top ---------- */
+.large :is(.brand, .modes, .decks, .tracks, .tempo, .tools) { grid-row: 1; }
+.large .brand { grid-column: 1 / span 7; background: none; border: 0; } .large .brand strong { font-size: 3.2em; font-weight: 600; }
+.large .modes { grid-column: 8 / span 10; } .large .decks { grid-column: 18 / span 14; } .large .tracks { grid-column: 32 / span 12; } .large .tempo { grid-column: 44 / span 9; } .large .tools { grid-column: 53 / span 8; grid-template: 1fr 1fr / repeat(3, 1fr); }
+.large .modes .tile { grid-auto-flow: row; gap: .1em; } .large .tools .tile { gap: 0; } .large .tools .tile svg { width: 1.7em; height: 1.7em; } .large .tools .zooms { display: grid; }
+.large .tempo { grid-template-columns: auto auto minmax(0, 1fr); gap: .9em; } .large .beats { display: none; }
+.large:is([data-desk=middle], [data-desk=small]) .trackmore { display: none; }
+.large[data-desk=middle] [data-do="mode:mixer"], .large[data-desk=small] :is([data-do="mode:tape"], [data-do="mode:mixer"]) { display: none; } .large .modes { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+
+/* ---------- Panels: each a block in its own colour ---------- */
+.large .panel.placed { --tint: var(--c0); display: flex; flex-direction: column; gap: .55em; padding: .7em .9em .7em; background: color-mix(in srgb, var(--tint) var(--much), var(--base)); border: var(--edge); border-radius: 1.5em; overflow: hidden; }
+.large .panel:is(.tint-filter) { --tint: var(--c1); } .large .panel:is(.tint-drive, .tint-fx1, .tint-fx2, .tint-sends) { --tint: var(--c2); } .large .panel:is(.tint-amp, .tint-fenv, .tint-tape) { --tint: var(--c3); }
+.large .panel:is(.tint-lfo1, .tint-lfo2), .large .matrixbox.placed { --tint: #b46be6; } .large .panel.tint-voices.placed { background: color-mix(in srgb, var(--panel) 55%, var(--face)); }
+.panel header { display: flex; align-items: center; gap: .6em; height: 2.5em; flex: none; } .panel h2 { margin: 0 auto 0 0; font-size: 1.75em; font-weight: 600; line-height: 1; white-space: nowrap; }
+/* The keys C V B N and the arrows work on the panel whose name is dark */
+.panel.focus h2 { background: var(--ink); color: var(--face); border-radius: 9em; padding: .2em .55em .24em; margin-left: -.2em; }
+.pill { height: 2.4em; padding: 0 .9em; display: inline-flex; align-items: center; gap: .5em; background: var(--panel); border: var(--edge); border-radius: 9em; min-width: 0; white-space: nowrap; } .panel .pill { width: auto; } .pill span { font-size: 1.35em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; } .pill svg { width: 1.2em; height: 1.2em; flex: none; } .pill:disabled svg { display: none; }
+.chips { display: flex; gap: .5em; min-width: 0; } .chip { height: 2.1em; padding: 0 .8em; background: color-mix(in srgb, var(--panel) 70%, transparent); border: max(1px, .16em) solid var(--line); border-radius: 9em; font-size: 1.1em; font-weight: 500; white-space: nowrap; box-shadow: none; } .chip.lit { background: var(--c); color: #2b1a30; }
+.chips .toggle button { height: 2.1em; min-width: 0; padding: 0 .7em; } .chips .toggle button span { font-size: 1.15em; } .chips .toggle { border-radius: 9em; }
+.inside { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .5em; }
+.panel .screen { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--screen); color: var(--screen-ink); border-radius: 1.1em; } .screen svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ---------- Dials ---------- */
+.dials { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3em; }
+.dial { position: relative; display: grid; justify-items: center; align-content: center; gap: .1em; min-width: 0; } .dial.blank > * { visibility: hidden; }
+.dial .knob { width: 5.7em; height: 5.7em; align-self: auto; margin-bottom: .2em; touch-action: none; } .dial .hint { position: absolute; left: -.7em; top: -.2em; } body:not(.hints) .dial .hint { display: none; }
+.dial .val { display: block; font-size: 1.6em; font-weight: 600; line-height: 1.15; min-width: 2em; min-height: 0; text-align: center; } .dial .val input { font-size: 1em; max-width: 4em; text-align: center; user-select: text; -webkit-user-select: text; }
+.dial .name { font-size: 1.25em; font-weight: 500; line-height: 1.2; white-space: nowrap; } .panel.focus .dial.sel .name { text-decoration: underline; text-decoration-thickness: .14em; text-underline-offset: .18em; }
+.dial.locked { box-shadow: 0 0 0 max(2px, .2em) var(--ink); border-radius: 1em; }
+.dial .value { display: flex; align-items: center; } .dial [data-snap] { width: 1.9em; height: 1.9em; display: grid; place-items: center; } .dial [data-snap] svg { width: 1.3em; height: 1.3em; }
+/* The curve of a stage sits at the shoulder of its knob */
+.dial .alt { position: absolute; z-index: 1; left: calc(50% + 1.9em); top: 0; width: 2em; height: 2em; min-width: 0; padding: 0; border-radius: .6em; border-width: max(1px, .17em); } .dial.curved .knob { translate: -1.1em 0; } .dial .alt.alt svg { width: 1.6em; height: 1.6em; }
+.panel.square .dials { flex: 1; grid-template: 1fr 1fr / 1fr 1fr; } .panel.square .inside { justify-content: center; }
+
+/* ---------- The parts both layouts share ---------- */
+.large .seq { grid-template-columns: 9.4em minmax(0, 1fr) 9.4em; background: color-mix(in srgb, var(--c1) var(--much), var(--base)); border: var(--edge); border-radius: 1.5em; padding: .7em; }
+.large :is(.lanes, .sendpage) { border: var(--edge); border-radius: 1.5em; padding: .7em; background: color-mix(in srgb, var(--c3) var(--much), var(--base)); --hue: var(--c2); } .large .sendpage { background: color-mix(in srgb, var(--c2) var(--much), var(--base)); }
+.large .strips { border: var(--edge); border-radius: 1.5em; padding: .7em; background: color-mix(in srgb, var(--c0) var(--much), var(--base)); }
+.large .drawer.placed { position: static; visibility: visible; opacity: 1; transform: none; width: auto; z-index: auto; box-shadow: none; border-radius: 1.5em; transition: none; padding: .7em .9em; } .large .placed .shut { display: none; }
+.large .matrixbox.placed { display: grid; grid-template-rows: 2.2em minmax(0, 1fr); gap: .5em; background: color-mix(in srgb, var(--tint) var(--much), var(--base)); } .large .matrixbox.placed .matrix { grid-template-rows: repeat(8, minmax(0, 1fr)); min-height: 0; } .large .matrixbox.placed header { margin: 0; }
+.large .matrixbox.placed h2 { font-size: 1.75em; }
+.large .drumgrid.placed { background: color-mix(in srgb, var(--c1) var(--much), var(--base)); } .large .drumgrid.placed h2 { font-size: 1.75em; }
+.large .pages.placed { display: grid; grid-template: minmax(0, 1fr) / 1fr; padding: .5em; }
+.large .keys { overflow: hidden; background: color-mix(in srgb, var(--panel) 55%, var(--face)); }
+.large .notes { border-radius: 1.5em; }
+
+/* A crossing is a light cell, filled from the middle */
+.matrix .crossing { background: var(--key); color: #2b1a30; border: max(1px, .14em) solid var(--line); border-radius: .6em; } .crossing i { opacity: 1; }
+.large .placed .rowhead { border-radius: .6em; } .large[data-desk=middle] .placed .rowhead small { display: none; }
+/* Strips: slimmer lights, and one letter where a word does not fit */
+.large .strips { grid-template-columns: 1.2fr repeat(6, minmax(0, 1fr)) 1.2fr; } .large .strip6 { grid-template-columns: 1.2em minmax(0, 1fr) minmax(0, 1fr) 1.2em; padding: .5em .4em; gap: .45em .35em; } .large .fader { width: min(4.4em, 100%); }
+.large .strip6 button { border-radius: .7em; }
+.large:is([data-desk=middle], [data-desk=small]) .strip6 button span { font-size: 0; } .large:is([data-desk=middle], [data-desk=small]) .strip6 button span::before { content: "M"; font-size: 1.2rem; font-size: calc(var(--em) * 1.2); font-weight: 600; } .large.large:is([data-desk=middle], [data-desk=small]) .strip6 button + button span::before { content: "S"; }
+.large[data-desk=middle] .vu { display: none; } .large[data-desk=middle] .strips { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.panel.square .dial .knob { width: 4.7em; height: 4.7em; margin-bottom: .1em; } .panel.square .dials { gap: 0 .3em; }
+.large .black.key em { display: none; } .large .key { padding-bottom: .5em; }
+.large .clocks { padding: 0 1em; }
+/* Where the steps usually are, a panel is wide and low: its name stands beside the picture */
+.panel.flat:not(.square) { flex-direction: row !important; } .flat:not(.square) header { flex-direction: column; align-items: flex-start; height: auto; width: 11em; } .flat:not(.square) h2 { margin-bottom: auto; } .flat:not(.square) .inside { flex-direction: row; align-items: stretch; gap: 1em; } .flat:not(.square) .dials { width: 30em; align-content: center; }
+.panel.square.flat .dials { grid-template: 1fr / repeat(4, minmax(0, 1fr)); } .flat.square .dial .knob { width: 4.5em; height: 4.5em; }
+.large:is([data-desk=middle], [data-desk=small]) .strip6 b span { display: none; }
+.large[data-desk=big] .strip6 b { grid-column: 1 / -1; grid-row: 1; } .large[data-desk=big] .ladder { grid-row: 2 / -1; }
+
+/* ---------- The compact layout gets its colours from the same blocks ---------- */
+body:not(.large) .enc { background: color-mix(in srgb, var(--c) 36%, var(--panel)); } body:not(.large)[data-light=night] .enc { background: color-mix(in srgb, var(--c) 28%, var(--face)); } body:not(.large) .knobs { overflow: hidden; }
+body:not(.large) .bay { background: color-mix(in srgb, var(--c1) 46%, var(--panel)); } body:not(.large)[data-light=night] .bay { background: color-mix(in srgb, var(--c1) 26%, var(--face)); }
+
+/* Low pads: the drum stands beside its name */
+.large:is([data-desk=big], [data-desk=middle]) .pads .key { justify-content: flex-start; align-items: center; padding: 0 .6em 0 3.5em; } .large:is([data-desk=big], [data-desk=middle]) .pads .key svg { left: .5em; top: 50%; translate: 0 -50%; } .large:is([data-desk=big], [data-desk=middle]) .pads .key em { display: none; }
+.large .lanes { grid-template-rows: minmax(0, 1fr) 3.6em; } .large .reel { gap: .25em; }
+.matrixbox .shut { box-shadow: none; }
+.large[data-desk=big] .pads .key { padding-left: 3em; } .large[data-desk=big] .pads .key svg { left: .35em; } .large[data-desk=big] .pads .key span { font-size: 1.12em; } .large[data-desk=big] .pads .key b.letter { right: .2em; top: .2em; }
+.large[data-desk=middle] .strip6 { grid-template-columns: .95em minmax(0, 1fr) minmax(0, 1fr) .95em; padding-inline: .3em; gap: .45em .25em; } .large[data-desk=middle] .strip6 button { border-width: max(1px, .14em); border-radius: .5em; }
+
+/* The picture of the filter is a pad for cutoff and resonance */
+[data-panel=filter] .screen, .picture.xy { cursor: crosshair; touch-action: none; } [data-panel=filter] .screen *, .picture.xy * { cursor: crosshair; }
+/* Windows move when you drag them */
+.drawer.open:not(.placed), .menu, .pad { cursor: grab; } .drawer.open:not(.placed):active, .menu:active, .pad:active { cursor: grabbing; }
+/* Down on the left, up on the right */
+.menu.intervals.intervals { grid-template-columns: repeat(2, auto); } .menu.intervals button { min-width: max(112px, 9em); } .menu.intervals button:disabled { opacity: .35; }
